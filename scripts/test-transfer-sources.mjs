@@ -5,7 +5,7 @@
  *   node scripts/test-transfer-sources.mjs
  */
 import { cleanByline, resolveAttribution } from "./lib/transfer/attribution.mjs";
-import { bylineOf, canonicalGuid, createAdapter, parseTelegram, stripHtml } from "./lib/transfer/sources.mjs";
+import { bylineOf, canonicalGuid, collectorUserAgent, createAdapter, parseTelegram, stripHtml } from "./lib/transfer/sources.mjs";
 import { citedOutlet, itemExternalId, parseRoundupItems } from "./lib/transfer/roundup.mjs";
 import { sourceHost, syncSources } from "./lib/transfer/pipeline.mjs";
 
@@ -16,6 +16,12 @@ function check(name, ok, detail = "") {
   else fail += 1;
   console.log(`${ok ? "✅" : "❌"} ${name}${ok ? "" : ` — ${detail}`}`);
 }
+
+// ── User-Agent — `Mozilla/5.0 (compatible; …)`를 막는 호스트(가디언 403)는 피드·기사 모두 머리를 뗀 값을 받는다 ──
+check("UA — 가디언 피드는 Mozilla 머리를 뗀다", collectorUserAgent("https://www.theguardian.com/football/rss") === "on-the-ball-transfer-sync/0.1");
+check("UA — 가디언 기사 본문도 같은 값이다", collectorUserAgent("https://www.theguardian.com/football/2026/sep/23/x") === "on-the-ball-transfer-sync/0.1");
+check("UA — 다른 호스트는 기본값 그대로", collectorUserAgent("https://www.bbc.co.uk/sport/football/rss.xml") === "Mozilla/5.0 (compatible; on-the-ball-transfer-sync/0.1)");
+check("UA — 깨진 URL도 던지지 않는다", collectorUserAgent("not a url") === "Mozilla/5.0 (compatible; on-the-ball-transfer-sync/0.1)");
 
 // ── RSS guid — BBC가 고칠 때마다 올리는 개정 번호를 걷는다(같은 기사가 새 행이 됐다) ──
 check("guid — 끝의 #숫자(개정 번호)를 걷는다", canonicalGuid("https://www.bbc.co.uk/sport/football/articles/c6r7dy2yyx2xo#3") === "https://www.bbc.co.uk/sport/football/articles/c6r7dy2yyx2xo");

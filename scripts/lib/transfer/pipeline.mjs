@@ -10,7 +10,7 @@ import { resolveAttribution, clusterKey } from "./attribution.mjs";
 import { extractTransfer } from "./extract.mjs";
 import { MAX_ITEM_AGE_DAYS, findSource } from "./registry.mjs";
 import { itemExternalId, parseRoundupItems } from "./roundup.mjs";
-import { COLLECTOR_UA, createAdapter } from "./sources.mjs";
+import { collectorUserAgent, createAdapter } from "./sources.mjs";
 import { ITEM_MARK, isRoundup } from "./story.mjs";
 import { DAY_MS } from "./util.mjs";
 
@@ -385,7 +385,7 @@ const ROUNDUP_TIMEOUT_MS = 10_000;
 /** 칼럼 HTML 받기 — 실패하면 null(다음 실행이 다시 받는다). 던지지 않는다 */
 async function fetchRoundupHtml(url, fetchImpl) {
   try {
-    const res = await fetchImpl(url, { headers: { "User-Agent": COLLECTOR_UA }, signal: AbortSignal.timeout(ROUNDUP_TIMEOUT_MS), redirect: "follow" });
+    const res = await fetchImpl(url, { headers: { "User-Agent": collectorUserAgent(url) }, signal: AbortSignal.timeout(ROUNDUP_TIMEOUT_MS), redirect: "follow" });
     return res.ok ? await res.text() : null;
   } catch {
     return null;

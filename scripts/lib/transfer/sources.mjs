@@ -12,9 +12,30 @@ import { XMLParser } from "fast-xml-parser";
 import { clampCp } from "../sync-db.mjs";
 import { sha1Hex } from "./util.mjs";
 
-/** 수집기의 User-Agent — LLM 판정이 기사 본문을 받을 때도 같은 값을 쓴다(`judge.mjs`). 브라우저로 위장하지 않는다 */
-export const COLLECTOR_UA = "Mozilla/5.0 (compatible; on-the-ball-transfer-sync/0.1)";
-const UA = COLLECTOR_UA;
+/** 수집기의 User-Agent. 브라우저로 위장하지 않는다 */
+const COLLECTOR_UA = "Mozilla/5.0 (compatible; on-the-ball-transfer-sync/0.1)";
+
+/**
+ * `Mozilla/5.0 (compatible; …)` 꼴을 막는 호스트에는 그 머리를 뗀 같은 이름을 보낸다 — 더 정직한 값이지 위장이 아니다.
+ * - `www.theguardian.com`: 피드·기사 모두 위 값에 403, 머리를 떼면 200이다(2026-12-05 실측 — 가정용 IP에서도 같아
+ *   IP 차단이 아니라 UA 판정이다). 러너 IP 차단이면 이 목록이 아니라 소스를 끈다(`rss:sempreinter`).
+ */
+const PLAIN_UA_HOSTS = new Set(["www.theguardian.com"]);
+const PLAIN_UA = "on-the-ball-transfer-sync/0.1";
+
+/**
+ * 그 URL에 보낼 User-Agent — 피드·기사 본문(`judge.mjs`)·가십 칼럼(`pipeline.mjs`)을 받는 자리가 전부 이것을 쓴다.
+ * ⚠ 상수를 직접 쓰지 않는다 — 소스 피드만 고치면 같은 매체의 기사 본문은 조용히 못 받은 채로 판정된다.
+ */
+export function collectorUserAgent(url) {
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    // 깨진 URL은 기본값 — 요청 자체가 실패해 같은 자리에서 드러난다
+  }
+  return PLAIN_UA_HOSTS.has(host) ? PLAIN_UA : COLLECTOR_UA;
+}
 
 /**
  * ⚠ 타임아웃을 건다 — 없으면 응답 없는 호스트 하나가 undici 기본값(300초)까지 워커를 붙잡아
@@ -23,7 +44,7 @@ const UA = COLLECTOR_UA;
 const FETCH_TIMEOUT_MS = 20_000;
 
 async function getText(url, label) {
-  const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const res = await fetch(url, { headers: { "User-Agent": collectorUserAgent(url) }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`${label} ${res.status} ${res.statusText}`);
   return res.text();
 }

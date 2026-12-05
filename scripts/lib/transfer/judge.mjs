@@ -31,7 +31,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import * as cheerio from "cheerio";
 import { detectClubs, isKnownClub } from "./clubs.mjs";
 import { NAME_TABLE, cacheLlmNames, formatNewNameLog, loadGlossary, renameInSummary, shortKoClubName } from "./names-ko.mjs";
-import { COLLECTOR_UA } from "./sources.mjs";
+import { collectorUserAgent } from "./sources.mjs";
 import { lookupKo } from "./wikidata.mjs";
 import { normalizePlayer } from "./player-key.mjs";
 import { sha1Hex } from "./util.mjs";
@@ -118,7 +118,7 @@ export async function fetchArticleText(url, fetchImpl = fetch, { retries = 1, re
   for (let attempt = 0; ; attempt += 1) {
     let transient;
     try {
-      const res = await fetchImpl(url, { headers: { "User-Agent": COLLECTOR_UA }, signal: AbortSignal.timeout(ARTICLE_TIMEOUT_MS), redirect: "follow" });
+      const res = await fetchImpl(url, { headers: { "User-Agent": collectorUserAgent(url) }, signal: AbortSignal.timeout(ARTICLE_TIMEOUT_MS), redirect: "follow" });
       if (res.ok) return extractArticleText(await res.text());
       // 403·404(차단·없는 기사)는 다시 받아도 같다 — 429·5xx만 일시 실패로 본다
       transient = res.status === 429 || res.status >= 500;
