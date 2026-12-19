@@ -1,6 +1,7 @@
 import { cache } from "react";
 import type { MetadataRoute } from "next";
 import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
 import { ROUTES, absoluteUrl, boardScopeStartMs } from "@/shared/config";
 import { createSupabaseAnonClient } from "@/shared/api/supabase-anon";
 // ⚠ 배럴이 아니라 직접 경로 — 조립·매퍼는 "use client"가 없어 서버에서 쓸 수 있다. 구단·날짜 화면과 **같은 조립**이라
@@ -22,9 +23,12 @@ import { prefetchedRows } from "@/shared/api/prefetch";
  *   사이트맵은 **canonical만** 담는다.
  *
  * ⚠ **쿠키를 보지 않고 항상 익명 클라이언트다.** 사이트맵은 크롤러가 읽는 문서라 누가 부르든
- *   공개분만 담아야 한다 — 쿠키 클라이언트면 `cookies()` 때문에 라우트가 동적이 되어
- *   **크롤마다 목록 수만큼 DB 조회**가 나간다. 익명이면 fetch가 Data Cache를 타 라우트가
- *   `ANON_REVALIDATE` 주기의 ISR이 된다. 대가로 새 딜이 최대 그 주기만큼 늦게 반영된다.
+ *   공개분만 담아야 한다. 익명이면 fetch가 Data Cache를 타 크롤이 잦아도 DB 조회는 `ANON_REVALIDATE` 주기로만 나간다.
+ *   대가로 새 딜이 최대 그 주기만큼 늦게 반영된다.
+ *
+ * ⚠ **`connection()`으로 요청마다 만든다 — 프리렌더(ISR)로 두지 않는다.** Next 16.5 전에는 재생성 주기가 있는 사이트맵도
+ *   Vercel에 정적 파일로 나가(vercel/next.js#100861) **배포한 날의 내용에 멈춰 있었다**. 로컬 `next start`는 정상이라 드러나지 않는다 —
+ *   확인은 운영 응답의 최신 `lastmod`로 한다.
  */
 
 /**
@@ -101,7 +105,9 @@ function clubEntries(codes: string[], deals: SitemapDealRow[], nowMs: number): M
   // 구단 화면과 같은 판정(`clubDealSide`)에 넘길 모양으로 옮긴다 — 걸리는 자리를 여기서 다시 나열하지 않는다
   const inScope = deals.flatMap((deal) => {
     const ms = Date.parse(deal.latest_reported_at);
-    if (ms < scopeStartMs || ms > nowMs) return [];
+    // 직전 창에서 결과가 난 딜은 보드·구단 화면에 없다(`buildDealListQuery`)
+    const settledBefore = deal.settled_at !== null && Date.parse(deal.settled_at) < scopeStartMs;
+    if (ms < scopeStartMs || ms > nowMs || settledBefore) return [];
     const slots = {
       stage: deal.stage,
       fromClub: ref(deal.from_club_code),
@@ -182,5 +188,6 @@ const fetchEntries = cache(async (): Promise<MetadataRoute.Sitemap> => {
 });
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection();
   return fetchEntries();
 }

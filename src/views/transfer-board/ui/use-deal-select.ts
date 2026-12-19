@@ -96,6 +96,15 @@ function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 |
  *     Enter가 옛 행을 다시 고른다.
  */
 export function useDealSelect({ enabled, selectedId, listRef, requestedId, onSelect }: UseDealSelectArgs) {
+  /**
+   * 방금 고른 딜 — `selectedId`가 따라오기 전까지 J/K의 기준이다. 주소는 곧바로 바뀌지만 `selectedId`는 라우터가 다음 렌더에
+   * 반영하므로, 그 사이의 키를 `selectedId`로 판정하면 앞의 선택에서 움직여 제자리에 머문다. 따라오면 비운다.
+   */
+  const pendingIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    pendingIdRef.current = null;
+  }, [selectedId]);
+
   const handleClickCapture = (e: MouseEvent<HTMLElement>) => {
     if (!isPlainClick(e)) return;
     if (!(e.target instanceof Element)) return;
@@ -108,6 +117,7 @@ export function useDealSelect({ enabled, selectedId, listRef, requestedId, onSel
     // ⚠ 포커스를 직접 준다 — 사파리(WebKit)는 마우스 클릭으로 링크에 포커스를 주지 않아, 행을 눌러도 J/K가 들리지 않는다
     //   (키는 목록 안 포커스에서만 듣는다). 스크롤은 건드리지 않는다
     link.focus({ preventScroll: true });
+    if (id !== selectedId) pendingIdRef.current = id;
     onSelect(id);
   };
 
@@ -130,14 +140,17 @@ export function useDealSelect({ enabled, selectedId, listRef, requestedId, onSel
       if (document.querySelector(OPEN_MODAL)) return;
       // 화면에 보이는 범위 — 목록을 담은 스크롤 영역(`TabScrollArea`의 main)
       const viewport = (list.closest("main") ?? document.documentElement).getBoundingClientRect();
-      const next = pickNext([...list.querySelectorAll<HTMLAnchorElement>(DEAL_LINK)], selectedId, step, viewport);
+      const currentId = pendingIdRef.current ?? selectedId;
+      const next = pickNext([...list.querySelectorAll<HTMLAnchorElement>(DEAL_LINK)], currentId, step, viewport);
       if (!next) return;
       e.preventDefault();
       const main = list.closest("main");
       if (main) scrollRowIntoArea(main, next);
       next.focus({ preventScroll: true });
       const id = dealIdOf(next);
-      if (id !== selectedId) onSelect(id);
+      if (id === currentId) return;
+      pendingIdRef.current = id;
+      onSelect(id);
     };
     list.addEventListener("keydown", handleKey);
     return () => list.removeEventListener("keydown", handleKey);

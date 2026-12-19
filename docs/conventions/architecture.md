@@ -12,9 +12,9 @@
 - `widgets` — top-bar / app-bar / bottom-tab-bar / sub-header / tab-scroll-area / auth-shell / auth-status / deal-panel
 - `features` — 사용자 액션 1개 = 슬라이스 1개
   sign-in(소셜 OAuth) / sign-out / link-identity / update-profile / watch-transfer /
-  follow-club / push-notification / write-comment / delete-comment / vote-comment /
+  follow-club / write-comment / delete-comment / vote-comment /
   predict-deal
-- `entities` — session / profile / transfer / comment / push / prediction
+- `entities` — session / profile / transfer / comment / prediction
   (도메인 타입·쿼리 훅·도메인 UI)
 - `shared` — ui / api / lib / config
 
@@ -66,7 +66,6 @@ shared ← entities ← features ← widgets ← views
   ⚠ 직접 경로는 **서버 소비자의 것이다.** 훅(`memo`·`useMemo` 포함)을 쓰는 화면 조각은 서버에서 렌더되지 않으므로 `"use client"`를 달고 배럴로 가져온다 — 지시어 없이 직접 경로를 쓰면 클라이언트 모듈인데도 `check:conventions`의 `deep-import-client`를 비켜 간다. 필요한 값이 배럴에 없으면 배럴로 올린다(이적 보드의 지수 띠가 상태 톤·라벨을 그렇게 쓴다).
 - `@/entities/prediction` — `"use client"` 쿼리 훅 포함. **서버는 `model/types`·`api/mappers`·`api/list-query`를 직접 import** — `app/transfers/[id]/page.tsx`가 성사 예측(집계 + 내 표)을, `app/ranking/page.tsx`가 랭킹을 클라이언트 훅과 같은 조립으로 프리페치한다.
 - `@/entities/comment` — `"use client"` 쿼리 훅 포함. **서버는 `model/types`·`api/mappers`·`api/list-query`를 직접 import** — `app/transfers/[id]/page.tsx`가 댓글을 클라이언트 훅과 같은 조립(`buildCommentListQuery`)·자르기(`buildCommentList`)로 프리페치한다.
-- `@/entities/push` — 전부 클라이언트다. 알림 상태가 브라우저 API(권한·구독)에서 나와 서버가 쓸 것이 없다.
 - `@/entities/session` — 배럴이 zustand 스토어·Provider·가드를 재export(전부 클라이언트). 서버 소비자가 없어 직접 경로를 열어 두지 않는다 — 서버에서 필요해지면 그때 순수 모듈을 허용 목록에 더한다.
 - `@/features/sign-in` — 배럴이 `"use client"` 훅(`useOAuthSignIn`)을 포함한다. **서버가 쓰는 순수 함수 `hasPkceVerifier`는 `@/features/sign-in/lib/pkce-verifier` 직접 경로**로 가져간다(`app/(auth)/sign-in/page.tsx`가 선례). features 레이어에도 같은 예외가 성립한다는 뜻이다 — 배럴이 클라이언트 훅을 담고 있으면 서버 소비자는 직접 경로를 쓴다.
 - 선례: `app/transfers/[id]/page.tsx`는 **`"use client"`를 담은 배럴을 하나도 거치지 않는다.** 서버 안전 모듈은 전부 직접 경로로 가져오고, 배럴을 쓰는 곳은 순수 상수만 담은 `@/shared/config`와 서버가 **렌더**하는 뷰(`@/views/transfer-detail`)뿐이다(렌더는 합법 — 아래 절 참고).

@@ -4,6 +4,7 @@
  *   node scripts/test-transfer-predictions.mjs
  */
 import { derivationStartMs, loadWindows } from "./lib/transfer/derive-deals.mjs";
+import { DAY_MS } from "./lib/transfer/util.mjs";
 import { RESULT_FREEZE_MS, SETTLE_GRACE_MS, freezeRoundResults, hitPoints, judgeVote, scorePredictions } from "./lib/transfer/predictions.mjs";
 
 let pass = 0;
@@ -117,9 +118,10 @@ check(
   !kept.some((s) => s.user_id === "d"),
 );
 // 확정 유예는 다음 창의 파생 범위가 시작되기 전에 끝나야 한다 — 그 범위의 보도로 딜이 다시 파생되면 결과 시각이 지워진다
+// (파생이 채점보다 먼저 돈다 — 굳히는 시각에 파생이 아직 옛 범위여야 하고, 실행이 며칠 멎어도 되게 하루 이상 여유를 둔다)
 const windows = loadWindows();
-const late = windows.slice(0, -1).filter((w, i) => Date.parse(w.closesAt) + SETTLE_GRACE_MS + RESULT_FREEZE_MS >= derivationStartMs(Date.parse(windows[i + 1].opensAt), windows));
-check("windows.json — 창마다 확정 유예가 다음 창의 파생 범위 시작보다 먼저 끝난다", late.length === 0, late.map((w) => w.key).join(", "));
+const late = windows.filter((w) => derivationStartMs(Date.parse(w.closesAt) + SETTLE_GRACE_MS + RESULT_FREEZE_MS + 3 * DAY_MS, windows) >= Date.parse(w.closesAt));
+check("windows.json — 창마다 결과를 굳힌 뒤에야 파생 범위가 다음 창으로 옮겨 간다", late.length === 0, late.map((w) => w.key).join(", "));
 
 console.log(`\n예측 채점 ${pass}/${pass + fail} 통과`);
 if (fail) process.exit(1);

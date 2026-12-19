@@ -10,7 +10,6 @@ import {
   isSettledStage,
   } from "@/entities/transfer";
 import { PredictionCard } from "@/features/predict-deal";
-import { PushNudge, usePushNudge } from "@/features/push-notification";
 import { WatchToggle } from "@/features/watch-transfer";
 import { ROUTES, env } from "@/shared/config";
 import type { CommentList } from "@/entities/comment";
@@ -75,9 +74,8 @@ interface TransferDetailViewProps {
  *
  * 하단 탭바를 렌더하지 않는다(서브헤더 화면이다). 공유는 `SubHeader`가 갖는다.
  * 모델이 계산한 확률 카드·원화 환산은 두지 않는다(확률은 보류이고, 하드코딩 환율은 거짓 숫자다) — 대신 팬의 성사
- * 예측(`PredictionCard`)이 그 자리를 채운다. 팬 의견이라 사실처럼 읽히지 않는다. 알림 안내는 관심 목록에 담은
- * 직후에만 뜬다(`usePushNudge`). 공유 링크로 처음 온 비로그인 방문자에게는 같은 자리에 담기 안내가 한 번 뜬다
- * (`useShareWelcome` — 둘이 겹치면 알림 안내가 이긴다).
+ * 예측(`PredictionCard`)이 그 자리를 채운다. 팬 의견이라 사실처럼 읽히지 않는다. 공유 링크로 처음 온
+ * 비로그인 방문자에게는 관심 토글 곁에 담기 안내가 한 번 뜬다(`useShareWelcome`).
  *
  * **폭마다 배치가 다르다**(구성 요소는 같다):
  * - `<768px` — 한 열. 이름 · 경로 카드 · 이적료 카드 · 성사 예측 · 탭(댓글 | 보도 타임라인) · 하단 고정 관심 바.
@@ -91,9 +89,8 @@ interface TransferDetailViewProps {
  *   한 벌씩 그리고 CSS로 하나만 보인다. 두 카드는 같은 쿼리 캐시를 읽고(표·집계가 갈리지 않는다), 연타 판정 ref는 각자 갖지만
  *   누를 수 있는 것이 보이는 한 벌뿐이다. 제목 id는 카드마다 `useId`라 겹치지 않는다.
  * ⚠ 폭에 따라 모양이 전혀 다른 조각(경로 카드 ↔ 큰 엠블럼, 이적료 카드 ↔ 이적료 블록 + 계약 조건, 하단 관심 바 ↔ 곁 칸 관심
- *   담기)도 둘 다 그리고 CSS로 하나만 보인다. 서버 HTML에는 둘 다 있다 — 상호작용이 있는 것(관심 토글·알림 안내 `PushNudge`·
- *   성사 예측)은 보이는 쪽만 누를 수 있다(`display: none`은 포커스·접근성 트리에서 빠진다). 두 벌의 알림 안내는 켜기 훅(과 그
- *   가드)을 각자 갖지만 누를 수 있는 것이 한 벌뿐이라 겹쳐 켜지지 않는다.
+ *   담기)도 둘 다 그리고 CSS로 하나만 보인다. 서버 HTML에는 둘 다 있다 — 상호작용이 있는 것(관심 토글·성사 예측)은
+ *   보이는 쪽만 누를 수 있다(`display: none`은 포커스·접근성 트리에서 빠진다).
  * ⚠ 탭 역할은 폭을 따라 바뀐다(`useWideLayout`) — 두 패널은 좁은 화면에서만 `tabpanel`이다. 곁 칸은 넓은 화면에만 있다.
  * ⚠ **두 패널(댓글·보도 타임라인)을 모두 렌더한다** — 색인 대상 화면이라 비활성 탭을 조건부 렌더로 빼면 크롤러가 그 패널을
  *   보지 못한다(`nextjs.md` "탭으로 갈라도 HTML에는 전부 남긴다"). 아래 패널 주석의 `max-lg:hidden`도 함께 읽는다.
@@ -153,12 +150,9 @@ export function TransferDetailView({
    * 보도가 많다. 넓은 화면의 좌우 순서(보도 → 댓글)와도 같다.
    */
   const [tab, setTab] = useState<DetailTabKey>("reports");
-  /** 방금 담은 사람에게만 알림 안내를 낸다 — 판정(토스트가 걷힌 뒤 · 알림이 꺼져 있을 때)은 훅이 갖는다 */
-  const nudge = usePushNudge({ dealId, watched: deal?.isWatched === true, userId: session.userId });
   /**
    * 공유 링크로 처음 온 비로그인 방문자에게 한 번 — 판정(주소·세션·처음인가)과 "봤다" 기록은 훅이 갖는다.
-   * ⚠ 하이드레이션 뒤에만 참이 된다(서버 HTML에는 없다). 알림 안내와 같은 자리라 둘이 겹치면 알림 안내가 이긴다 —
-   *   실제로는 겹치지 않는다(이건 비로그인, 그건 방금 담은 로그인 사용자).
+   * ⚠ 하이드레이션 뒤에만 참이 된다(서버 HTML에는 없다).
    */
   const welcome = useShareWelcome({
     dealId,
@@ -166,7 +160,6 @@ export function TransferDetailView({
     watched: deal?.isWatched === true,
     status: session.status,
   });
-  const showWelcome = welcome.show && !nudge.show;
   const nowMs = useReferenceNowMs(serverNowMs);
   /** ARIA 역할만 가른다 — 배치는 CSS가 한다. 서버·첫 렌더는 좁은 화면의 역할이다 */
   const wide = useWideLayout();
@@ -185,7 +178,6 @@ export function TransferDetailView({
         welcome.hide();
         setSignInAction("관심 목록에 담으려면");
       }}
-      onWatched={nudge.onWatched}
     />
   );
   /** 성사 예측 — 결과가 나오면(합의 완료·오피셜) 닫힌다. 다음 창 일정이 없으면 카드가 그려지지 않는다. 두 자리에 한 벌씩(아래 주석) */
@@ -219,13 +211,11 @@ export function TransferDetailView({
           // `lg:[container-type:size]` — 곁 칸의 높이 상한(`100cqh`)이 이 스크롤 영역의 높이를 잰다(아래 곁 칸 주석).
           //   높이는 flex가 정하므로(`flex-1 min-h-0`) 크기 봉쇄가 배치를 바꾸지 않는다
           "no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 lg:bg-canvas-soft lg:px-8 lg:pb-12 lg:[container-type:size]",
-          // 알림 안내·공유 담기 안내가 뜨면 하단 바가 그만큼 높아진다 — 본문 끝이 바에 가려지지 않게 함께 늘린다.
-          // 담기 안내는 두 줄이 기본이고 좁은 폰(360px 아래)에서 세 줄로 접힌다 — 세 줄 높이로 잡는다(남는 여백은 무해하다)
-          nudge.show
-            ? "pb-[calc(142px+env(safe-area-inset-bottom))]"
-            : showWelcome
-              ? "pb-[calc(164px+env(safe-area-inset-bottom))]"
-              : "pb-[calc(96px+env(safe-area-inset-bottom))]",
+          // 공유 담기 안내가 뜨면 하단 바가 그만큼 높아진다 — 본문 끝이 바에 가려지지 않게 함께 늘린다.
+          // 안내는 두 줄이 기본이고 좁은 폰(360px 아래)에서 세 줄로 접힌다 — 세 줄 높이로 잡는다(남는 여백은 무해하다)
+          welcome.show
+            ? "pb-[calc(164px+env(safe-area-inset-bottom))]"
+            : "pb-[calc(96px+env(safe-area-inset-bottom))]",
         )}
       >
         <div className="md:mx-auto md:max-w-[720px] lg:max-w-[1240px]">
@@ -365,9 +355,7 @@ export function TransferDetailView({
                 deal={deal}
                 watchToggle={watchToggle}
                 note={
-                  nudge.show ? (
-                    <PushNudge className="mt-3 border-t border-hairline-cool pt-3" blocked={nudge.blocked} />
-                  ) : showWelcome ? (
+                  welcome.show ? (
                     <ShareWelcome className="mt-3 border-t border-hairline-cool pt-3" onDismiss={welcome.dismiss} />
                   ) : null
                 }
@@ -388,13 +376,11 @@ export function TransferDetailView({
       {deal && (
         <footer
           // 안내 줄로 바가 높아진 동안 토스트가 그 위로 뜨게 하는 표지(`ToastViewport` 주석)
-          data-bottom-bar={nudge.show || showWelcome ? "tall" : undefined}
+          data-bottom-bar={welcome.show ? "tall" : undefined}
           className="absolute inset-x-0 bottom-0 z-[60] border-t border-hairline-cool bg-canvas px-4 pb-[max(30px,env(safe-area-inset-bottom))] pt-2.5 lg:hidden">
           <div className="md:mx-auto md:max-w-[720px]">
-            {/* 방금 담은 사람에게만 — 알림이 꺼져 있거나 켤 수 없는 이유를 알려야 할 때(`usePushNudge` 주석) */}
-            {nudge.show && <PushNudge blocked={nudge.blocked} />}
-            {/* 공유 링크로 처음 온 비로그인 방문자에게 한 번(`useShareWelcome` 주석) — 토글 위, 알림 안내와 같은 자리 */}
-            {showWelcome && <ShareWelcome className="mb-2.5" onDismiss={welcome.dismiss} />}
+            {/* 공유 링크로 처음 온 비로그인 방문자에게 한 번(`useShareWelcome` 주석) — 토글 위 */}
+            {welcome.show && <ShareWelcome className="mb-2.5" onDismiss={welcome.dismiss} />}
             {watchToggle}
           </div>
         </footer>

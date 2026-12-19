@@ -9,10 +9,10 @@ import "@/app/styles/globals.css";
  */
 export default function GlobalError({
   error,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  unstable_retry: () => void;
+  retry: () => void;
 }) {
   return (
     <html lang="ko">
@@ -39,7 +39,7 @@ export default function GlobalError({
           </p>
           <button
             type="button"
-            onClick={() => unstable_retry()}
+            onClick={() => retry()}
             className="mt-3 inline-flex items-center justify-center rounded-sm bg-ink px-3 py-2 text-[13px] font-medium leading-none text-white"
           >
             다시 시도

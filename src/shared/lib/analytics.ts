@@ -31,12 +31,6 @@ interface AnalyticsEvents {
    * ⚠ 관심 토글을 눌러 걷힌 것은 세지 않는다 — 그다음 걸음은 `sign_in_start`·`login`·`watch_toggle`이 센다.
    */
   share_welcome: { deal_id: number; action: "shown" | "dismissed" };
-  /** 알림을 켰다 — `source`는 켠 자리(프로필 · 딜 상세의 안내) */
-  push_enable: { source: "profile" | "deal" };
-  /** 알림을 껐다 */
-  push_disable: { source: "profile" };
-  /** 알림 권한 요청이 거절됐다 */
-  push_denied: { source: "profile" | "deal" };
 }
 
 declare global {

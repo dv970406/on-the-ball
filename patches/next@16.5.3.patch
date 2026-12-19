@@ -1,0 +1,28 @@
+diff --git a/dist/esm/server/send-response.js b/dist/esm/server/send-response.js
+index 596e2cb04e6339245e1c886c53e57f75ee088c0d..351cbce79410d80c55b85a2defb5e23b9cc3645e 100644
+--- a/dist/esm/server/send-response.js
++++ b/dist/esm/server/send-response.js
+@@ -43,7 +43,8 @@ const noop = ()=>{};
+             if (name.toLowerCase() === 'x-middleware-set-cookie') {
+                 return;
+             }
+-            if (FORBIDDEN_HEADERS.includes(name)) {
++            // 온더볼 패치: 압축되지 않은 본문의 Content-Length는 남긴다 (vercel/next.js#101854)
++            if (FORBIDDEN_HEADERS.includes(name) && !(name === 'content-length' && !response.headers.has('content-encoding'))) {
+                 return;
+             }
+             // The append handling is special cased for `set-cookie`.
+diff --git a/dist/server/send-response.js b/dist/server/send-response.js
+index 7b97e74504b8dcd7a4850548d9d202715352d9f3..23eb239915ff9490e3444e8e56cc523d0bbaad85 100644
+--- a/dist/server/send-response.js
++++ b/dist/server/send-response.js
+@@ -47,7 +47,8 @@ async function sendResponse(req, res, response, waitUntil) {
+             if (name.toLowerCase() === 'x-middleware-set-cookie') {
+                 return;
+             }
+-            if (FORBIDDEN_HEADERS.includes(name)) {
++            // 온더볼 패치: 압축되지 않은 본문의 Content-Length는 남긴다 (vercel/next.js#101854)
++            if (FORBIDDEN_HEADERS.includes(name) && !(name === 'content-length' && !response.headers.has('content-encoding'))) {
+                 return;
+             }
+             // The append handling is special cased for `set-cookie`.

@@ -44,7 +44,7 @@ export function FollowedClubs({ userId, onOpenPicker }: FollowedClubsProps) {
   return (
     <ProfileSection
       title="응원 구단"
-      description="고른 구단은 이적시장의 구단 필터 맨 앞에 놓이고, 알림을 켜면 새 딜 소식을 받아요."
+      description="고른 구단은 이적시장의 구단 필터 맨 앞에 놓여요."
     >
       {follows.isPending && <Skeleton className="mt-4 h-12 w-full" />}
 

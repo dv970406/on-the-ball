@@ -7,7 +7,7 @@ import {
   type TransferDealListItem,
   type TransferLeague,
 } from "@/entities/transfer";
-import { LG_MEDIA_QUERY, ROUTES, openTransferWindow, trackedTransferWindow } from "@/shared/config";
+import { LG_MEDIA_QUERY, ROUTES, trackedTransferWindow, transferWindowCountdown } from "@/shared/config";
 import { cn, formatCount, useReferenceNowMs } from "@/shared/lib";
 import { EmptyState, SignInDialog, SiteInfoLinks, StaleBanner } from "@/shared/ui";
 import { AppBar } from "@/widgets/app-bar";
@@ -56,7 +56,7 @@ interface TransferBoardViewProps {
 /**
  * 이적시장 보드.
  *
- * 위→아래(모바일): 앱바 · 최근 3일 소식 캐러셀 · 이적시장 헤더(창 · 추적 건수 · 마감 카운트다운) ·
+ * 위→아래(모바일): 앱바 · 최근 3일 소식 캐러셀 · 이적시장 헤더(창 · 추적 건수 · 개장/마감 카운트다운) ·
  * 구간 점프 탭 + 정렬(한 줄, `GroupTabs`) · 필터 레일(리그 버튼 + 관심 칩 + 구단 칩, `FilterRail`) ·
  * 구간들(긴 구간은 접혀 있다 — `BoardSections`).
  * ⚠ 이동·정렬·필터가 **각각 다른 형태**(밑줄 탭 · 텍스트 링크 · 칩)인 것이 규약이다 — 셋이 같은 칩 모양으로
@@ -156,8 +156,8 @@ export function TransferBoardView({
   // ⚠ `nowMs`가 `null`인 것은 서버 시각 없이 마운트된 하이드레이션 전 한 프레임뿐이다(이 앱의
   //   page는 늘 내려준다). 그 프레임은 첫 창 이름을 그리고 카운트다운을 미룬다.
   const trackedWindow = trackedTransferWindow(nowMs ?? 0);
-  // 카운트다운은 창이 **열려 있는 동안만** — 가장 먼저 여는 리그부터 가장 늦게 닫는 리그까지
-  const openWindow = nowMs === null ? null : openTransferWindow(nowMs);
+  // 시각을 원시값으로 풀지 않고 묶어 내린다 — `IndexBand`가 memo라 참조를 기준 시각에 고정한다
+  const countdown = useMemo(() => (nowMs === null ? null : transferWindowCountdown(nowMs)), [nowMs]);
 
   return (
     <>
@@ -208,7 +208,7 @@ export function TransferBoardView({
             */}
             <BoardHeader
               label={trackedWindow.label}
-              openWindow={openWindow}
+              countdown={countdown}
               totalCount={allDeals.length}
               serverNowMs={serverNowMs ?? null}
               guide={guideButton}
@@ -246,7 +246,7 @@ export function TransferBoardView({
                 <IndexBand
                   deals={allDeals}
                   windowLabel={trackedWindow.label}
-                  openWindow={openWindow}
+                  countdown={countdown}
                   serverNowMs={serverNowMs ?? null}
                   guide={guideButton}
                 />

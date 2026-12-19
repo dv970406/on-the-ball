@@ -489,7 +489,7 @@ async function main(argv) {
   const [rows, cache, storedDeals] = await Promise.all([
     readAll(supabase, "transfer_news", NEWS_COLUMNS, "id", (q) => q.gte("published_at", rowStartIso)),
     loadNameCache(supabase),
-    readAll(supabase, "transfer_deal", "id, deal_key, player, stage, settled_at, form, loan_clause, latest_reported_at", "id"),
+    readAll(supabase, "transfer_deal", "id, deal_key, player, stage, settled_at, form, loan_clause, to_club_code, latest_reported_at", "id"),
   ]);
   const players = loadPlayerDictionary();
   const glossaryClubs = loadGlossary().clubs;
@@ -499,7 +499,7 @@ async function main(argv) {
   // 운영 파생과 같게 저장된 딜 전부를 넘긴다(판정이 덜 찬 딜을 남기는 판단이 이 값을 본다)
   const existingKeys = new Map(storedDeals.map((d) => [d.deal_key, storedDealSnapshot(d)]));
   const derived = deriveBoth(rows, { nowMs, windows, names, existingKeys });
-  const boardDeals = storedDeals.filter((d) => Date.parse(d.latest_reported_at) >= boardStartMs);
+  const boardDeals = storedDeals.filter((d) => Date.parse(d.latest_reported_at) >= boardStartMs && !(Date.parse(d.settled_at ?? "") < boardStartMs));
 
   const todo = buildTodo({ rows, cache, players, glossaryClubs, cited, boardDeals, derived });
   const meta = { target: argv.includes("--remote") ? "원격" : "로컬", nowIso: new Date(nowMs).toISOString(), boardStartIso, rowStartIso, rowCount: rows.length };

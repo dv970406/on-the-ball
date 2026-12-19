@@ -33,13 +33,16 @@ import { parseTransferClub } from "../lib/league";
  */
 
 /**
- * 보드의 딜 목록 — 범위 시작 이후 최신 보도순.
+ * 보드의 딜 목록 — 범위 시작 이후, **결과가 난 딜(합의 완료·오피셜) 먼저** 그다음 최신 보도순.
  *
+ * ⚠ 이 순서는 화면의 순서가 아니라 **상한에서 무엇이 남는가**다(화면은 `sortDeals`·`groupDeals`가 다시 줄 세운다). 최신 보도순으로만
+ *   자르면 오피셜은 발표 뒤 보도가 끊겨 새 루머에 밀려난다 — 오피셜 16건 중 2건만 보드에 남은 적이 있다.
  * ⚠ **범위 시작을 인자로 받는다.** 값은 `boardScopeStartMs(nowMs)`(`@/shared/config`)를
  *   ISO로 만든 것인데, 안에서 시계를 읽으면 훅과 서버가 다른 순간을 보게 된다. ⚠ 서버는
  *   그 값을 **분 단위로 내려서** 넘긴다 — ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다
- *   (`nextjs.md` "요청 시각을 조회 조건에 그대로 싣지 않는다"). 창 개장 시각은 정각이라 지금은
- *   내릴 것이 없지만, 호출부가 그 규약을 진다.
+ *   (`nextjs.md` "요청 시각을 조회 조건에 그대로 싣지 않는다").
+ * ⚠ **직전 창에서 결과가 난 딜(`settled_at`이 범위 시작 이전)은 뺀다** — 마감 뒤의 후속 기사 하나가 지난 창의 오피셜을 다음 창 보드에
+ *   올린다. 같은 선수의 새 이적이 시작되면 파생이 결과 시각을 비우므로 그때 다시 실린다. 사이트맵도 같은 조건이다(`app/sitemap.ts`).
  * ⚠ **최신 보도 임베딩의 정렬·상한을 여기서 건다.** select 문자열에는 임베딩 정렬을 적을 수
  *   없고, 이걸 빠뜨리면 `latest`가 "임의의 한 건"이 된다(빌드도 타입도 못 잡는다).
  *   별칭(`latest`)으로 `referencedTable`을 지정할 수 있다(로컬 PostgREST에 실측).
@@ -49,6 +52,8 @@ export function buildDealListQuery(supabase: SupabaseClient<Database>, scopeStar
     .from("transfer_deal")
     .select(DEAL_LIST_SELECT)
     .gte("latest_reported_at", scopeStartIso)
+    .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`)
+    .order("settled_at", { ascending: false, nullsFirst: false })
     .order("latest_reported_at", { ascending: false })
     .order("published_at", { ascending: false, referencedTable: "latest" })
     .limit(1, { referencedTable: "latest" })

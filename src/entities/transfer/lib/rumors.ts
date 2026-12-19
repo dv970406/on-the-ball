@@ -16,7 +16,7 @@ const RUMOR_CAROUSEL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
  *   전체를 실어야 한다 — 목록 응답을 그만큼 부풀릴 가치가 없다(의도한 트레이드오프).
  * ⚠ 결렬·부인 딜은 싣지 않는다 — 캐러셀은 살아 있는 이적설을 띄우는 자리이고, 죽은 딜은 보드의 "결렬·부인" 구간이 갖는다.
  * ⚠ 화면의 출처 뱃지(`CredibilityBadge`)와 **같은 등급**으로 고른다 — 표시와 채택 기준이 둘로 갈리지 않는다.
- * ⚠ **`nowMs`를 인자로 받는다**(`formatRelativeTime`·`openTransferWindow`와 같은 형태·같은 이유). 서버 시각이 있으면 그 값을
+ * ⚠ **`nowMs`를 인자로 받는다**(`formatRelativeTime`·`trackedTransferWindow`와 같은 형태·같은 이유). 서버 시각이 있으면 그 값을
  *   넘긴다 — 렌더 중 시계를 읽으면 서버·클라 출력이 갈린다.
  */
 export function pickRecentRumors(

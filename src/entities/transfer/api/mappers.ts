@@ -26,11 +26,12 @@ import { kstDateKey } from "@/shared/lib/date-key";
  *   없는데, SSR 프리페치가 같은 값을 써야 한다.
  */
 /**
- * 보드에 싣는 딜 상한. 범위(현재/직전 창 개장~지금) 안의 딜을 **전부** 내려 뷰가 리그·정렬을
+ * 보드에 싣는 딜 상한. 범위(직전 창 마감~지금) 안의 딜을 **전부** 내려 뷰가 리그·정렬을
  * 클라이언트에서 계산한다 — 필터를 쿼리 키에 넣으면 `initialData`가 키와 어긋나는 사고가 생긴다.
- * 한 창의 딜이 이 값을 넘으면 그때 서버 필터로 옮긴다(화면이 잘림을 안내한다).
+ * ⚠ PostgREST `max_rows`(1,000 — `supabase/config.toml`)와 같은 값이라 더 올려도 응답은 그 수에서 조용히 잘린다.
+ *   한 창의 딜이 이 값을 넘으면 그때 서버 필터로 옮긴다(화면이 잘림을 안내한다).
  */
-export const TRANSFER_DEAL_LIMIT = 200;
+export const TRANSFER_DEAL_LIMIT = 1_000;
 
 const CLUB_COLUMNS = "code, name, short_name, league";
 const DEAL_COLUMNS =
@@ -441,9 +442,9 @@ export function buildDaySummaries(
  * ⚠ `latest_reported_at`이 lastModified다 — `updated_at`은 파생 컬럼 아무것이나 바뀐 시각이다(`nextjs.md` 사이트맵 절).
  */
 export const SITEMAP_DEAL_SELECT =
-  `id, latest_reported_at, stage, from_club_code, to_club_code, loan_club_code, transfer_deal_suitor(club_code)` as const;
+  `id, latest_reported_at, settled_at, stage, from_club_code, to_club_code, loan_club_code, transfer_deal_suitor(club_code)` as const;
 
 export type SitemapDealRow = Pick<
   TransferDealRow,
-  "id" | "latest_reported_at" | "stage" | "from_club_code" | "to_club_code" | "loan_club_code"
+  "id" | "latest_reported_at" | "settled_at" | "stage" | "from_club_code" | "to_club_code" | "loan_club_code"
 > & { transfer_deal_suitor: { club_code: string }[] };

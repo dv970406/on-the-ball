@@ -5,7 +5,7 @@ import { WIDE_CARD } from "./detail-card";
 interface DetailAsideProps {
   deal: TransferDeal;
   watchToggle: ReactNode;
-  /** 알림 안내·공유 담기 안내 — 뜨는 동안 기본 문구를 대신한다(같은 약속을 두 번 하지 않는다). 없으면 `null` */
+  /** 공유 담기 안내 — 뜨는 동안 기본 문구를 대신한다(같은 말을 두 번 하지 않는다). 없으면 `null` */
   note: ReactNode;
   predictionCard: ReactNode;
 }
@@ -23,8 +23,7 @@ interface DetailAsideProps {
  *   어긋났다. 곁 칸 상자를 내용 폭(`w-max` = 안쪽 360px + 막대 자리)으로 두고 막대 자리를 늘 비워 두면(`scrollbar-gutter: stable`) 카드는 360px 열에 그대로
  *   서고 막대만 열 오른쪽으로 비어져 나간다. 막대 폭은 브라우저·설정마다 달라(0·11·15px) 음수 여백으로 옮겨 적지 않는다. 비어져 나가는 자리는 `<main>`의
  *   좌우 여백(`lg:px-8`) 안이다 — 그 여백을 막대 폭보다 좁히지 않는다.
- * ⚠ 안내 문구는 지금 상태의 말이어야 한다. "담으면 알려 드려요"라고 단정하지 않는다 — 알림은 그 기기에서 알림을 켜 둔 사람에게만 간다(`nextjs.md` 웹 푸시 절).
- *   알림 상태를 이 문구 하나 때문에 조회하지 않는다 — 조회는 안내를 낼 때만 연다(`usePushNudge`).
+ * ⚠ 안내 문구는 담으면 실제로 되는 일만 말한다 — 이적시장의 `관심` 필터로 모아 보는 것이다.
  */
 export function DetailAside({ deal, watchToggle, note, predictionCard }: DetailAsideProps) {
   return (
@@ -38,8 +37,8 @@ export function DetailAside({ deal, watchToggle, note, predictionCard }: DetailA
           {note ?? (
             <p className="mt-2.5 text-center text-[12px] text-ink-mute">
               {deal.isWatched
-                ? "알림을 켜 둔 기기로 상태가 바뀔 때 알려 드려요"
-                : "담아 두고 알림을 켜면 상태가 바뀔 때 알려 드려요"}
+                ? "이적시장의 ‘관심’ 필터에서 모아 볼 수 있어요"
+                : "담아 두면 이적시장에서 관심 딜만 모아 볼 수 있어요"}
             </p>
           )}
         </section>

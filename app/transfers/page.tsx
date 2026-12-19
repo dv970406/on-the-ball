@@ -90,7 +90,7 @@ interface TransferBoard {
   followedClubs?: TransferClub[];
   userId: string | undefined;
   /**
-   * 이 보드를 읽은 시각 — 상대시각·캐러셀 3일 판정·마감 카운트다운의 첫 값.
+   * 이 보드를 읽은 시각 — 상대시각·캐러셀 3일 판정·개장/마감 카운트다운의 첫 값.
    * ⚠ 렌더 본문이 아니라 여기서 찍는다(`react-hooks/purity`가 서버 컴포넌트에서도 막는다).
    *   React `cache()`는 **요청 단위**라 Data Cache 나이와 무관하게 요청마다 새 값이다.
    */
@@ -98,7 +98,7 @@ interface TransferBoard {
   /**
    * 보드 범위 시작(ISO) — 쿼리 키와 조회 조건이 **같은 문자열**을 본다.
    * ⚠ **분 단위로 내린다.** ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다(`nextjs.md`).
-   *   지금 값은 창 개장 시각(정각)이라 내릴 것이 없지만, 호출부가 그 규약을 진다.
+   *   지금 값은 직전 창의 마감 시각(분 단위)이라 내릴 것이 없지만, 호출부가 그 규약을 진다.
    */
   scopeStartIso: string;
 }

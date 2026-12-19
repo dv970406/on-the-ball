@@ -32,7 +32,7 @@
 - **`currentReturnPath()` / `RETURN_PATH_ATTR`** — 로그인 뒤 돌아올 주소. 화면이 그 속성에 단 값이 있으면 그것, 없으면 지금 주소(경로 + 쿼리)다. 상단 바 "로그인"(`SignInLink`)과 `next` 없는 `SignInDialog`가 쓴다. ⚠ **화면이 그대로인데 주소가 다른 화면을 가리키는 자리**는 그 속성을 단다 — 이적 보드는 고른 딜이 상세 경로로 실려, 지금 주소로 돌아오면 상세가 뜬다(`nextjs.md` 2분할 절). ⚠ 누르는 순간에만 부른다(렌더 중에 부르면 서버 HTML과 갈린다).
 - **`useNextParam`** — 현재 URL의 `?next=`. `useSearchParams` 대신 쓴다(그걸 쓰면 화면 프리렌더가 CSR로 떨어진다).
   - ⚠ **읽은 값을 렌더에 쓰는 화면**용이다(로그인 화면의 `redirectTo` 조립). 값이 필요한 시점이 **effect 안뿐**이라면 이걸 쓰지 말고 거기서 직접 읽는다 — 이 훅은 `useSyncExternalStore`로 렌더 중에 읽으므로 렌더타임 의존이 새로 생긴다. 라우트 가드(`use-auth-redirect`)가 그 경우이고, 사유는 그 훅 주석에 있다.
-- **`useDuplicateGuard(mutation)`** — 렌더를 기다리지 않는 중복 실행 가드. `{ isLocked, lock }`을 돌려준다. **`ref` + 해제 effect를 직접 짜지 말 것** — `disabled={isPending}`가 왜 부족한지(같은 tick의 두 번째 클릭)가 이 훅의 주석에 모여 있다. 소비자는 `useOAuthSignIn`·`useLinkIdentity`·`useUnlinkIdentity`·`usePushToggle`·댓글 입력칸(`views/transfer-detail/model/use-comment-composer`)이다.
+- **`useDuplicateGuard(mutation)`** — 렌더를 기다리지 않는 중복 실행 가드. `{ isLocked, lock }`을 돌려준다. **`ref` + 해제 effect를 직접 짜지 말 것** — `disabled={isPending}`가 왜 부족한지(같은 tick의 두 번째 클릭)가 이 훅의 주석에 모여 있다. 소비자는 `useOAuthSignIn`·`useLinkIdentity`·`useUnlinkIdentity`·댓글 입력칸(`views/transfer-detail/model/use-comment-composer`)이다.
   - ⚠ **`isPending`(boolean)이 아니라 뮤테이션을 통째로 넘긴다.** 해제가 `status`+`submittedAt`에 걸려 있어서다 — boolean은 "아직 시작 전"과 "이미 끝남"을 구분하지 못해, 마이크로태스크만으로 끝나는 실패(동기 `throw`)에서 deps가 `false → false`가 되어 **자물쇠가 영영 풀리지 않았다.**
   - ⚠ `isPending`을 prop으로 받는 컴포넌트에는 둘 수 없고(뮤테이션을 조립하는 쪽이 갖는다), 목록의 **항목별** 가드는 아래 `useItemGuard`다 — 자리·예외·검증 실패를 잠그지 않는 이유는 `data-and-state.md`의 가드 절.
 - **`useNowMs`** — 클라이언트 시계. 마운트 전에는 `null`.
@@ -51,7 +51,6 @@
 - **`hasInAppHistory()` / `useInAppNavigationTracker()`** — 이 탭에 앱 안의 이동으로 쌓인 기록이 있는가. 화면의 뒤로가기(`SubHeader`)가 `router.back()`을 써도 되는지를 이것으로만 가른다. ⚠ **`window.history.length`로 판정하지 말 것** — 탭 전체의 기록이라, 검색 결과에서 같은 탭으로 들어온 사용자를 `back()`이 사이트 밖으로 내보낸다. 추적 훅은 루트(`AppProviders`)에 한 번만 마운트한다 — `history.pushState` 호출을 센다(Next의 이동도, 이적 보드의 `navigateBoard`도 이 메서드를 지난다). ⚠ **경로 변화로 세지 말 것** — `router.replace`(가드의 이동·OAuth 복귀 뒤 목적지)는 경로를 바꾸지만 기록을 쌓지 않아, 세면 복귀 화면의 `back()`이 프로바이더 페이지로 간다.
 - `useFocusTrap` — 오버레이(`Dialog`·`Sheet`) 안에 포커스를 가둔다. ⚠ 초기 포커스는 **`preventScroll: true`** 로 준다(사유는 `styling.md` — 화면 밖에서 올라오는 요소에 그냥 `focus()`하면 앱 프레임이 되돌릴 수 없게 밀린다)
   - ⚠ **복귀점은 "열기 직전 포커스"만이 아니다.** 사파리는 마우스 클릭으로 버튼에 포커스를 주지 않아 그 순간 `activeElement`가 `body`다 — 트랩이 문서의 마지막 `pointerdown`(1초 안)에서 포커스 가능한 조상을 찾아 복귀점으로 삼는다. 호출부가 트리거 ref를 넘기지 않는다. 그 리스너가 여는 클릭보다 먼저 있어야 하므로 **트랩을 쓰는 오버레이는 닫힌 채로도 마운트해 둔다**(`Sheet`·`Dialog`는 훅을 부른 뒤 `null`을 돌려준다 — 조건부 렌더로 감싸지 않는다).
-- **`detectPushSupport()` / `getPushSubscription()` / `subscribePush(vapidPublicKey)` / `unsubscribePush()` / `serializePushSubscription(sub)` / `pushSubscriptionUsesKey(sub, key)`** — 브라우저 푸시 구독의 순수 메커니즘(`web-push.ts`). 누구의 구독인지·어디에 저장하는지는 모른다 — 그건 `entities/push`(조회)와 `features/push-notification`(쓰기)이 갖는다. `shared`에 있는 이유는 `entities/session`(세션이 사라질 때 구독을 버린다)과 그 둘이 함께 써야 하는데 서로 import할 수 없어서다. ⚠ **전부 브라우저에서만 부른다**(이벤트 핸들러·effect·queryFn) — 렌더 중에 부르면 서버 HTML과 갈린다. ⚠ `detectPushSupport`의 UA 판정은 "왜 안 되는가"의 안내용이다 — 기능이 있으면 UA를 보지 않는다(되는 곳을 UA로 막지 않는다).
 - **`track(name, params)`** — 분석 이벤트(GA4). **이벤트는 이것으로만 보낸다** — 이름·파라미터는 같은 파일의 `AnalyticsEvents`가 단일 소스라 없는 이름·빠진 파라미터가 컴파일 에러다. 어디서 세는지·싣지 않는 값은 `nextjs.md` 분석 절.
 - `useToast` / `useToastStore` — 토스트 발행. **표시 영역(`ToastViewport`)은 `@/shared/ui`에 있고 루트에 하나만 둔다** — 상태와 UI가 레이어를 달리한다
 
@@ -116,7 +115,7 @@
 - ⚠ **목록 딜의 최신 보도(`latestReport`)는 좁은 타입이다**(`TransferLatestReport` — 출처 표기·공신력·게시 시각·요지만). 목록은 딜마다 한 건씩 상한만큼 실려 컬럼 하나가 응답 전체에 곱해지므로, select(`LATEST_REPORT_COLUMNS`)와 타입이 목록이 그리는 필드만 갖는다. 링크·단계·이적료가 필요한 자리는 타임라인(`useTransferReportsQuery`)을 쓴다 — 목록에서 넓혀야 하면 select·행 타입·도메인 타입을 함께 넓힌다.
 - `transferKeys` — 쿼리 키. `list`는 `userId`·`scopeStartIso`(범위 시작 ISO, **분 단위로 내린 값**)를 함께 받는다.
 - **`buildDealListQuery` / `buildDealQuery` / `buildReportsQuery` / `buildRelatedDealsQuery`**(`api/list-query.ts` — 서버 안전) — 목록·단건·타임라인·같은 구단의 다른 딜(상한 `RELATED_DEAL_LIMIT`) 조립의 단일 소스. 훅과 SSR 페이지가 **같은 함수**를 부른다 — 서버가 정렬·상한·select를 다시 짜면 하이드레이션 직후 목록이 재배열된다.
-- `TRANSFER_DEAL_LIMIT` — 목록 상한(`api/mappers.ts` — SSR과 공유해야 해서 `"use client"`가 아닌 파일에 있다). **화면이 잘림을 안내해야 한다** — 조용히 자르면 그 뒤 항목은 URL을 아는 사람 말고는 도달할 방법이 없다.
+- `TRANSFER_DEAL_LIMIT` — 목록 상한(넘치면 결과가 난 딜부터 남긴다 — `buildDealListQuery`의 순서. `api/mappers.ts` — SSR과 공유해야 해서 `"use client"`가 아닌 파일에 있다). **화면이 잘림을 안내해야 한다** — 조용히 자르면 그 뒤 항목은 URL을 아는 사람 말고는 도달할 방법이 없다.
 - **`headlineReports(reports, count)`** — 딜을 대표하는 보도(한국어 요약 있는 보도 중 최신 `count`건, 없으면 최신 `count`건). 상세 og description과 보드 판의 "최신 보도"가 함께 쓰고, 서버는 `api/mappers` 직접 경로로 가져간다. ⚠ 대표 문구를 고를 때 `reports[0]`을 직접 쓰지 말 것. ⚠ 목록(최신 보도 1건 임베딩)은 이 판정을 쓰지 않는다 — 캐러셀 카드의 기자·등급과 요지가 같은 보도여야 한다.
 - **`pickRecentRumors(deals, nowMs)`** — "최근 3일 소식" 캐러셀 대상(믿을 만한 출처 · 3일 이내). 믿을 만한 출처는 🎖️ 매체와 🌕·🌖 등급의 기자·매체다(`isTopCredibility` — 화면 뱃지와 같은 등급이라 표시와 채택 기준이 갈리지 않는다). ⚠ **최신 보도의 출처로 판정한다** — 목록 select의 최신 보도 임베딩(`limit 1`)만 보므로, 최신 보도의 등급이 낮으면 그 앞의 믿을 만한 보도가 있어도 그 딜은 빠진다(딜마다 보도 전체를 싣는 비용을 들이지 않기로 한 트레이드오프). 결렬·부인 딜은 싣지 않는다. ⚠ `nowMs`를 인자로 받는다(`formatRelativeTime`과 같은 이유) — 매퍼에 넣으면 순수·서버 안전이 깨지고 같은 행이 호출 시점마다 달라진다. 서버 시각이 있으면 그 값을 넘긴다.
 - **`FeeValue`** — 이적료 칸의 값. 금액이면 `€95M`(mono), 자유계약이 **확인된** 딜이면 `FA(자유 계약)`, 아니면 `미공개`(흐리게). 실제 이적료가 아닌 금액에는 성격을 작게 붙인다(`£86M 요구액` · 임대의 조항 금액은 `£42.5M 의무`) — 금액만 두면 그 값에 이적한 것으로 읽힌다. 칸의 제목이 성격을 말하는 자리(상세 카드 — **`feeKindLabel(deal.feeKind, deal.loanClause)`** — 조항 금액은 조항으로 옵션·의무를 가른다)만 `caption={false}`로 끈다. ⚠ 성격 라벨을 호출부가 다시 적지 말 것 — `Record<transfer_fee_kind, string>` 한 곳이 갖는다(`lib/fee.ts`). ⚠ **빈 이적료를 FA로 추정하지 않는다** — 판정은 `feeLabel`이 단독으로 갖고 근거는 파생기의 `is_free_agent`다(`api-and-db.md`). 이적료 칸을 새로 그릴 때 `formatFee(...) ?? "—"`를 직접 짜지 말 것.
@@ -124,7 +123,7 @@
 - **`reporterName(report)`**(`lib/reporter.ts` — 배럴에 없다. 슬라이스 밖 소비자가 0이다) — 보도 주체의 한국어 표기(기자는 전체 이름 "벤 제이콥스", 매체는 매체명 "BBC"). 캐러셀·목록·타임라인이 **이것 하나**를 쓴다 — 소스 등록용 영어 라벨을 화면에 따로 그리면 같은 기자가 화면마다 "Fabrizio Romano"·"파브리지오 로마노"로 갈린다. ⚠ **단일 소스는 `scripts/lib/transfer/reporters.json`** 이다(파이프라인이 TS를 못 읽어 JSON이 원본이다). 우선순위는 `bylines → sources → journalists → attributed_to 원문 → source_id`다. ⚠ **가십 칼럼이 인용한 신문의 보도(`attribution = 'cited'`)는 그보다 먼저 `cited` 표기(없으면 칼럼이 적은 원문 표기)다** — 소스가 BBC Sport 피드여도 BBC의 보도가 아니라서, 소스 표기로 떨어뜨리면 팀토크의 이적설이 "BBC"로 그려진다(운영 실측). 접는 규칙(`citedKey`)은 `reporter.ts` 하나가 갖는다.
 - **`TRANSFER_LEAGUES`** — 리그 시트의 노출 순서(5대 리그). `TransferLeague` 유니온과 `as const satisfies` + 망라성 가드로 서로 대조한다 — DB `transfer_club.league`가 enum이 아니라 `text + check`라 생성 타입에서 못 뽑아 손으로 적었기 때문이다.
 - **`dealInLeague(deal, league)` / `dealHasClub(deal, code)` / `dealIsWatched(deal, watchOnly)` / `parseTransferLeague(value)` / `parseTransferSort(value)` / `parseTransferClub(value)` / `parseTransferWatch(value)`** — 리그 필터(`null`은 전체) · 구단 필터 — 둘 다 출발·행선지·관심 구단·**지금 임대로 뛰는 구단** 어느 자리든 본다(빌라에서 임대로 뛰는 선수의 제3구단 이적설은 빌라 팬의 일이다). ⚠ 두 판정이 걸리는 자리는 같아야 한다 — 구단 칩을 리그 안의 딜에서 만들므로 갈리면 칩을 눌러도 딜이 나오지 않는다 · 관심 필터(내가 담은 딜만 — `?watch=1`일 때만 켜진다) · URL `?league=`·`?sort=`·`?club=`·`?watch=` 해석. 구단은 형식만 검사하고 보드에 없는 코드는 뷰가 전체로 폴백한다(창이 지나 사라진 구단의 공유 링크). ⚠ **모르는 리그는 `null`(전체로 폴백), 모르는 정렬은 `latest`로 폴백** — 파라미터 오염이 404를 양산하면 안 된다(`nextjs.md`의 필터 절). 링크를 만드는 곳과 URL을 해석하는 곳이 갈리면 조용히 어긋나므로 **역방향 판정을 호출부가 직접 짜지 말 것**. 보드는 이 판정을 서버가 아니라 뷰가 주소에서 한다(`views/transfer-board`의 `useBoardFilters`). 구단 화면(`app/transfers/club/[code]/page.tsx`)의 `[code]`도 같은 `parseTransferClub`으로 판정한다 — 같은 리소스는 라우트마다 같은 판정이다(`nextjs.md`).
-- **`splitHotRumors(deals, nowMs, sort)`** — 루머 구간을 펼칠 것(식지 않은 것 중 열기 상위 10건 — 보도 수·최신 보도 공신력·최근성)과 접을 것으로 가른다. 7일 무소식 루머는 점수와 무관하게 접는다. 접힌 행도 HTML에 남기고 `hidden`으로 가린다 — 무한 스크롤·서버 페이지네이션 대신 이 접기가 긴 구간을 감당한다(본문 SSR·구간 점프·스크롤 복원 유지).
+- **`splitHotRumors(deals, nowMs, sort)`** — 루머 구간을 펼칠 것(식지 않은 것 중 열기 상위 10건 — 보도 수·최신 보도 공신력·최근성)과 접을 것으로 가른다. 7일 무소식 루머는 점수와 무관하게 접는다. 접힌 행은 이름·상세 링크만 HTML에 남기고 `hidden`으로 가린다(`DealRow`의 `hidden` — 칸까지 그리면 보이지 않는 행이 HTML의 대부분이 된다) — 무한 스크롤·서버 페이지네이션 대신 이 접기가 긴 구간을 감당한다(딜 링크·구간 점프·스크롤 복원 유지).
 - **`isSettledStage(stage)`** — 결과가 나온 딜(합의 완료·오피셜)인가. 성사 예측 카드의 `settled`가 이것을 본다(딜 상세·보드의 오른쪽 판). ⚠ DB의 `settled_at` CHECK·예측 트리거가 투표를 닫는 단계와 같은 판정이다 — `here_we_go`·`official`을 호출부가 각자 비교하지 않는다.
 - **`splitProgress(deals)`** — 진행 중 구간을 합의 임박(메디컬·개인 조건·합의) / 협상 중(제안·협상)으로 가른다. 뱃지 톤(`STAGE_STATUS`)과 같은 갈림이라 라벨도 `STATUS_LABEL`을 쓴다.
 - **`groupDeals(deals)` / `sortDeals(deals, sort)`** — 정렬 → 구간 분류. `sortDeals`가 **먼저**다(안정 정렬 — 같은 값끼리는 서버가 준 순서를 유지한다). `groupDeals`는 **빈 구간을 뺀다**(구간 점프 칩은 `GROUP_ORDER`·`GROUP_LABEL`을 직접 돌아 빈 구간도 0건으로 그린다).
@@ -161,21 +160,15 @@
 - ⚠ **`STAGE_GROUP`·`isDeadStage`·`feeDelta`·`ClubRoute`·`WatchMark`는 배럴에 없다** — 슬라이스 밖 소비자가 0이라 올리지 않았다. `STAGE_STATUS`·`STATUS_LABEL`(+ `TransferStatus`)은 배럴에 있다 — 보드의 지수 띠(클라이언트)가 톤별 건수를 센다. 딜 공유 카드(`opengraph-image`)는 배럴이 아니라 `lib/stage` 직접 경로로 쓴다. `check:conventions`는 상대 경로 소비를 현역으로 세어 이 유형을 잡지 못하므로 손으로 지킨다.
 - **딜 형태(임대) — `lib/deal-form.ts`가 단일 소스다.** 형태(진전과 직교하는 축)를 상태 뱃지에 곱하지 않고 **글자 표지 하나**로 따로 그린다.
   - `DEAL_FORM`(`Record<형태, { mark, label, noun }>`) · **`dealFormMark(deal)`**(표지 `임대·의무` + 스크린리더 문구 — 완전 이적·모름은 `null`) ·
-    `dealFormLabel(deal)`(상세의 "형태" 줄) · `dealNoun(form)`(제목·알림의 "임대"/"이적") · **`loanNote(deal, { full })`**("빌라 임대 중" —
+    `dealFormLabel(deal)`(상세의 "형태" 줄) · `dealNoun(form)`(제목의 "임대"/"이적") · **`loanNote(deal, { full })`**("빌라 임대 중" —
     출발 아래 한 줄. 임대 구단이 출발·행선지와 같으면 `null`) · **`clauseNote(deal)`**(조항 금액 아래 "조건이 맞으면 완전 이적") ·
     `isLoanForm(form)` · `parseTransferType(value)`·`dealMatchesType(deal, type)`(보드의 `?type=loan`).
   - **`DealFormMark`** — 표지 컴포넌트(6px 사각형 · 잉크 테두리 — 알약인 상태 뱃지와 모양으로 갈린다, 에메랄드 아님). `ClubRoute`가 출발 앞에,
     상세·판 머리가 뱃지 옆에, 읽는 법 시트가 범례로 그린다. 표지를 다른 곳에 다시 만들지 않는다.
   - ⚠ **형태를 모르는 딜(`form` null)을 완전 이적으로 짐작하지 않는다** — 표지를 그리지 않을 뿐 "완전 이적"이라 말하지 않는다.
   - ⚠ **출발(`fromClub`)은 늘 보유 구단이다** — 지금 임대로 뛰는 구단(`loanClub`)은 경로 밖 한 줄이다. 세 구단을 화살표로 이으면 연쇄 이적으로 읽힌다.
-  - ⚠ 알림 스크립트(`notify.mjs`의 `FORM_NOUN`)가 `noun`의 사본을 갖고 테스트가 대조한다 — `DEAL_FORM`은 한 줄에 `키: { mark, label, noun },` 꼴을 지킨다.
 - **`dealMetaTitle(deal)` / `dealMetaDescription(deal, reports)` / `dealCardImage(dealId)` / `dealShareCard(deal, reports, images?)`**(`lib/deal-meta.ts` — 배럴에 없다. 서버 라우트(page·`opengraph-image`)만 쓴다) — 딜의 공유 제목·설명과 카드 이미지(`app/transfers/[id]/opengraph-image.tsx`의 주소·치수·대체 문구 — 그 파일도 치수·대체 문구를 `DEAL_CARD_SIZE`·`DEAL_CARD_ALT`에서 가져간다). 딜 상세와 보드의 `?deal=` 공유가 **같은 함수**를 쓴다 — 같은 딜이 어느 주소로 공유되든 같은 카드여야 한다(`nextjs.md` 딜 카드 절). ⚠ 딜 상세 자신은 `dealCardImage`를 쓰지 않는다(메타데이터의 `images`가 파일 컨벤션을 이긴다).
 - 서버 소비자의 직접 경로 목록은 `architecture.md`가 갖는다(단일 소스는 `scripts/check-conventions.mjs`의 `DEEP_IMPORT_ALLOWED`).
-
-## `@/entities/push`
-- `usePushStatusQuery(userId)` / `pushKeys` / `PushStatus` — **이 기기에서 이 사용자**의 알림 상태. 브라우저(지원 여부·권한·구독)와 서버(그 구독이 내 행으로 있는가)를 함께 본다 — 브라우저에 구독이 있어도 내 행이 아니면 꺼진 것이다. 쓰기는 `features/push-notification`.
-  - 상태: 켤 수 없는 이유(`needs-install`·`in-app-browser`·`unsupported`) · `unconfigured`(서버에 알림 키가 없다 — 화면은 알림 자리를 그리지 않는다. 키는 빌드 상수라 화면은 조회를 기다리지 않고 `env.vapidPublicKey`로 먼저 가른다) · `denied` · `off` · `on`. ⚠ 화면이 이유마다 다른 안내를 낸다 — `Record<PushStatus, …>`로 두어 상태가 늘면 누락이 컴파일 에러가 되게 한다(`views/profile`의 `PushSettings`가 선례).
-  - ⚠ 브라우저 API에서 나오는 값이라 **서버가 미리 그릴 수 없다** — 도착 전 자리는 스켈레톤이 잡는다. 필요할 때만 조회한다(딜 상세는 방금 관심 목록에 담은 뒤에만 연다).
 
 ## `@/entities/comment`
 - `useCommentListQuery({ dealId, userId, enabled, initialData, initialDataUpdatedAt, placeholderData })` / `commentKeys` — 딜의 댓글(최신 `COMMENT_LIST_LIMIT`건, 화면에는 오래된 순). ⚠ **userId로 스코프된다**(내 표 `my_vote` 임베딩이 "내 행만"). 쓰기 뒤 무효화는 사용자 무관 prefix `commentKeys.deal(dealId)`로 잡고, 표의 낙관적 갱신은 **내 키**(`commentKeys.list(dealId, userId)`)만 고친다. ⚠ `initialDataUpdatedAt`에 서버가 읽은 시각을 넣는다(`nextjs.md` 서버 프리페치 절). 서버가 **다른 사용자**로 그린 목록은 `initialData`가 아니라 내 표를 지운 `placeholderData`로 넘긴다(`withoutMyVotes`).
@@ -213,17 +206,8 @@
 - ⚠ RPC가 없다 — 카운터가 없어 지킬 불변조건이 `(user_id, club_code)` 기본키 하나뿐이다. 23505는 흡수한다(멱등).
 - 고르는 화면은 `views/profile`의 구단 시트이고, 고른 구단은 보드의 구단 칩 맨 앞에 놓인다(`views/transfer-board`).
 
-## `@/features/push-notification`
-- `usePushToggle(source)` — 이 기기의 알림 켜기·끄기. `{ enable, disable, isPending, error }`를 돌려준다. `source`는 켠 자리(분석 이벤트용).
-- ⚠ **맨 `mutate`를 내보내지 않는다** — 가드가 훅 안에 있다(켜기는 행을 만들고 끄기는 행을 지운다).
-- ⚠ **`enable`은 클릭 핸들러에서 곧바로 부른다** — 권한 요청이 그 호출 안에서 동기로 시작된다(사유는 `nextjs.md` 웹 푸시 절). effect·타이머 뒤에서 부르지 말 것.
-- ⚠ 켤 때 브라우저에 남은 구독이 내 행이 아니면 버리고 새로 받는다(구독은 계정이 아니라 브라우저의 것이다 — `api-and-db.md` 웹 푸시 절). 저장에 실패하면 방금 받은 구독을 버린다.
-- 켜는 자리는 프로필의 알림 섹션(`PushSettings`)과 관심 목록에 담은 직후의 한 줄(`PushNudge` — 딜 상세와 보드의 오른쪽 판)이다. 그 한 줄을 낼지는 **`usePushNudge`가 단독으로 정한다**(방금 담았고 · "담았어요" 토스트가 걷혔고 · 알림이 꺼져 있거나 사용자가 풀 수 있는 이유로 못 켤 때 — 판정을 화면마다 다시 짜지 않는다). 못 켜는 이유(`needs-install`·`in-app-browser`·`denied`)는 훅이 `blocked`로 돌려주고 `PushNudge`가 물음 대신 방법을 말한다 — 켤 수 없는 기기에 버튼을 보여 주지 않는다. 권한은 맥락이 있는 자리에서만 묻는다(`nextjs.md`).
-- ⚠ 저장의 23505는 **내 행이면 흡수한다**(두 탭에서 동시에 켰다 — 방금 저장된 구독을 버리면 안 된다). 남의 행이거나 형식 위반(23514)이면 일반 문구 대신 "등록하지 못했어요"로 말한다 — 사용자가 입력한 값이 아니라서 "입력한 내용을 확인해 주세요"는 뜻이 어긋난다.
-- ⚠ "이 구독이 내 것인가"는 `buildOwnSubscriptionQuery`(`@/entities/push`) 하나가 판정한다 — 상태 조회와 켜기가 같은 조회를 써야 한다.
-
 ## `@/features/watch-transfer`
-- `WatchToggle({ dealId, watched, onSignInRequired, onWatched })` — 상세 하단의 관심 토글 하나. 조회는 `@/entities/transfer`다. `onWatched`는 방금 **담았을 때** 불린다(뺀 것은 아니다) — 뷰가 그 순간에 알림 안내를 낸다.
+- `WatchToggle({ dealId, watched, onSignInRequired })` — 상세 하단의 관심 토글 하나. 조회는 `@/entities/transfer`다.
 - ⚠ **훅(`useToggleTransferWatch`)은 배럴에 없다** — 토글은 상세 하나뿐이라 슬라이스 밖 호출부가 0이다(목록 행의 관심 표시는 표시일 뿐 토글이 아니다 — `WatchMark`는 `entities/transfer` 내부에서만 쓰인다).
 - ⚠ 세션 `status`를 **3분기**한다(`loading`을 비로그인과 같이 다루면 콜드 로드 직후 로그인 사용자가 안내를 본다).
 - ⚠ **비로그인에게도 버튼을 그대로 연결한다** — 눌러야 로그인 안내가 뜬다. 안내는 **뷰가 소유한다**(`onSignInRequired` 콜백). 컨트롤을 죽이고 옆에 "로그인하고 …하기" 링크를 다는 형태로 되돌리지 말 것: 사용자가 실제로 누르는 것은 컨트롤이라 **눌러도 아무 반응이 없는 UI**가 된다.
@@ -245,7 +229,7 @@
   ⚠ `ROUTES.home`(`/`)은 화면이 아니라 이적시장으로의 리다이렉트다(`next.config.ts`의 `redirects`) — 링크 목적지로 쓰지 말고 실제 화면 경로를 쓴다.
 - **`boardScopeStartIso(nowMs)`** — 보드 범위 시작(분 단위 ISO). 보드와 구단 화면의 쿼리 키·조회 조건이 이 값 하나를 본다 — page가 각자 내리지 않는다.
 - **`LG_MEDIA_QUERY`** — `lg:`와 같은 단위의 미디어 쿼리 문자열. **`SHARED_DATA_TTL_SECONDS`** — 익명 Data Cache와 TanStack `staleTime`이 함께 쓰는 수명.
-- **`openTransferWindow(nowMs)` / `trackedTransferWindow(nowMs)` / `boardScopeStartMs(nowMs)`**(`transfer-window.ts`) — 이적 창 일정. 창의 기간은 리그별 일정을 합친 것이다(개장 = 가장 먼저 여는 리그, 마감 = 가장 늦게 닫는 리그). `openTransferWindow`는 **지금 열려 있는 창**(없으면 `null`) — 헤더의 "마감까지" 카운트다운은 이 값이 있을 때만 그리고 마감에 닿으면 스스로 사라진다. `trackedTransferWindow`는 보드가 추적하는 창(개장한 가장 최근 창 — 창 사이에는 방금 닫힌 창)으로 헤더의 창 이름이 쓰고, `boardScopeStartMs`는 그 창의 개장 시각(보드에 실을 딜의 하한)이다. ⚠ **단일 소스는 `scripts/lib/transfer/windows.json`** 이다 — 딜 파생 스크립트(Node)가 이 TS를 import할 수 없어 JSON이 원본이고, 이 파일은 그 JSON을 그대로 읽는다. **시즌마다 사람이 갱신한다**(`api-and-db.md`의 운영 JSON 절).
+- **`trackedTransferWindow(nowMs)` / `transferWindowCountdown(nowMs)` / `boardScopeStartMs(nowMs)`**(`transfer-window.ts`) — 이적 창 일정. 창의 기간은 리그별 일정을 합친 것이다(개장 = 가장 먼저 여는 리그, 마감 = 가장 늦게 닫는 리그). `trackedTransferWindow`는 보드가 추적하는 창 — 직전 창이 **마감된 순간부터** 다음 창이다(예측 회차와 같은 창). ⚠ 다음 창이 공식 공표 전이면 이름만 있고 `opensAt`·`closesAt`이 `null`이다. `transferWindowCountdown`은 열리기 전이면 `개장까지`, 열려 있으면 `마감까지`(일정이 없으면 `null`), `boardScopeStartMs`는 **직전 창의 마감 시각**(보드에 실을 딜의 하한)이다. ⚠ **단일 소스는 `scripts/lib/transfer/windows.json`** 이다 — 딜 파생 스크립트(Node)가 이 TS를 import할 수 없어 JSON이 원본이고, 이 파일은 그 JSON을 그대로 읽는다. 판정은 `scripts/lib/transfer/windows.mjs`와 같아야 한다. **공식 공표된 일정만 사람이 적는다**(`transfer-pipeline.md`의 이적 창 항목).
 - **`predictionRound(nowMs)` / `transferWindowByKey(key)`** — 예측의 회차(`closesAt > now`인 가장 이른 창 — 창 사이에는 다음 창, 일정이 없으면 `null`)와 키로 창 찾기. ⚠ 회차 판정은 DB 트리거(`transfer_deal_prediction_open`)와 **같은 규칙**이다 — 저장되는 회차는 DB가 정하고 화면은 그릴 자리를 고른다. DB 사본(`transfer_window`)은 파생 스크립트가 같은 JSON에서 맞춘다.
 - **`isDealDetailPath(pathname)`** — 딜 상세 경로인가(토스트 위치와 공유 분석이 함께 쓴다).
 - **`hasBottomBar(pathname)` / `activeTabHref(pathname)`** — 화면 아래에 고정 바(탭바 또는 딜 상세의 관심 토글 바)가 있는지와 활성인 탭. 탭바(`widgets`)는 `activeTabHref`를, 토스트(`shared/ui`)는 `hasBottomBar`를 본다. ⚠ 하단 고정 바를 새로 두는 화면이 생기면 `hasBottomBar`에 더한다 — 빠뜨리면 토스트가 그 바의 CTA를 덮는다. 딜 상세는 **경로 모양**(`/transfers/<십진수>`)으로 센다 — `/transfers/` 접두로 넓히면 같은 접두의 서브헤더 화면(구단별·날짜별)에서 토스트가 없는 바 자리만큼 떠서 뜬다. ⚠ 새 목록 경로가 생기면 여기부터 고친다 — 빠뜨리면 그 화면에서 **탭바가 사라지고 토스트가 탭바 자리로 내려간다.** 값이 유한하지 않은 경로(`/…/category/[slug]` 같은)가 생기면 정확 일치 배열이 아니라 접두 판정으로 둔다.
@@ -258,12 +242,11 @@
 - **`avatarUrl(path)` / `AVATAR_BUCKET`** — 아바타 **경로** → 공개 URL. ⚠ DB에는 전체 URL이 아니라 경로만 저장한다(호스트가 환경마다 다르다: 로컬 `127.0.0.1:64321` ↔ 원격 `*.supabase.co`). 조립은 이 함수 한 곳에서만. 버킷명 문자열도 여기서 가져다 쓴다(`features/update-profile`이 선례).
 - **`publicStorageUrl(bucket, path)`**(`shared/config/storage.ts` — 배럴에 없다) — 공개 버킷 경로 → URL 조립의 **단일 소스**. 새 공개 버킷이 생기면 이 함수를 감싸는 버킷별 함수를 `shared/config`에 두고 그것을 배럴로 노출한다(`avatarUrl`이 선례). 호출부가 버킷 URL을 직접 조립하지 않는다.
 - **`pageMetadata({ title, description, path })` / `NOT_FOUND_METADATA` / `NOT_FOUND_TITLE` / `OG_SITE` / `absoluteUrl(path)`** — 색인 대상 화면의 메타데이터 조립(공유 카드까지), 없는 리소스의 메타데이터·제목(404 화면과 같아야 한다), 사이트 공통 값, 그리고 앱 경로 → 절대 URL. ⚠ `openGraph`를 페이지마다 다시 짜지 말 것 — 하나를 빠뜨려도 빌드는 통과하고 공유 프리뷰에서만 드러난다. ⚠ `new URL(path, env.siteUrl)`을 호출부가 각자 짜지 말 것 — 사이트맵·`robots.txt`·`og:url` 셋이 **같은 URL**을 가리켜야 검색엔진·공유 플랫폼이 한 주소를 대표로 본다(canonical과도 같은 경로여야 한다).
-- **`env`** — `NEXT_PUBLIC_*` 환경변수의 단일 소스(`supabaseUrl`·`supabaseAnonKey`·`siteUrl`·`googleSiteVerification`·`naverSiteVerification`·`gaId`·`vapidPublicKey`·`kakaoJsKey`·`adsenseClient`·`adsenseSlots`·`contactEmail`·`crestVersion`). **`process.env`를 호출부에서 다시 읽지 말 것** — `proxy.ts`가 화면·훅과 같은 supabase 인스턴스를 봐야 세션 쿠키가 어긋나지 않는다.
+- **`env`** — `NEXT_PUBLIC_*` 환경변수의 단일 소스(`supabaseUrl`·`supabaseAnonKey`·`siteUrl`·`googleSiteVerification`·`naverSiteVerification`·`gaId`·`kakaoJsKey`·`adsenseClient`·`adsenseSlots`·`contactEmail`·`crestVersion`). **`process.env`를 호출부에서 다시 읽지 말 것** — `proxy.ts`가 화면·훅과 같은 supabase 인스턴스를 봐야 세션 쿠키가 어긋나지 않는다.
   - `siteUrl`은 `og:image`를 절대 URL로 만드는 `metadataBase`(루트 layout)용이다. `NEXT_PUBLIC_SITE_URL` → Vercel 주소(운영 배포는 `VERCEL_PROJECT_PRODUCTION_URL`, 프리뷰는 `VERCEL_URL`) → `localhost:3000` 순으로 폴백한다. ⚠ 운영에서 `VERCEL_URL`로 떨어뜨리지 않는다 — 배포마다 바뀌는 주소라 canonical·사이트맵이 배포마다 다른 URL을 가리킨다.
   - `gaId`는 GA4 측정 ID다 — 형식(`G-…`)이 아니면 빈 값으로 접힌다(깨진 스크립트를 싣느니 측정을 끈다).
   - `contactEmail`은 운영자 연락처다 — 개인정보처리방침(보호책임자 연락처)과 서비스 소개(문의처)에 그대로 실린다. 법정 기재 사항이라 운영 빌드에는 반드시 채운다(비면 두 화면이 "준비 중"을 그린다).
   - `kakaoJsKey`는 카카오 **JavaScript 키**다(공유 버튼의 "카카오톡으로 공유") — 비어 있으면 그 항목을 그리지 않는다. ⚠ 소셜 로그인의 REST API 키와 다른 키이고, 카카오 개발자 콘솔에 등록한 사이트 도메인에서만 동작한다.
-  - `vapidPublicKey`는 웹 푸시의 **공개키**다 — 비어 있으면 화면이 알림 자리를 그리지 않는다. ⚠ 짝이 되는 비밀키를 여기 두지 않는다(이 모듈은 클라이언트 번들에 실린다 — 발송 스크립트의 환경에만 있다).
 - **`TOKEN_COLORS`** — 디자인 토큰과 같은 값의 JS 색 상수. **CSS를 읽지 못하는 자리 전용**이다(딜 공유 카드 이미지 · 웹 앱 매니페스트 · 뷰포트의 `themeColor`). 화면 컴포넌트의 `style`에 쓰지 않는다. 단일 소스는 `globals.css`의 `@theme`이고 이건 그 사본이다 — 토큰 값을 바꾸면 함께 고친다.
 - **`isSupabaseConfigured()`** — env가 채워졌는지. 값이 비어도 빌드는 성공해야 하므로 `env`는 throw하지 않는다 → **가드는 호출부의 책임**이고, 그 가드를 각자 짜지 말고 이걸 쓴다(`proxy.ts`가 선례).
 

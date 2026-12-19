@@ -58,7 +58,7 @@ export function ToastViewport() {
         // ⚠ `lg`부터는 하단 고정 바가 없다(탭바는 상단 바로 올라가고, 딜 상세의 하단 바도 숨는다) — 경로 판정이
         //   폭을 모르므로 폭 조건은 여기서 클래스로 건다
         aboveBottomBar ? "bottom-[112px] lg:bottom-10" : "bottom-10",
-        // ⚠ 하단 바가 안내 한 줄만큼 높아진 동안(딜 상세의 알림 안내·공유 담기 안내 — 바가 141~160px) 112px에 뜨면 안내 첫 줄을
+        // ⚠ 하단 바가 안내 한 줄만큼 높아진 동안(딜 상세의 공유 담기 안내 — 바가 최대 160px) 112px에 뜨면 안내 첫 줄을
         //   덮는다 → 바가 `data-bottom-bar="tall"`을 달면 그만큼 더 올린다. 화면을 몰라도 되게 표지 하나로만 듣는다(CSS `:has`).
         //   `max-lg:` — 넓은 화면에는 하단 바가 없다(위 `lg:bottom-10`을 이기지 않게)
         aboveBottomBar && "max-lg:[body:has([data-bottom-bar=tall])_&]:bottom-[176px]",

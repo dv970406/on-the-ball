@@ -65,7 +65,7 @@ export function createSyncClient(url, key) {
 
 /**
  * 운영 스크립트의 DB 연결 — 자격 증명 확인 → 원격 가드(`--remote`) → service_role 클라이언트. 정기 실행과 사람이 돌리는 명령이
- * 함께 쓴다. 없으면 이유를 찍고 종료 코드 1로 끝낸다. `extraKeys`는 함께 읽을 환경변수다(LLM·푸시 키 등).
+ * 함께 쓴다. 없으면 이유를 찍고 종료 코드 1로 끝낸다. `extraKeys`는 함께 읽을 환경변수다(LLM 키 등).
  * @returns {{ env: Record<string, string | undefined>, url: string, supabase: import("@supabase/supabase-js").SupabaseClient }}
  */
 export function connectFromEnv(argv, extraKeys = []) {

@@ -22,11 +22,11 @@ export { OAUTH_PROVIDERS, OAUTH_PROVIDER_LABEL, type OAuthProvider } from "./oau
 export { avatarUrl, AVATAR_BUCKET } from "./avatar";
 // 이적 창 — 일정의 단일 소스는 `scripts/lib/transfer/windows.json`(리그별 일정을 합친 기간으로 읽는다)
 export {
-  openTransferWindow,
   trackedTransferWindow,
+  transferWindowCountdown,
   boardScopeStartMs,
   boardScopeStartIso,
   predictionRound,
   transferWindowByKey,
-  type TransferWindow,
+  type WindowCountdown,
 } from "./transfer-window";

@@ -13,10 +13,10 @@ import { ROUTES } from "@/shared/config";
  */
 export default function AppError({
   error,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  unstable_retry: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     // 프로덕션에서는 error.message가 가려지므로 digest로 서버 로그와 대조한다
@@ -34,7 +34,7 @@ export default function AppError({
         description="일시적인 문제일 수 있어요. 다시 시도해 주세요."
         action={
           <div className="flex items-center gap-2">
-            <Button variant="dark" size="sm" onClick={() => unstable_retry()}>
+            <Button variant="dark" size="sm" onClick={() => retry()}>
               다시 시도
             </Button>
             <Link

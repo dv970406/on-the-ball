@@ -15,7 +15,7 @@
  *      그 보도들만으로 정하고(보도 수·배정은 전 보도), 판정이 덜 찬 동안 단계의 후퇴는 저장된 단계로 미룬다(`holdStage`).
  *      같은 보도를 옮긴 두 매체는 판정 뒤의 신호로 한 보도로 접고(`foldEchoes`), 딜 금액은 딜의 상대가 낸 지금의 금액만 쓴다(`dealFee`).
  *   6. 방향 — 출발·행선지 중 하나는 있어야 하고 그중 하나는 5대 리그 구단이어야 한다. LLM이 읽은 구단이 규칙 표보다 크다.
- *   7. 임대 — 진행 중인 임대를 설명할 뿐인 보도(`loan_standing` — 문맥 보도)는 보도 수에만 들고 단계·방향·결과 시각·알림을 움직이지
+ *   7. 임대 — 진행 중인 임대를 설명할 뿐인 보도(`loan_standing` — 문맥 보도)는 보도 수에만 들고 단계·방향·결과 시각을 움직이지
  *      않으며 새 딜을 열지 못한다. 형태가 임대·임대 연장인 딜은 행선지(없으면 관심 구단)가 5대 리그일 때만 싣는다(유스 임대가 보드를 덮지 않게).
  *
  * 두 층으로 나뉜다.
@@ -127,8 +127,8 @@ export function dedupeRows(rows) {
 const formOf = (r, key) => (verdictOf(r, key) === "move" ? (r.verdict_form ?? null) : null);
 /**
  * 문맥 보도 — 새 움직임 없이 진행 중인 임대와 그 조항을 설명할 뿐인 보도(`loan_standing`). 가르나초의 "여름에 의무 조항이 붙은 임대로
- * 빌라에 갔고 조건이 맞으면 £42.5m에 완전 이적" 기사가 "합의 임박"이 되어 구단 팬에게 알림까지 갔다(운영). 보도 수·타임라인·배정에는
- * 들지만 단계·방향·결과 시각·알림을 움직이지 않고, 문맥 보도만으로는 새 딜을 열지 않는다(판정자는 지울 수만 있다).
+ * 빌라에 갔고 조건이 맞으면 £42.5m에 완전 이적" 기사가 "합의 임박"으로 보드에 떴다(운영). 보도 수·타임라인·배정에는
+ * 들지만 단계·방향·결과 시각을 움직이지 않고, 문맥 보도만으로는 새 딜을 열지 않는다(판정자는 지울 수만 있다).
  */
 const isContext = (r, key) => formOf(r, key) === "loan_standing";
 /** 딜의 형태가 임대 계열인가 — 금액 성격·관문이 갈린다 */
@@ -248,7 +248,7 @@ function groupByPlayer(rows, names) {
 /**
  * 표시할 영문명 — 가장 자주 쓰인 표기, 동률이면 긴 쪽(성만 쓴 행보다 풀네임).
  * ⚠ `rows`에 그 키의 표기가 하나도 없을 수 있다 — 줄여 쓴 이름("Van Dijk")·첫 토큰("Estevao")이 합쳐진 묶음에서 풀네임 보도가
- *   전부 "이동 아님"으로 빠지면 남은 행은 키와 다른 표기뿐이다. 그때 예외를 던지면 파생 전체가 멈춰 딜 저장·채점·알림이 매시 빠졌다 →
+ *   전부 "이동 아님"으로 빠지면 남은 행은 키와 다른 표기뿐이다. 그때 예외를 던지면 파생 전체가 멈춰 딜 저장·채점이 매시 빠졌다 →
  *   거르기 전의 묶음(`fallbackRows` — 그 키를 낳은 행이 반드시 있다)에서 고르고, 그래도 없으면 키 자체를 쓴다.
  */
 function displayName(rows, key, fallbackRows = rows) {
@@ -396,7 +396,7 @@ const SUITOR_DEST_VOTE = 2;
  *    이름은 코드포인트로 비교한다 — `localeCompare`는 실행 환경의 로케일을 타 로컬과 원격 실행의 순서가 갈릴 수 있다.
  *
  * ⚠ 행선지 표는 **목록에 이미 든 구단의 순위에만** 더한다 — 행선지로만 적히고 딜의 행선지 투표에서 진 구단을 목록에 새로 넣으면
- *   출발·행선지 충돌로 버린 구단이 되살아나고, 오피셜 딜의 TO에 옛 루머 구단이 붙고, 그 구단의 응원 팬에게 알림이 간다.
+ *   출발·행선지 충돌로 버린 구단이 되살아나고, 오피셜 딜의 TO에 옛 루머 구단이 붙고, 그 구단 화면에 남의 딜이 실린다.
  * ⚠ 결렬·부인 보도의 행선지는 표가 아니다 — "관심 없다"고 부인한 구단이 유력한 쪽으로 올라간다. 그 보도가 적은 관심 구단은
  *   센다(지시문이 "이 글이 지금 관심을 보인다고 말하는 구단만" 적게 한다).
  * ⚠ 출처의 공신력은 보지 않는다 — 등급의 단일 소스(`reporters.json`)를 읽는 판정이 화면(TS) 쪽에만 있어 여기서 다시 짜면 갈린다.
@@ -457,17 +457,6 @@ function resolveStage(items) {
 const SETTLED = new Set(["here_we_go", "official"]);
 
 /**
- * 단계가 그대로여도 **결과가 난 딜의 형태가 바뀌면** 소식이다(`writeDeals`의 변화 목록) — 진행 중 임대의 설명으로 조용히 오피셜이 된 딜
- * (문맥 보도 — 알리지 않는다)에 완전 영입 전환 오피셜이 오면 단계가 오피셜 → 오피셜이라 그 소식이 영영 나가지 않았다.
- * ⚠ 저장된 형태가 있을 때만 센다 — 형태 컬럼이 처음 채워지는 실행(모름 → 임대)은 소식이 아니다(그날 결과 난 임대 딜 전부가 알림이 된다).
- * @param {{ stage: string, form?: string | null } | null} prev 저장된 딜
- * @param {{ stage: string, form: string | null }} next 새로 쓴 딜
- */
-export function isSettledFormChange(prev, next) {
-  return prev != null && prev.stage === next.stage && SETTLED.has(next.stage) && prev.form != null && next.form != null && prev.form !== next.form;
-}
-
-/**
  * 결과가 정해진 시각(`transfer_deal.settled_at`) — 딜 단계가 합의 완료·오피셜일 때만 값이 있다.
  * 보도를 시간순으로 훑어 **마지막 결렬·부인 뒤로 처음 나온** 합의 완료·오피셜 보도의 게시 시각이다(되살아난 딜은
  * 되살아난 뒤의 시각). 오피셜 보도를 본 뒤의 결렬·부인은 무시한다 — 오피셜은 뒤집히지 않는다(`resolveStage`와 같은 판정).
@@ -497,7 +486,7 @@ function resolveSettledAt(items, stage) {
 
 /**
  * 판정 커버리지가 다 차지 않은 딜의 단계 — **진전은 곧바로, 후퇴는 미룬다.** 판정이 몇 건씩 도착하는 동안(실행당 상한) 먼저 도착한
- * 판정만으로 단계가 내려가면, 다음 실행에 나머지가 도착해 다시 올라가며 단계가 왕복하고 그때마다 알림이 나간다.
+ * 판정만으로 단계가 내려가면, 다음 실행에 나머지가 도착해 다시 올라가며 단계가 왕복한다.
  * 후퇴 = 살아 있던 단계가 죽은 단계(결렬·부인)로 가거나, 살아 있는 단계끼리 진전 순위가 내려가는 것. 그때는 저장된 단계를 둔다.
  * 죽은 단계에서 살아나는 것(되살아난 이적설)과 죽은 단계끼리의 바뀜은 그대로 반영한다. 커버리지가 차면 판정대로 간다.
  */
@@ -524,6 +513,18 @@ function settledAtFor(items, stage, stored, reported = items) {
    */
   if (stored) return resolveSettledAt(items, stage) ?? resolveSettledAt(reported, stage);
   return resolveSettledAt(items, stage);
+}
+
+/**
+ * 저장된 결과가 **파생 범위보다 앞선 창의 것**이고 지금 읽은 결과가 같은 이적인가 — 그러면 저장된 결과 시각을 지킨다.
+ * 범위가 다음 창으로 옮겨 가면 원래의 오피셜 보도는 읽지 않는데, 입단식·정리 기사 같은 후속 보도가 오피셜로 읽히면 그 시각이 새 결과가 되어
+ * 지난 창의 이적이 다음 창의 오피셜로 보드에 오른다(`buildDealListQuery`가 이 시각으로 거른다).
+ * 행선지나 형태가 다르면 새 이적이다(여름 임대 → 겨울 완전 영입). 한쪽이 비어 있으면 다르다고 말할 수 없어 같은 것으로 본다.
+ */
+function isSettledBefore(stored, startMs, { stage, toCode, form }) {
+  if (!stored?.settled_at || !SETTLED.has(stage) || Date.parse(stored.settled_at) >= startMs) return false;
+  const differs = (a, b) => a != null && b != null && a !== b;
+  return !differs(stored.to_club_code, toCode) && !differs(stored.form, form);
 }
 
 /** 서로 다른 출처로 치는 "이동" 판정의 수 — 확인되지 않은 선수의 딜을 여는 조건(`canOpenUnverified`) */
@@ -556,7 +557,7 @@ function canOpenUnverified(items, key) {
  *   c. 근거 구절이 같다(40자 이상) — 원문에서 같은 문장을 인용했다.
  * 대표는 **원보도(인용이 아닌 행)**, 그다음 먼저 게시된 행, 같으면 id가 작은 행이다. 접힌 행은 딜의 보도 수·방향·단계·금액에 들지 않고
  * **딜에 배정되지 않는다**(화면의 타임라인은 `deal_id`로 그리므로 한 줄만 남는다). 다만 접힌 행의 게시 시각은 딜의 첫·최근 보도 시각에
- * 든다 — 줄이는 것은 보도 수뿐이다(같은 소식이 다시 나왔다는 것은 사실이고, 알림의 나이 판정도 최근 보도 시각을 본다).
+ * 든다 — 줄이는 것은 보도 수뿐이다(같은 소식이 다시 나왔다는 것은 사실이고, 화면의 "업데이트 N분 전"이 최근 보도 시각이다).
  * 행은 지우지 않는다 — 파생에서만 접는다.
  * ⚠ 공신력 등급(`reporters.json`의 `credibility`)으로 대표를 고르지 않는다 — 등급 판정(`credibilityOf`)은 화면(TS)이 단독으로 갖는다
  *   (`api-and-db.md`). 인용(cited)과 원보도의 구분은 행의 컬럼이라 여기서 갈라도 갈리지 않는다.
@@ -656,7 +657,7 @@ export function clubRowsToWrite(derivedClubs, names = createNameBook()) {
  * @param {object[]} rows  transfer_news 행(id, source_id, stage, players, body, published_at, relevance, verdict*, summary_ko)
  * @param {{ nowMs: number, windows?: object[], names?: ReturnType<typeof createNameBook>, memo?: ReturnType<typeof createExtractMemo>,
  *   requireVerified?: boolean, requireVerdict?: boolean, upgradeVerdicts?: boolean, rejudge?: boolean, rejudgeStalePrompt?: string | null, loanOnly?: boolean,
- *   existingKeys?: Set<string> | Map<string, { stage: string, settled_at: string | null, form?: string | null, loan_clause?: string | null }>, judgeLimit?: number }} opts
+ *   existingKeys?: Set<string> | Map<string, { stage: string, settled_at: string | null, form?: string | null, loan_clause?: string | null, to_club_code?: string | null }>, judgeLimit?: number }} opts
  *   `requireVerified`: 확인된 선수(`names.isVerifiedPlayer`)의 딜만 만든다 — 판정과 함께 켜면 `canOpenUnverified`가 예외를 연다.
  *     운영 실행(`runDerivation`)이 켠다.
  *   `requireVerdict`: LLM 판정(`judge.mjs`)을 관문으로 쓴다 — "이동 아님" 보도는 딜에서 빼고, **새 딜**은 "이동"
@@ -740,7 +741,7 @@ function currentEvent(events, key) {
 /**
  * 판정 행 중 가장 최근의 값 — 임대 상태·조항은 지금의 사실이라 최신 보도를 따른다. 형태까지 읽은 판정(`verdict_form`이 있다)이 값을
  * 비웠으면 "지금은 아니다"라는 답이라 거기서 멈춘다 — 건너뛰면 복귀한 선수에게 옛 임대 구단이 남아 화면이 "빌라 임대 중"을 그리고
- * 그 구단 팬에게 알림이 간다. 형태를 묻기 전의 옛 판정은 그 필드를 물은 적이 없어 건너뛴다.
+ * 그 구단의 필터에 걸린다. 형태를 묻기 전의 옛 판정은 그 필드를 물은 적이 없어 건너뛴다.
  */
 function latestJudged(items, key, pick) {
   for (const it of [...items].sort((a, b) => ts(b.row) - ts(a.row))) {
@@ -878,7 +879,7 @@ export function deriveDeals(rows, opts) {
     if (opts.requireVerdict && items.some((it) => verdictOf(it.row, key) === "move")) items = items.filter((it) => verdictOf(it.row, key) === "move");
     /*
      * 판정 커버리지 — 판정을 기다리는 보도(그 선수의 판정이 없고, 반복 실패로 포기하지 않은 것)가 남았는가. 남았으면 단계의 **후퇴**는
-     * 미룬다(아래 `holdStage`) — 루머 10건 딜에 부인 1건만 먼저 판정되면 "부인" 알림이 나가고 다음 시간에 루머로 돌아왔다.
+     * 미룬다(아래 `holdStage`) — 루머 10건 딜에 부인 1건만 먼저 판정되면 "부인"으로 떴다가 다음 시간에 루머로 돌아왔다.
      */
     const awaiting = reported.some((it) => verdictOf(it.row, key) == null && (Number(it.row.verdict_attempts) || 0) < REPEATED_FAILURE_ATTEMPTS);
     /*
@@ -893,7 +894,7 @@ export function deriveDeals(rows, opts) {
     /*
      * 문맥 보도만 판정됐는데 **판정을 기다리는 사건 보도**가 남은 기존 딜은 그 판정이 올 때까지 저장된 단계·결과 시각·형태·조항을 그대로 둔다
      * (양방향 동결). 문맥뿐으로 보면 그 사건(제3구단 루머)이 있는 딜에 오피셜을 지어내고, 판정 전 보도의 규칙 단계로 정하면 규칙이 읽은
-     * "합의 완료"가 딜을 올려 알림까지 나간다(가르나초 사고와 같은 경로). 반복 실패로 포기한 보도는 기다리지 않는다.
+     * "합의 완료"가 딜을 올린다(가르나초 사고와 같은 경로). 반복 실패로 포기한 보도는 기다리지 않는다.
      */
     const frozen = contextOnly && stored && reported.some((it) => !it.context && verdictOf(it.row, key) == null && (Number(it.row.verdict_attempts) || 0) < REPEATED_FAILURE_ATTEMPTS) ? stored : null;
     // 단계·방향·결과 시각은 지금의 사건(`currentEvent`)의 보도로 정한다 — 한 창 안의 두 사건이 한 딜에 섞인다
@@ -1111,15 +1112,13 @@ export function deriveDeals(rows, opts) {
       loan_clause: loanClause,
       // 임대료는 대표 금액이 조항 금액일 때만 따로 둔다 — 대표 금액이 곧 임대료면 같은 금액이 계약 조건에 두 줄로 그려진다
       loan_fee_text: loanFee && fee?.kind === "buy_clause" ? clampCp(loanFee.text, 40) : null,
-      settled_at: frozen ? (frozen.settled_at ?? null) : settledAtFor(items, stage, awaiting ? stored : null, reported),
+      settled_at: frozen ? (frozen.settled_at ?? null) : settledAtFor(items, stage, awaiting || isSettledBefore(stored, startMs, { stage, toCode: toClub?.code ?? null, form }) ? stored : null, reported),
       first_reported_at: new Date(Math.min(...times)).toISOString(),
       latest_reported_at: new Date(Math.max(...times)).toISOString(),
       report_count: reported.length,
       rowIds: reported.map((it) => it.row.id),
       // 관심 구단 코드(유력한 순 — `rankSuitors`) — `transfer_deal` 컬럼이 아니라 자식 행(`transfer_deal_suitor`)으로 쓴다
       suitorCodes: suitorClubs.map((c) => c.code),
-      // 단계가 문맥 보도만으로 정해졌는가 — 알림이 이 변화를 보내지 않는다(컬럼이 아니다)
-      contextOnly,
     });
     for (const it of reported) assignments.set(it.row.id, groupDealKey);
   }

@@ -24,8 +24,8 @@ interface DealRowProps {
    */
   nowMs: number | null;
   /**
-   * 접힌 행 — HTML에는 남기고 화면에서만 가린다("더 보기" 전의 루머·긴 구간의 뒷장). 색인 화면의 본문 SSR·
-   * 스크롤 복원을 지키려면 행을 빼는 것이 아니라 가려야 한다(`nextjs.md`의 탭 규약과 같다).
+   * 접힌 행("더 보기" 전의 루머·긴 구간의 뒷장) — 자리와 **이름·상세 링크만** HTML에 남기고 가린다. 크롤러가 딜을 발견하고
+   * J/K가 접힌 딜의 자리를 아는 데는 그것이면 된다. 칸까지 그리면 보이지 않는 행이 보드 HTML의 대부분을 차지한다(행마다 약 4.5KB).
    */
   hidden?: boolean;
   /**
@@ -73,8 +73,18 @@ interface DealRowProps {
  *   요청이 행 수만큼 나갔다. 값이 정적이라 서버·클라 출력이 같다.
  */
 export const DealRow = memo(function DealRow({ deal, nowMs, hidden, reportScale, selected }: DealRowProps) {
-  const dead = isDeadStage(deal.stage);
   const name = playerName(deal);
+  if (hidden) {
+    return (
+      <li hidden data-deal-row="">
+        <Link href={ROUTES.transfer(deal.id)} prefetch={false} data-deal-id={deal.id}>
+          {name}
+        </Link>
+      </li>
+    );
+  }
+
+  const dead = isDeadStage(deal.stage);
   const report = deal.latestReport;
   const updated = formatRelativeTime(deal.latestReportedAt, nowMs);
   const barPct =
@@ -82,7 +92,6 @@ export const DealRow = memo(function DealRow({ deal, nowMs, hidden, reportScale,
 
   return (
     <li
-      hidden={hidden === true ? true : undefined}
       data-deal-row=""
       data-dead={dead ? "" : undefined}
       className={cn(

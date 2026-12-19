@@ -28,8 +28,8 @@ export const SETTLE_GRACE_MS = 2 * DAY_MS;
 
 /**
  * 판정 시각 뒤 결과를 굳히기까지 기다리는 시간 — 판정 시각 직전에 게시된 오피셜 보도가 판정(LLM)을 늦게 받아도 결과 시각이 잡히게.
- * ⚠ **다음 창의 파생 범위가 시작되기 전**이어야 한다(그 범위의 보도로 딜이 다시 파생되면 `settled_at`이 지워진다) — 창 사이 간격이
- *   몇 달이라 넉넉하고, `test-transfer-predictions.mjs`가 `windows.json`의 창마다 대조한다.
+ * ⚠ **다음 창의 파생 범위가 시작되기 전**이어야 한다(그 범위의 보도로 딜이 다시 파생되면 `settled_at`이 지워진다) — 파생이 마감 뒤
+ *   `SCOPE_HANDOVER_MS`(`windows.mjs`) 동안 옛 범위를 지키는 이유다. `test-transfer-predictions.mjs`가 대조한다.
  */
 export const RESULT_FREEZE_MS = 7 * DAY_MS;
 

@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import type { TransferWindow } from "@/shared/config";
+import type { WindowCountdown } from "@/shared/config";
 import { formatCount } from "@/shared/lib";
 import { DeadlineCountdown } from "./deadline-countdown";
 
 interface BoardHeaderProps {
-  /** 보드가 추적하는 창의 이름 — `trackedTransferWindow(nowMs).label`(창 사이에는 방금 닫힌 창) */
+  /** 보드가 추적하는 창의 이름 — `trackedTransferWindow(nowMs).label` */
   label: string;
-  /** 지금 열려 있는 창 — 없으면(창과 창 사이) 카운트다운을 그리지 않는다 */
-  openWindow: TransferWindow | null;
+  /** 개장·마감 카운트다운(`transferWindowCountdown`) — 공식 일정이 없는 창이면 `null`이고 그리지 않는다 */
+  countdown: WindowCountdown | null;
   /** 필터 무관 전체 딜 수 — 필터를 걸어도 이 수는 바뀌지 않는다 */
   totalCount: number;
   serverNowMs: number | null;
@@ -24,11 +24,10 @@ interface BoardHeaderProps {
  *   화면에서 위에 보이는 소식 캐러셀(lg 미만)은 `order-first`로 올린다(제목 순서 h1 → h2, Tab 순서는 화면 순서).
  * ⚠ **lg+에서는 제목만 남긴다(sr-only)** — 창 이름·추적 건수·카운트다운은 그 폭의 지수 띠(`IndexBand`)가 머리에서
  *   그린다. 제목 요소를 지우지 않고 가리기만 하는 이유는 **h1이 어느 폭이든 하나**여야 해서다(띠에 h1을 두면 DOM에 둘이다).
- * ⚠ **카운트다운은 창이 열려 있는 동안만 있다** — 가장 먼저 여는 리그가 열린 순간부터 가장 늦게
- *   닫는 리그가 닫히는 순간까지(`openTransferWindow`). 화면을 연 채 마감을 넘기면 카운트다운이
- *   스스로 사라진다(`DeadlineCountdown`).
+ * ⚠ 카운트다운은 창이 열리기 전에는 개장까지, 열린 뒤에는 마감까지다. 화면을 연 채 그 시각을 넘기면
+ *   스스로 사라지고(`DeadlineCountdown`) 다음에 서버 시각을 새로 받을 때 이어진다.
  */
-export function BoardHeader({ label, openWindow, totalCount, serverNowMs, guide }: BoardHeaderProps) {
+export function BoardHeader({ label, countdown, totalCount, serverNowMs, guide }: BoardHeaderProps) {
   return (
     <div className="flex items-end justify-between gap-3 border-t border-hairline-cool px-5 pb-3.5 pt-[22px] lg:block lg:border-0 lg:p-0">
       <div className="min-w-0">
@@ -40,9 +39,9 @@ export function BoardHeader({ label, openWindow, totalCount, serverNowMs, guide 
           {guide}
         </div>
       </div>
-      {openWindow && (
+      {countdown && (
         <div className="lg:hidden">
-          <DeadlineCountdown closesAt={openWindow.closesAt} serverNowMs={serverNowMs} />
+          <DeadlineCountdown label={countdown.label} at={countdown.at} serverNowMs={serverNowMs} />
         </div>
       )}
     </div>

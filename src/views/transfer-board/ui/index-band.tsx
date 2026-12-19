@@ -1,6 +1,6 @@
 "use client";
 
-import type { TransferWindow } from "@/shared/config";
+import type { WindowCountdown } from "@/shared/config";
 import { memo, useMemo, type ReactNode } from "react";
 import {
   GROUP_LABEL,
@@ -30,25 +30,25 @@ interface IndexBandProps {
   deals: readonly TransferDealListItem[];
   /** 보드가 추적하는 창의 이름(`trackedTransferWindow(nowMs).label`) */
   windowLabel: string;
-  /** 지금 열려 있는 창 — 없으면 카운트다운을 그리지 않는다 */
-  openWindow: TransferWindow | null;
+  /** 개장·마감 카운트다운 — 공식 일정이 없는 창이면 `null`이고 그리지 않는다 */
+  countdown: WindowCountdown | null;
   serverNowMs: number | null;
   /** "읽는 법" 진입점 — 창 정보 줄 끝에 놓인다 */
   guide?: ReactNode;
 }
 
 /**
- * lg+ 지수 띠 — 구간별 건수 칸 + 오른쪽에 창 이름 · 추적 건수 · 마감 카운트다운. 모바일·md의 `BoardHeader`가 갖던 정보를
+ * lg+ 지수 띠 — 구간별 건수 칸 + 오른쪽에 창 이름 · 추적 건수 · 개장/마감 카운트다운. 모바일·md의 `BoardHeader`가 갖던 정보를
  * 넓은 화면의 머리로 옮긴 것이다(그 폭에서 `BoardHeader`는 제목만 sr-only로 남긴다).
  *
  * ⚠ **지금 데이터로 말할 수 있는 것만 그린다** — 칸마다의 "오늘 증감", 이번 창 오피셜 이적료 합계·추이는 비운다
  *   (하루 전 상태를 저장하지 않는다). 그 값을 만들 원천이 생기면 그때 칸을 더한다.
  * ⚠ 칸 앞 색 점을 두지 않는다 — 상태의 색은 뱃지가 진다(에메랄드·`rounded-full` 자리를 늘리지 않는다).
  * ⚠ 건수는 `<dl>`이다(라벨 → 값).
- * ⚠ 마감 카운트다운은 `BoardHeader`(lg 미만)와 이 띠(lg+)에 한 벌씩 있고 한쪽은 CSS로 가려진다 — 폭으로 갈라 하나만 그리면
+ * ⚠ 카운트다운은 `BoardHeader`(lg 미만)와 이 띠(lg+)에 한 벌씩 있고 한쪽은 CSS로 가려진다 — 폭으로 갈라 하나만 그리면
  *   서버 HTML이 한 폭의 것이 되어 다른 폭의 첫 화면이 하이드레이션 뒤에 바뀐다. 1초 시계는 둘이 하나를 나눠 쓴다(`useDeadline`).
  */
-export const IndexBand = memo(function IndexBand({ deals, windowLabel, openWindow, serverNowMs, guide }: IndexBandProps) {
+export const IndexBand = memo(function IndexBand({ deals, windowLabel, countdown, serverNowMs, guide }: IndexBandProps) {
   // 행을 고를 때마다 뷰가 다시 그려진다 — 건수는 보드가 바뀔 때만 센다
   const cellCounts = useMemo(() => {
     const counts = new Map<TransferStatus, number>();
@@ -85,7 +85,7 @@ export const IndexBand = memo(function IndexBand({ deals, windowLabel, openWindo
           </p>
           {guide}
         </div>
-        {openWindow && <DeadlineCountdown closesAt={openWindow.closesAt} serverNowMs={serverNowMs} />}
+        {countdown && <DeadlineCountdown label={countdown.label} at={countdown.at} serverNowMs={serverNowMs} />}
       </div>
     </section>
   );

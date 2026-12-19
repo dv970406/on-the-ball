@@ -78,7 +78,7 @@ export function AboutView() {
                 <strong className="font-semibold text-ink">한국어로 요약해요.</strong> 해외 보도의 요점을 두 문장 안팎의 한국어로 옮겨요.
               </li>
               <li>
-                <strong className="font-semibold text-ink">팬이 함께 참여해요.</strong> 관심 있는 딜을 담아 소식을 알림으로 받고, 댓글을
+                <strong className="font-semibold text-ink">팬이 함께 참여해요.</strong> 관심 있는 딜을 담아 모아 보고, 댓글을
                 남기고, 이번 이적 창 안에 성사될지 예측해{" "}
                 <Link href={ROUTES.ranking} prefetch={false} className={LINK}>
                   예측 랭킹

@@ -4,9 +4,7 @@ import type { TransferDeal, TransferDealForm, TransferLoanClause } from "../mode
  * 딜 형태의 표기 — 단일 소스. 단계(진전)와 직교하는 축이라 상태 뱃지를 늘리지 않고 **글자 표지**(`DealFormMark`) 하나로 따로 그린다.
  * - `mark`: 경로 앞·뱃지 옆의 짧은 표지. 완전 이적은 표지가 없다(보드 대부분이 완전 이적이라 모든 행에 붙이면 소음이다).
  * - `label`: 상세의 "형태" 줄·스크린리더 문구.
- * - `noun`: 제목·알림에 이름 뒤로 붙는 말("가르나초 임대"). 완전 이적은 붙이지 않는다(`dealNoun`이 "이적"으로 채운다).
- * ⚠ 알림 스크립트(`scripts/lib/transfer/notify.mjs`의 `FORM_NOUN`)가 `noun`의 사본을 갖는다 — 테스트가 이 파일을 읽어 대조하므로
- *   **한 줄에 `키: { mark, label, noun },` 꼴**을 지킨다.
+ * - `noun`: 제목에서 이름 뒤로 붙는 말("가르나초 임대"). 완전 이적은 붙이지 않는다(`dealNoun`이 "이적"으로 채운다).
  * ⚠ 진행 중 임대(`loan_standing`)는 보도의 형태라 딜에 오지 않지만(DB CHECK) 타입이 enum 그대로라 채워 둔다(임대와 같은 표기).
  */
 const DEAL_FORM: Record<TransferDealForm, { mark: string | null; label: string; noun: string | null }> = {
@@ -56,7 +54,7 @@ export function dealFormLabel(deal: Pick<TransferDeal, "form" | "loanClause">): 
   return dealFormMark(deal)?.label ?? DEAL_FORM[deal.form].label;
 }
 
-/** 제목·알림에서 이름 뒤에 붙이는 말 — 형태의 말, 없으면(완전 이적·모름) "이적" */
+/** 제목에서 이름 뒤에 붙이는 말 — 형태의 말, 없으면(완전 이적·모름) "이적" */
 export function dealNoun(form: TransferDealForm | null): string {
   return (form !== null ? DEAL_FORM[form].noun : null) ?? "이적";
 }

@@ -21,7 +21,6 @@ import {
 } from "@/entities/transfer";
 import { useDealPredictionQuery } from "@/entities/prediction";
 import { PredictionCard } from "@/features/predict-deal";
-import { PushNudge, usePushNudge } from "@/features/push-notification";
 import { WatchToggle } from "@/features/watch-transfer";
 import { ROUTES } from "@/shared/config";
 import { cn, formatCount, } from "@/shared/lib";
@@ -71,7 +70,6 @@ const DWELL_MS = 150;
  * - 딜 본문은 **목록 캐시의 값**(`deal` prop)으로 그린다 — 관심 토글의 낙관적 갱신이 목록·상세 캐시를 함께 고치므로 다시 받을
  *   필요가 없다. 목록 select에 없는 것은 없다(상세 단건과 같은 컬럼 + 최신 보도 1건).
  * - 에메랄드는 하단의 관심 토글 하나다(`WatchToggle`) — "전체 화면"은 `secondary`, 예측 카드는 잉크다.
- * - 관심을 **방금** 담았으면 알림 안내를 한 줄 낸다(`usePushNudge` — 딜 상세와 같은 판정). 판이 다른 딜로 바뀌면 걷힌다.
  * - 판 본문의 스크롤바를 숨기지 않는다(보드의 판·레일과 같은 판단 — 넓은 화면에서는 스크롤할 수 있다는 표시가 막대뿐이다).
  * ⚠ 상세로 가는 두 링크("전체 보기"·"전체 화면")는 프리페치를 끈다(`prefetch={false}` — 사유는 `DealRow`와 같다: loading 경계가
  *   없는 동적 상세라 뷰포트 프리페치가 빈 라우터 트리만 받아 온다). 켜 두면 판이 딜마다 새로 마운트되어 고를 때마다 두 건씩 나간다.
@@ -86,7 +84,6 @@ export function DealPanel({ deal, userId, nowMs, active, onSignInRequired }: Dea
   const enabled = active && dwelt;
   const reports = useTransferReportsQuery({ dealId: deal.id, enabled });
   const prediction = useDealPredictionQuery({ dealId: deal.id, userId, enabled });
-  const nudge = usePushNudge({ dealId: deal.id, watched: deal.isWatched, userId });
   const latest = useMemo(
     () => (reports.data ? headlineReports(reports.data, LATEST_REPORTS) : undefined),
     [reports.data],
@@ -182,7 +179,6 @@ export function DealPanel({ deal, userId, nowMs, active, onSignInRequired }: Dea
 
       {/* 하단 고정 줄 — 판의 유일한 에메랄드 CTA는 관심 토글이다(활성 시 `primary` — `buttonClassName`이 갖는다) */}
       <footer className="border-t border-hairline-cool bg-canvas px-6 py-3">
-        {nudge.show && <PushNudge blocked={nudge.blocked} />}
         <div className="flex gap-2">
           <Link
             href={ROUTES.transfer(deal.id)}
@@ -197,7 +193,6 @@ export function DealPanel({ deal, userId, nowMs, active, onSignInRequired }: Dea
               dealId={deal.id}
               watched={deal.isWatched}
               onSignInRequired={() => onSignInRequired("관심 목록에 담으려면")}
-              onWatched={nudge.onWatched}
             />
           </div>
         </div>

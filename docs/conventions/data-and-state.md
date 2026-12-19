@@ -24,11 +24,6 @@
 - `status`는 `"loading" | "authenticated" | "guest"` **명시 필드**다. `user !== null`에서 파생시키면 "복원 전"과 "비로그인"이 구분되지 않아, 새로고침할 때 비로그인 UI가 잠깐 보였다 바뀌는 깜빡임을 막을 수 없다.
 - 구독은 반드시 셀렉터로: `useSessionStore((s) => s.user)`.
 - ⚠ `onAuthStateChange` 콜백을 **async로 만들지 않는다**. `@supabase/auth-js` 2.110에서 async 오버로드는 `@deprecated`이며 `TOKEN_REFRESHED` 처리 중 중첩 리프레시가 나면 데드락된다. 콜백 안에서 `supabase.auth.*`를 다시 호출하는 것도 금지.
-- **이 브라우저에 그 사용자의 세션이 없다는 것을 알게 되면 푸시 구독을 버린다**(`use-session-sync` — 로그아웃·세션 부정·
-  다른 탭의 로그아웃·계정 전환, 그리고 세션이 만료된 채 다시 연 브라우저의 첫 인증 이벤트가 전부 이 한 곳으로 모인다). 구독은 계정이 아니라 브라우저의 것이라, 남겨 두면 떠난 사람의
-  알림이 그 기기에 계속 온다. 직접 로그아웃(`features/sign-out`)에만 걸지 않는다 — 세션이 사라지는 경로가 여럿이다.
-  - ⚠ 첫 이벤트의 "세션 없음"은 **세션 쿠키가 실제로 없을 때만** 믿는다 — 인증 서버의 일시 장애로 갱신이 실패하면 세션은 쿠키에
-    남은 채 첫 이벤트만 비어 오고, 그때 버리면 그 시간대 방문자 전원이 알림을 잃는다.
 - 캐시 무효화는 `SIGNED_IN`·`SIGNED_OUT`·`USER_UPDATED`에서만 한다. `TOKEN_REFRESHED`까지 포함하면 토큰 갱신마다 화면 전체가 리페치된다.
   - ⚠ **`SIGNED_IN`·`SIGNED_OUT`은 유저 id가 실제로 바뀔 때만 센다.** auth-js 2.110은 저장된 세션을 복원할 때마다(페이지 로드, 다른 탭의 로드) `SIGNED_IN`을 발행해서, 이벤트 이름만 보면 로그인 사용자는 **매 로드마다** SSR이 넘긴 데이터를 버리고 전량 재조회한다(실측). 첫 이벤트는 기준만 세운다 — 그때의 캐시는 같은 쿠키 세션으로 SSR한 값이다(`use-session-sync`).
 
@@ -105,7 +100,7 @@ TanStack Query는 성공 후 리페치가 실패해도 `data`를 유지한다(`s
 ## 하이드레이션
 
 - 렌더 중 `Date.now()` / `new Date()` / `Math.random()` **직접 호출 금지**. 날짜 표시는 헬퍼로(`formatRelativeTime`), 시각에 따라 달라지는 판정은 `useNowMs`로, 하루 경계처럼 시각을 읽어야 하는 조회 조건은 **queryFn 안에서만** 계산한다(queryKey에 넣으면 매 렌더 새 키가 된다).
-- **시각에 의존하는 표시는 전부 `nowMs`를 인자로 받는다** — `formatRelativeTime(iso, nowMs)`·`pickRecentRumors(deals, nowMs)`·`openTransferWindow(nowMs)`. `null`(서버·첫 렌더)이면 상대시각 대신 절대시각을, 시각에 걸린 부가 표시(마감 카운트다운 등)는 아무것도 그리지 않는다. **목록·상세가 모두 SSR이라 이건 선택이 아니다.**
+- **시각에 의존하는 표시는 전부 `nowMs`를 인자로 받는다** — `formatRelativeTime(iso, nowMs)`·`pickRecentRumors(deals, nowMs)`·`trackedTransferWindow(nowMs)`. `null`(서버·첫 렌더)이면 상대시각 대신 절대시각을, 시각에 걸린 부가 표시(마감 카운트다운 등)는 아무것도 그리지 않는다. **목록·상세가 모두 SSR이라 이건 선택이 아니다.**
 - ⚠ 지배 변수는 SSR↔하이드레이션 지연이 아니라 **사용자 기기의 시계 오차**다(서버는 NTP 동기 시각, 브라우저는 기기 시각). 그래서 "서버가 렌더한 값을 클라가 다시 계산"하는 형태를 만들면 안 된다 — 기준 시각을 **인자로 흘려보내야** 한다.
 - ⚠ **SSR 화면은 서버 시각을 함께 내려보낸다**(`useReferenceNowMs(serverNowMs)` = `serverNowMs ?? useNowMs()` — 순서는 아래). 안 그러면 첫
   렌더가 절대시각이 되었다가 마운트 직후 상대시각으로 바뀌어 **글자 폭이 달라지는 시프트**가
@@ -174,8 +169,8 @@ const handleSubmit = (e) => {
 
 | 가드를 둔다 | 두지 않는다 |
 |---|---|
-| **행이 생긴다** — 작성·등록류 뮤테이션 전부(딜 댓글·답글 — `use-comment-composer`, 알림 켜기 — `usePushToggle`의 `enable`) | **소셜 로그인** — 버튼을 누르면 페이지가 프로바이더로 넘어가 화면 자체가 사라진다(단 아래 PKCE 예외) |
-| **행이 사라진다** — 연결 해제(`useUnlinkIdentity`), 삭제류 뮤테이션 전부(댓글 삭제 — `use-comment-deletion`의 항목별 가드. 성공한 댓글은 재조회를 기다리지 않고 화면에서 뺀다), 알림 끄기(`usePushToggle`의 `disable`) | **낙관적 업데이트** — 관심 토글(`useToggleTransferWatch`)·응원 구단 토글(`useToggleClubFollow`)·댓글 좋아요/싫어요(`useVoteComment`)·딜 성사 예측(`usePredictDeal` — 세션 복원 중에만 `disabled`)(의도적으로 `disabled`조차 두지 않는다, 아래 절 참고) |
+| **행이 생긴다** — 작성·등록류 뮤테이션 전부(딜 댓글·답글 — `use-comment-composer`) | **소셜 로그인** — 버튼을 누르면 페이지가 프로바이더로 넘어가 화면 자체가 사라진다(단 아래 PKCE 예외) |
+| **행이 사라진다** — 연결 해제(`useUnlinkIdentity`), 삭제류 뮤테이션 전부(댓글 삭제 — `use-comment-deletion`의 항목별 가드. 성공한 댓글은 재조회를 기다리지 않고 화면에서 뺀다) | **낙관적 업데이트** — 관심 토글(`useToggleTransferWatch`)·응원 구단 토글(`useToggleClubFollow`)·댓글 좋아요/싫어요(`useVoteComment`)·딜 성사 예측(`usePredictDeal` — 세션 복원 중에만 `disabled`)(의도적으로 `disabled`조차 두지 않는다, 아래 절 참고) |
 | | **멱등한 UPDATE** — 닉네임 변경은 연타해도 행이 늘지 않아 `isPending` 확인으로 족하다 |
 
 #### 자리는 **그 뮤테이션을 조립하는 곳**이다

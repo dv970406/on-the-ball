@@ -7,11 +7,16 @@
  */
 import { createNameBook } from "./lib/transfer/names-ko.mjs";
 import { isRoundup } from "./lib/transfer/story.mjs";
-import { CARRIED_DAILY_ATTEMPTS, JUDGE_TIER, boardScopeStartMs, clubRecord, createExtractMemo, dealKey, dedupeRows, deriveDeals, derivationStartMs, hasRawVerdict, holdStage, judgeMode, normalizePlayer, orderJudgeNeeds, retryDelayMs, windowSpan, isSettledFormChange } from "./lib/transfer/derive-deals.mjs";
+import { CARRIED_DAILY_ATTEMPTS, JUDGE_TIER, boardScopeStartMs, clubRecord, clubRowsToWrite, createExtractMemo, dealKey, dedupeRows, deriveDeals, derivationStartMs, hasRawVerdict, holdStage, judgeMode, normalizePlayer, orderJudgeNeeds, retryDelayMs, windowSpan } from "./lib/transfer/derive-deals.mjs";
+import { presetClubs } from "./lib/transfer/club-display.mjs";
+import { trackedWindowKey } from "./lib/transfer/windows.mjs";
 import { ROW_COLUMNS, writeDeals } from "./lib/transfer/deal-store.mjs";
 
 const NOW = Date.parse("2026-09-25T00:00:00Z");
-const WINDOWS = [
+// 파생 사례의 창 — 기준 시각(`NOW`)이 창 안이라 사례의 7~9월 보도가 전부 범위 안이다(창의 경계 판정은 아래 `SEASONS`로 따로 본다)
+const WINDOWS = [{ key: "2026-summer", label: "2026 여름", opensAt: "2026-06-01T00:00:00Z", closesAt: "2026-10-01T18:00:00Z" }];
+// 창의 경계 판정용 일정
+const SEASONS = [
   { key: "2026-summer", label: "2026 여름", opensAt: "2026-06-01T00:00:00Z", closesAt: "2026-09-01T18:00:00Z" },
   { key: "2027-winter", label: "2027 겨울", opensAt: "2027-01-01T00:00:00Z", closesAt: "2027-02-01T19:00:00Z" },
 ];
@@ -312,13 +317,13 @@ const CASES = [
     want: { deals: 0, "관련성 미달": 1, "단계 없음": 1, "선수 없음": 1 },
   },
   {
-    name: "범위 시작(마지막 개장 창 opensAt − 14일) 이전 보도는 후보가 아니다",
+    name: "파생 범위 시작(마감된 창이 없거나 막 닫혔으면 첫 창의 개장) 이전 보도는 후보가 아니다",
     rows: [
-      row("Chelsea agree deal for John Doe.", { stage: "rumour", published_at: "2026-05-17T23:59:59Z" }),
-      row("Chelsea agree deal for John Doe again.", { stage: "rumour", published_at: "2026-05-18T00:00:00Z" }),
+      row("Chelsea agree deal for John Doe.", { stage: "rumour", published_at: "2026-05-31T23:59:59Z" }),
+      row("Chelsea agree deal for John Doe again.", { stage: "rumour", published_at: "2026-06-01T00:00:00Z" }),
     ],
     expect: (r) => ({ deals: r.deals.length, reports: r.deals[0]?.report_count, skipped: r.skipped["범위 밖"], start: new Date(r.startMs).toISOString() }),
-    want: { deals: 1, reports: 1, skipped: 1, start: "2026-05-18T00:00:00.000Z" },
+    want: { deals: 1, reports: 1, skipped: 1, start: "2026-06-01T00:00:00.000Z" },
   },
   {
     name: "다선수 기사는 그 선수가 나오는 문장으로만 단계·구단을 다시 판정한다(기사 단계 medical은 곁들여 나온 선수의 것) — 딜은 players[0]만 만든다",
@@ -735,7 +740,7 @@ const stored = (stage, settled_at = null) => new Map([[JOHN, { stage, settled_at
 const withStored = (rows, map) => deriveDeals(rows, { nowMs: NOW, windows: WINDOWS, names: createNameBook({ players: DICT }), requireVerified: true, requireVerdict: true, existingKeys: map });
 const RUMOURS = () => Array.from({ length: 4 }, (_, i) => row(`Chelsea keen on John Doe of Benfica (${i}).`, { stage: "rumour" }));
 const HYST = {
-  // 루머 4건(판정 전) + 맨 나중 부인 1건만 먼저 판정 — 저장된 루머를 지킨다(알림이 나가지 않는다)
+  // 루머 4건(판정 전) + 맨 나중 부인 1건만 먼저 판정 — 저장된 루머를 지킨다
   heldDenied: withStored([...RUMOURS(), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))], stored("rumour")),
   // 같은 상황인데 저장된 딜 단계를 모르면(Set) 판정대로 간다 — 지키는 근거는 저장된 단계뿐이다
   noStored: withStored([...RUMOURS(), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))], new Set([JOHN])),
@@ -783,6 +788,23 @@ const ORDERS = {
   saga: arrivalRuns([["Chelsea in talks for John Doe from Benfica.", "talks"], ["Chelsea keen on John Doe of Benfica.", "rumour"], ["Chelsea deny interest in John Doe of Benfica.", "denied"], ["Chelsea still want John Doe of Benfica.", "rumour"]]),
   // 합의 완료 → 루머 → 오피셜: 결과 시각은 처음 나온 합의 완료 보도의 시각
   settled: arrivalRuns([["Here we go: John Doe to Chelsea from Benfica.", "here_we_go"], ["Chelsea keen on John Doe of Benfica.", "rumour"], ["Official: Chelsea sign John Doe from Benfica.", "official"]]),
+};
+// 창 전환 — 여름에 오피셜이 난 딜(저장됨)에 마감 뒤 보도가 온다. 파생은 직전 창의 마감부터만 읽는다(인계 기간은 예외)
+const turnover = (rows, saved = {}, nowIso = "2026-10-10T00:00:00Z") => {
+  const nowMs = Date.parse(nowIso);
+  const map = new Map([[JOHN, { stage: "official", settled_at: "2026-08-31T12:00:00Z", form: "permanent", loan_clause: null, to_club_code: "chelsea", ...saved }]]);
+  const d = deriveDeals(rows, { nowMs, windows: SEASONS, names: createNameBook({ players: DICT }), requireVerified: true, requireVerdict: true, existingKeys: map }).deals[0];
+  return d ? pick(d, ["stage", "settled_at"]) : null;
+};
+const LATE = { published_at: "2026-10-05T00:00:00Z", verdict_at: "2026-10-05T01:00:00Z" };
+const SUMMER_DONE = () => row("Official: Chelsea sign John Doe from Benfica.", { ...ST("official", { verdict_form: "permanent" }), published_at: "2026-08-31T12:00:00Z" });
+const TURNOVER = {
+  followUp: turnover([SUMMER_DONE(), row("Official: Chelsea unveil John Doe after signing from Benfica.", { ...ST("official", { verdict_form: "permanent" }), ...LATE })]),
+  context: turnover([row("John Doe, on loan at Chelsea from Benfica, has an option to buy.", { ...ST("official", { verdict_form: "loan_standing" }), ...LATE })], { form: "loan" }),
+  newClub: turnover([row("Official: Napoli sign John Doe from Chelsea.", { ...ST("official", { verdict_form: "permanent", verdict_from: "Chelsea", verdict_to: "Napoli" }), ...LATE })]),
+  convert: turnover([row("Official: Chelsea sign John Doe permanently from Benfica.", { ...ST("official", { verdict_form: "loan_convert" }), ...LATE })], { form: "loan" }),
+  rumour: turnover([row("Napoli keen on John Doe of Chelsea.", { ...ST("rumour", { verdict_form: "permanent", verdict_from: "Chelsea", verdict_to: "Napoli" }), ...LATE })]),
+  handover: turnover([SUMMER_DONE(), row("Official: Chelsea unveil John Doe after signing from Benfica.", { ...ST("official", { verdict_form: "permanent" }), published_at: "2026-09-03T00:00:00Z" })], {}, "2026-09-10T00:00:00Z"),
 };
 // 대표 행 — 같은 보도의 개정판 중 판정 있는 행이 대표다(판정 없는 새 개정판이 판정을 빼앗지 않는다)
 const REP = dedupeRows([
@@ -854,7 +876,7 @@ const GARNACHO = () => [
   row("Aston Villa will make John Doe's loan from Chelsea permanent if they avoid relegation — the £42.5m obligation looks easily achievable.", { stage: "agreement", ...L("loan_standing", { verdict_from: "Chelsea", verdict_to: "Aston Villa", verdict_loan_owner: "Chelsea", verdict_loan_club: "Aston Villa", verdict_loan_clause: "obligation", verdict_fee_amount: 42.5, verdict_fee_currency: "GBP", verdict_fee_kind: "buy_clause" }) }),
 ];
 const LOAN = {
-  // 가르나초형 — 이미 있는 딜에 진행 중 임대의 설명만 남았다: 임대 오피셜 · 의무 조항 금액 · 결과 시각 없음 · 알림 대상 아님
+  // 가르나초형 — 이미 있는 딜에 진행 중 임대의 설명만 남았다: 임대 오피셜 · 의무 조항 금액 · 결과 시각 없음
   standing: withStored(GARNACHO(), stored("agreement")),
   // 문맥 보도만으로는 새 딜을 열지 않는다
   standingNew: judged(GARNACHO()),
@@ -923,11 +945,11 @@ const LOAN = {
   // 형태를 묻기 전의 옛 판정 — 형태는 모른다(null)
   legacy: judged([row("Chelsea agree deal for John Doe from Benfica.", { stage: "agreement", ...MOVE({ verdict_stage: "agreement", verdict_from: "Benfica", verdict_to: "Chelsea" }) })]),
 };
-const loanPick = (d) => d && pick(d, ["stage", "form", "from_club_code", "to_club_code", "loan_club_code", "loan_clause", "fee_amount", "fee_kind", "loan_fee_text", "settled_at", "report_count", "contextOnly"]);
+const loanPick = (d) => d && pick(d, ["stage", "form", "from_club_code", "to_club_code", "loan_club_code", "loan_clause", "fee_amount", "fee_kind", "loan_fee_text", "settled_at", "report_count"]);
 
 // ── 이름 병합 뒤의 표시 이름·딜 키 ─────────────────────────────────────────
 // 줄여 쓴 이름("Van Dijk")·첫 토큰("Estevao")이 풀네임 묶음에 합쳐진 뒤 풀네임 보도가 전부 "이동 아님"이면 남은 행은 키와 다른
-// 표기뿐이다 — 전에는 표시 이름을 고르다 예외를 던져 파생 전체가 멈췄다(딜 저장·채점·알림이 매시 빠졌다).
+// 표기뿐이다 — 전에는 표시 이름을 고르다 예외를 던져 파생 전체가 멈췄다(딜 저장·채점이 매시 빠졌다).
 const MERGE_DICT = { ...DICT, "virgil van dijk": { ko: "버질 반 다이크" }, estevao: { ko: "에스테방", position: "RW" } };
 const mergeRow = (id, published_at, players, body, verdict) => ({
   id, source_id: `tg:merge${id}`, stage: "rumour", players, relevance: 0.9, published_at, body,
@@ -1022,8 +1044,8 @@ async function writeWithOneFailure() {
   const derived = {
     clubs: [tables.transfer_club[0]],
     deals: [
-      { deal_key: "aaaaaaaaaaaaaaaa", player: "A", stage: "rumour", ...WRITE_BASE, rowIds: [10], suitorCodes: [], contextOnly: false },
-      { deal_key: "bbbbbbbbbbbbbbbb", player: "B", stage: "talks", ...WRITE_BASE, rowIds: [20], suitorCodes: [], contextOnly: false },
+      { deal_key: "aaaaaaaaaaaaaaaa", player: "A", stage: "rumour", ...WRITE_BASE, rowIds: [10], suitorCodes: [] },
+      { deal_key: "bbbbbbbbbbbbbbbb", player: "B", stage: "talks", ...WRITE_BASE, rowIds: [20], suitorCodes: [] },
     ],
   };
   const quiet = { log() {}, warn() {}, error() {} };
@@ -1032,11 +1054,28 @@ async function writeWithOneFailure() {
 }
 const WRITE_FAIL = await writeWithOneFailure();
 
+// 구단 표 — 프리셋 구단 전부를 쓴다(응원 구단으로 딜이 없는 구단도 고를 수 있게)
+const PRESET_ROWS = clubRowsToWrite([]);
+const MERGED_ROWS = clubRowsToWrite([
+  { code: "sturm-graz", canonical: "Sturm Graz", name: "SK 슈투름 그라츠", short_name: "슈투름 그라츠", league: null },
+  { ...PRESET_ROWS.find((c) => c.code === "arsenal"), name: "이번 파생의 값" },
+]);
+
 const UNIT = [
   {
-    name: "임대 — 진행 중 임대의 설명만 남은 기존 딜은 임대 오피셜 · 의무 조항 금액 · 결과 시각 없음 · 알림 대상 아님(가르나초)",
+    name: "구단 표 — 파생에 나온 구단이 없어도 프리셋 구단 전부가 행이 된다(전부 리그가 있고 코드가 겹치지 않는다)",
+    got: [PRESET_ROWS.length, PRESET_ROWS.every((c) => c.league !== null), new Set(PRESET_ROWS.map((c) => c.code)).size],
+    want: [presetClubs().length, true, presetClubs().length],
+  },
+  {
+    name: "구단 표 — 프리셋 밖 구단은 더해지고, 같은 코드는 이번 파생의 값이 이긴다",
+    got: [MERGED_ROWS.length - PRESET_ROWS.length, MERGED_ROWS.find((c) => c.code === "arsenal")?.name, MERGED_ROWS.some((c) => c.code === "sturm-graz")],
+    want: [1, "이번 파생의 값", true],
+  },
+  {
+    name: "임대 — 진행 중 임대의 설명만 남은 기존 딜은 임대 오피셜 · 의무 조항 금액 · 결과 시각 없음(가르나초)",
     got: loanPick(LOAN.standing.deals[0]),
-    want: { stage: "official", form: "loan", from_club_code: "chelsea", to_club_code: "aston-villa", loan_club_code: "aston-villa", loan_clause: "obligation", fee_amount: 42.5, fee_kind: "buy_clause", loan_fee_text: null, settled_at: null, report_count: 2, contextOnly: true },
+    want: { stage: "official", form: "loan", from_club_code: "chelsea", to_club_code: "aston-villa", loan_club_code: "aston-villa", loan_clause: "obligation", fee_amount: 42.5, fee_kind: "buy_clause", loan_fee_text: null, settled_at: null, report_count: 2 },
   },
   {
     name: "임대 — 판정을 기다리는 사건 보도가 남은 딜은 저장된 단계를 지킨다(오피셜을 지어내지 않는다 · 임대 구단은 문맥 보도로)",
@@ -1048,21 +1087,10 @@ const UNIT = [
     got: pick(LOAN.pendingRaise.deals[0] ?? {}, ["stage", "form", "loan_clause", "settled_at"]),
     want: { stage: "official", form: "loan", loan_clause: "obligation", settled_at: null },
   },
-  { name: "임대 — 반복 실패로 포기한 판정 전 보도는 기다리지 않는다(문맥 보도뿐 — 임대 오피셜)", got: pick(LOAN.pendingGivenUp.deals[0] ?? {}, ["stage", "form", "contextOnly"]), want: { stage: "official", form: "loan", contextOnly: true } },
+  { name: "임대 — 반복 실패로 포기한 판정 전 보도는 기다리지 않는다(문맥 보도뿐 — 임대 오피셜)", got: pick(LOAN.pendingGivenUp.deals[0] ?? {}, ["stage", "form"]), want: { stage: "official", form: "loan" } },
   { name: "사건 전환 — 완전 이적 루머 여러 건 뒤의 임대 오피셜이 지금의 사건이다(시간 순서 — 건수 투표가 아니다)", got: pick(LOAN.rumoursThenLoan.deals[0] ?? {}, ["stage", "form"]), want: { stage: "official", form: "loan" } },
   { name: "사건 전환 — 판정이 한 번 흔들린 최신 보도는 전환이 아니다(합의 4건 뒤 임대 루머 1건)", got: pick(LOAN.wobble.deals[0] ?? {}, ["stage", "form"]), want: { stage: "agreement", form: "permanent" } },
   { name: "사건 전환 — 조기 복귀 오피셜 여러 건 뒤의 완전 이적 합의는 새 사건이다", got: pick(LOAN.recallsThenSale.deals[0] ?? {}, ["stage", "form", "from_club_code", "to_club_code", "loan_club_code", "settled_at"]), want: { stage: "agreement", form: "permanent", from_club_code: "chelsea", to_club_code: "napoli", loan_club_code: null, settled_at: null } },
-  {
-    name: "알림 변화 — 결과가 난 딜의 형태가 바뀌면 같은 단계여도 변화다(저장된 형태가 없던 첫 실행 · 결과 전 단계 · 같은 형태는 아니다)",
-    got: [
-      isSettledFormChange({ stage: "official", form: "loan" }, { stage: "official", form: "loan_convert" }),
-      isSettledFormChange({ stage: "official", form: null }, { stage: "official", form: "loan" }),
-      isSettledFormChange({ stage: "agreement", form: "permanent" }, { stage: "agreement", form: "loan" }),
-      isSettledFormChange({ stage: "official", form: "loan" }, { stage: "official", form: "loan" }),
-      isSettledFormChange(null, { stage: "official", form: "loan" }),
-    ],
-    want: [true, false, false, false, false],
-  },
   { name: "사건 전환 — 같은 시각에 다른 형태로 나온 보도들은 새 구간에 함께 둔다(빈 구간을 골라 딜이 사라지지 않는다)", got: pick(LOAN.sameTimeForms.deals[0] ?? {}, ["stage"]), want: { stage: "rumour" } },
   { name: "사건 전환 — 다른 형태로 읽힌 결렬 한 건도 죽은 단계로 반영한다", got: LOAN.talksThenCollapse.deals[0]?.stage, want: "collapsed" },
   {
@@ -1088,8 +1116,8 @@ const UNIT = [
   { name: "임대 — 임대 연장은 재계약 가드에 걸리지 않는다", got: pick(LOAN.extend.deals[0] ?? {}, ["form", "stage", "from_club_code", "to_club_code"]), want: { form: "loan_extend", stage: "agreement", from_club_code: "chelsea", to_club_code: "napoli" } },
   {
     name: "임대 — 사건 보도가 있으면 단계·형태는 사건 보도로 정하고 문맥 보도는 보도 수에만 든다",
-    got: pick(LOAN.mixed.deals[0] ?? {}, ["stage", "form", "from_club_code", "loan_club_code", "report_count", "contextOnly"]),
-    want: { stage: "rumour", form: "permanent", from_club_code: "chelsea", loan_club_code: "aston-villa", report_count: 3, contextOnly: false },
+    got: pick(LOAN.mixed.deals[0] ?? {}, ["stage", "form", "from_club_code", "loan_club_code", "report_count"]),
+    want: { stage: "rumour", form: "permanent", from_club_code: "chelsea", loan_club_code: "aston-villa", report_count: 3 },
   },
   { name: "임대 — 형태를 묻기 전의 옛 판정만 있으면 형태를 모른다(null)", got: LOAN.legacy.deals[0]?.form, want: null },
   {
@@ -1267,10 +1295,14 @@ const UNIT = [
   { name: "normalizePlayer — 분해되지 않는 라틴 글자(ø·æ·ß·ł)를 지우지 않고 옮긴다(호이비에르가 두 딜로 갈렸다)", got: [normalizePlayer("Pierre-Emile Højbjerg") === normalizePlayer("Pierre-Emile Hojbjerg"), normalizePlayer("Martin Ødegaard"), normalizePlayer("Łukasz Fabiański")], want: [true, "martin odegaard", "lukasz fabianski"] },
   { name: "normalizePlayer — 비분리 하이픈(U+2011)과 보통 하이픈이 같은 키", got: normalizePlayer("Morgan Gibbs‑White") === normalizePlayer("Morgan Gibbs-White"), want: true },
   { name: "dealKey — 16자리 소문자 hex(DB CHECK)", got: /^[0-9a-f]{16}$/.test(dealKey("john doe")), want: true },
-  { name: "boardScopeStartMs — 창 안(2026-08)이면 그 창의 개장", got: new Date(boardScopeStartMs(Date.parse("2026-08-15T00:00:00Z"), WINDOWS)).toISOString(), want: "2026-06-01T00:00:00.000Z" },
-  { name: "boardScopeStartMs — 창 사이(2026-11)면 직전 창의 개장", got: new Date(boardScopeStartMs(Date.parse("2026-11-15T00:00:00Z"), WINDOWS)).toISOString(), want: "2026-06-01T00:00:00.000Z" },
-  { name: "boardScopeStartMs — 다음 창이 열리면 그 창", got: new Date(boardScopeStartMs(Date.parse("2027-01-10T00:00:00Z"), WINDOWS)).toISOString(), want: "2027-01-01T00:00:00.000Z" },
-  { name: "boardScopeStartMs — 아직 아무 창도 안 열렸으면 첫 창", got: new Date(boardScopeStartMs(Date.parse("2026-01-10T00:00:00Z"), WINDOWS)).toISOString(), want: "2026-06-01T00:00:00.000Z" },
+  { name: "boardScopeStartMs — 창 안(2026-08)이면 그 창의 개장", got: new Date(boardScopeStartMs(Date.parse("2026-08-15T00:00:00Z"), SEASONS)).toISOString(), want: "2026-06-01T00:00:00.000Z" },
+  { name: "boardScopeStartMs — 마감 직전까지는 그 창", got: new Date(boardScopeStartMs(Date.parse("2026-09-01T17:59:59Z"), SEASONS)).toISOString(), want: "2026-06-01T00:00:00.000Z" },
+  { name: "boardScopeStartMs — 마감된 순간부터 다음 창의 것(직전 창의 마감)", got: new Date(boardScopeStartMs(Date.parse("2026-09-01T18:00:00Z"), SEASONS)).toISOString(), want: "2026-09-01T18:00:00.000Z" },
+  { name: "boardScopeStartMs — 다음 창이 열려도 시작은 직전 창의 마감 그대로", got: new Date(boardScopeStartMs(Date.parse("2027-01-10T00:00:00Z"), SEASONS)).toISOString(), want: "2026-09-01T18:00:00.000Z" },
+  { name: "boardScopeStartMs — 마지막 창이 닫힌 뒤(다음 창 공표 전)도 그 마감부터", got: new Date(boardScopeStartMs(Date.parse("2027-04-01T00:00:00Z"), SEASONS)).toISOString(), want: "2027-02-01T19:00:00.000Z" },
+  { name: "trackedWindowKey — 창 안 · 마감 직후 · 개장 뒤 · 공표 전(순번)", got: ["2026-08-01T00:00:00Z", "2026-09-01T18:00:00Z", "2027-01-10T00:00:00Z", "2027-04-01T00:00:00Z"].map((t) => trackedWindowKey(Date.parse(t), SEASONS)), want: ["2026-summer", "2027-winter", "2027-winter", "2027-summer"] },
+  { name: "trackedWindowKey — 여름 다음은 이듬해 겨울", got: trackedWindowKey(Date.parse("2026-10-01T00:00:00Z"), SEASONS.slice(0, 1)), want: "2027-winter" },
+  { name: "boardScopeStartMs — 아직 아무 창도 안 열렸으면 첫 창", got: new Date(boardScopeStartMs(Date.parse("2026-01-10T00:00:00Z"), SEASONS)).toISOString(), want: "2026-06-01T00:00:00.000Z" },
   {
     name: "windowSpan — 개장은 가장 먼저 여는 리그, 마감은 가장 늦게 닫는 리그",
     got: windowSpan({ key: "k", label: "l", leagues: {
@@ -1280,7 +1312,13 @@ const UNIT = [
     } }),
     want: { key: "k", label: "l", opensAt: "2026-06-15T00:00:00Z", closesAt: "2026-09-01T22:00:00Z" },
   },
-  { name: "derivationStartMs — 범위 시작 − 14일", got: new Date(derivationStartMs(NOW, WINDOWS)).toISOString(), want: "2026-05-18T00:00:00.000Z" },
+  { name: "derivationStartMs — 마감 뒤 14일은 옛 범위, 그 뒤 직전 창의 마감", got: ["2026-09-15T17:59:59Z", "2026-09-15T18:00:00Z"].map((t) => new Date(derivationStartMs(Date.parse(t), SEASONS)).toISOString()), want: ["2026-06-01T00:00:00.000Z", "2026-09-01T18:00:00.000Z"] },
+  { name: "창 전환 — 지난 창 오피셜의 후속 오피셜 보도는 결과 시각을 옮기지 않는다(다음 창의 오피셜로 둔갑한다)", got: TURNOVER.followUp, want: { stage: "official", settled_at: "2026-08-31T12:00:00.000Z" } },
+  { name: "창 전환 — 지난 창 임대의 문맥 보도만 와도 결과 시각을 지킨다", got: TURNOVER.context, want: { stage: "official", settled_at: "2026-08-31T12:00:00.000Z" } },
+  { name: "창 전환 — 행선지가 다른 새 오피셜은 다음 창의 결과다", got: TURNOVER.newClub, want: { stage: "official", settled_at: "2026-10-05T00:00:00.000Z" } },
+  { name: "창 전환 — 지난 창 임대 → 같은 구단 완전 영입은 새 결과다", got: TURNOVER.convert, want: { stage: "official", settled_at: "2026-10-05T00:00:00.000Z" } },
+  { name: "창 전환 — 지난 창 오피셜 뒤 새 이적설이면 결과 시각을 비운다", got: TURNOVER.rumour, want: { stage: "rumour", settled_at: null } },
+  { name: "창 전환 — 인계 14일 동안은 지난 창의 보도로 결과 시각이 그대로다", got: TURNOVER.handover, want: { stage: "official", settled_at: "2026-08-31T12:00:00.000Z" } },
   { name: "clubRecord — 사전 밖 구절도 CHECK 길이 안(short_name ≤40)", got: clubRecord("A".repeat(80) + " United").short_name.length <= 40, want: true },  {
     // 추출 메모는 결과를 바꾸지 않는다 — 이름을 찾은 뒤 다시 파생할 때 같은 메모를 넘기는 경로(runDerivation)까지
     name: "추출 메모 — 두 번의 파생이 메모를 나눠 써도 메모 없는 파생과 결과가 같다",
