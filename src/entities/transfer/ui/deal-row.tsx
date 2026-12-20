@@ -13,6 +13,7 @@ import { FeeDelta } from "./fee-delta";
 import { FeeValue } from "./fee-value";
 import { StatusBadge } from "./status-badge";
 import { CredibilityBadge } from "./credibility-badge";
+import { LinkPending } from "./link-pending";
 import { WatchMark } from "./watch-mark";
 import { playerName } from "../lib/player-name";
 
@@ -190,6 +191,7 @@ export const DealRow = memo(function DealRow({ deal, nowMs, hidden, reportScale,
         >
           {updated}
         </time>
+        <LinkPending />
       </Link>
     </li>
   );

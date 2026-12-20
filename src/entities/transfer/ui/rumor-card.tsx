@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 import { ROUTES } from "@/shared/config";
-import { formatRelativeTime } from "@/shared/lib";
+import { cn, formatRelativeTime } from "@/shared/lib";
 import { Icon } from "@/shared/ui";
 import { reporterName } from "../lib/reporter";
 import { loanNote } from "../lib/deal-form";
@@ -15,6 +15,7 @@ import { StatusBadge } from "./status-badge";
 import { FeeValue } from "./fee-value";
 import { CredibilityBadge } from "./credibility-badge";
 import { CrestStack } from "./crest-stack";
+import { LinkPending } from "./link-pending";
 import { DealFormMark } from "./deal-form-mark";
 import { TransferCrest } from "./transfer-crest";
 import { playerName } from "../lib/player-name";
@@ -52,7 +53,7 @@ export const RumorCard = memo(function RumorCard({ deal, report, nowMs, priority
   const note = loanNote(deal);
 
   return (
-    <li className="w-[300px] shrink-0 snap-start">
+    <li className="relative w-[300px] shrink-0 snap-start">
       <Link
         href={ROUTES.transfer(deal.id)}
         prefetch={false}
@@ -70,11 +71,16 @@ export const RumorCard = memo(function RumorCard({ deal, report, nowMs, priority
           </time>
         </div>
 
-        {/* 경로 블록 — 3열 `1fr 40px 1fr`, 로고 40 + 약칭. 행선지만 500 ink. 모바일(<md)에서는 아래 한 줄이 대신한다 */}
-        <div className="mt-4 mb-3.5 grid max-md:hidden grid-cols-[1fr_40px_1fr] items-center rounded-md border border-hairline-cool bg-canvas-soft py-3.5">
-          <span className="flex flex-col items-center gap-[7px] whitespace-nowrap text-[12px] text-ink-mute">
+        {/* 경로 블록 — 3열 `1fr 40px 1fr`, 로고 40(여럿이면 22를 겹치고 그쪽 칸을 넓힌다) + 약칭. 행선지만 500 ink. 모바일(<md)에서는 아래 한 줄이 대신한다 */}
+        <div
+          className={cn(
+            "mt-4 mb-3.5 grid max-md:hidden items-center rounded-md border border-hairline-cool bg-canvas-soft py-3.5",
+            destinations.length > 1 ? "grid-cols-[minmax(0,1fr)_18px_minmax(0,1.25fr)]" : "grid-cols-[minmax(0,1fr)_40px_minmax(0,1fr)]",
+          )}
+        >
+          <span className="flex min-w-0 flex-col items-center gap-[7px] whitespace-nowrap text-[12px] text-ink-mute">
             <TransferCrest club={deal.fromClub} size={40} priority={priority} />
-            <span className="max-w-full truncate px-1">
+            <span className={cn("max-w-full truncate", destinations.length === 1 && "px-1")}>
               {route.from}
             </span>
           </span>
@@ -82,9 +88,12 @@ export const RumorCard = memo(function RumorCard({ deal, report, nowMs, priority
             <Icon as={ArrowRight} size={18} />
             <span className="sr-only">, 행선지 </span>
           </span>
-          <span className="flex flex-col items-center gap-[7px] text-[12px] font-medium text-ink">
+          <span className="flex min-w-0 flex-col items-center gap-[7px] text-[12px] font-medium text-ink">
             {destinations.length > 1 ? (
-              <CrestStack clubs={destinations} size={40} />
+              // 겹친 엠블럼 넷(셋 + `+N` — 76px)이 가장 좁은 카드(193px)의 제 칸에 들도록 작게 — 28이어도 화살표 위로 나갔다. 높이는 하나짜리와 맞춘다
+              <span className="flex h-10 items-center">
+                <CrestStack clubs={destinations} size={22} />
+              </span>
             ) : (
               <TransferCrest club={destinations[0] ?? null} size={40} priority={priority} />
             )}
@@ -130,6 +139,7 @@ export const RumorCard = memo(function RumorCard({ deal, report, nowMs, priority
           <DealFormMark deal={deal} />
           <FeeValue deal={deal} className="ml-auto shrink-0 text-[15px] text-ink" />
         </div>
+        <LinkPending />
       </Link>
     </li>
   );

@@ -13,6 +13,7 @@ import type { TransferDealListItem } from "../model/types";
 import { DealFormMark } from "./deal-form-mark";
 import { FeeDelta } from "./fee-delta";
 import { FeeValue } from "./fee-value";
+import { LinkPending } from "./link-pending";
 import { TransferCrest } from "./transfer-crest";
 import { WatchMark } from "./watch-mark";
 import { playerName } from "../lib/player-name";
@@ -43,7 +44,7 @@ export const DealMiniCard = memo(function DealMiniCard({ deal, nowMs }: DealMini
   const note = loanNote(deal);
 
   return (
-    <li className="w-[200px] shrink-0 snap-start">
+    <li className="relative w-[200px] shrink-0 snap-start">
       <Link
         href={ROUTES.transfer(deal.id)}
         prefetch={false}
@@ -81,6 +82,7 @@ export const DealMiniCard = memo(function DealMiniCard({ deal, nowMs }: DealMini
           <FeeValue deal={deal} className="text-[16px] leading-none tracking-[-0.5px] text-ink" />
           <FeeDelta deal={deal} lead className="ml-auto" />
         </div>
+        <LinkPending />
       </Link>
     </li>
   );

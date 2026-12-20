@@ -33,8 +33,6 @@ let initialRowScrolled = false;
 
 const dealIdOf = (el: HTMLElement) => Number(el.dataset.dealId);
 const isShown = (el: Element) => el.getClientRects().length > 0;
-/** 스크롤 영역 위쪽에 붙은 sticky 바(모바일 앱바)의 높이 — 그 아래부터가 보이는 자리다 */
-
 /**
  * 행을 스크롤 영역(`main`) 안에 들인다 — 이미 보이면 그대로, 위로 벗어났으면 위에, 아래로 벗어났으면 아래에 붙인다.
  * ⚠ `scrollIntoView`가 아니라 스크롤 영역의 `scrollTo`다 — `scrollIntoView`는 조상 전부를 스크롤해 `overflow-hidden`인
@@ -92,6 +90,8 @@ function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 |
  *   ⚠ 판정은 `e.code`(`KeyJ`·`KeyK` — 자판의 자리)다. `e.key`는 한글 입력 상태에서 "ㅓ"·"ㅏ"라 듣지 못한다.
  *   ⚠ 듣지 않는 때: 입력칸·편집 영역에 포커스가 있다 · 수정 키 · 조합 중(`isComposing`) · 다른 처리기가 이미 막았다
  *     (`defaultPrevented`) · **모달이 열려 있다**(`aria-modal` — 시트·로그인 안내 뒤의 선택이 바뀌면 안 된다).
+ *   ⚠ 기준은 **포커스가 놓인 행**이고, 포커스가 행이 아니면 고른 딜이다 — "더 보기"를 키보드로 누르면 포커스만 새로 펼쳐진 첫 행으로
+ *     가고 고른 딜은 그대로라, 고른 딜에서 움직이면 읽던 자리에서 수천 px을 되돌아간다.
  *   ⚠ 옮긴 뒤 그 행의 링크로 **포커스를 옮긴다**(`preventScroll` — 스크롤은 스크롤 영역에서 따로 한다). 포커스가 옛 행에 남으면
  *     Enter가 옛 행을 다시 고른다.
  */
@@ -140,15 +140,16 @@ export function useDealSelect({ enabled, selectedId, listRef, requestedId, onSel
       if (document.querySelector(OPEN_MODAL)) return;
       // 화면에 보이는 범위 — 목록을 담은 스크롤 영역(`TabScrollArea`의 main)
       const viewport = (list.closest("main") ?? document.documentElement).getBoundingClientRect();
-      const currentId = pendingIdRef.current ?? selectedId;
-      const next = pickNext([...list.querySelectorAll<HTMLAnchorElement>(DEAL_LINK)], currentId, step, viewport);
+      const openId = pendingIdRef.current ?? selectedId;
+      const focused = target instanceof Element ? target.closest<HTMLAnchorElement>(DEAL_LINK) : null;
+      const next = pickNext([...list.querySelectorAll<HTMLAnchorElement>(DEAL_LINK)], focused ? dealIdOf(focused) : openId, step, viewport);
       if (!next) return;
       e.preventDefault();
       const main = list.closest("main");
       if (main) scrollRowIntoArea(main, next);
       next.focus({ preventScroll: true });
       const id = dealIdOf(next);
-      if (id === currentId) return;
+      if (id === openId) return;
       pendingIdRef.current = id;
       onSelect(id);
     };

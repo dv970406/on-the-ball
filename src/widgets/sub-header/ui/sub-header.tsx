@@ -15,6 +15,8 @@ interface SubHeaderProps {
    * ⚠ 기본값이 `ROUTES.home`이 아니다 — `/`는 화면이 아니라 리다이렉트라 링크 목적지로 쓰지 않는다(`reuse.md`).
    */
   fallbackHref?: string;
+  /** 공유 버튼을 그리는가 — 로그인해야 보이는 화면(프로필)은 받는 사람이 열 수 없는 주소라 끈다 */
+  shareable?: boolean;
 }
 
 /**
@@ -22,7 +24,7 @@ interface SubHeaderProps {
  *
  * ⚠ 여기 타이틀은 **크롬**이지 페이지 heading이 아니다. 화면의 h1은 각 뷰가 따로 둔다.
  */
-export function SubHeader({ title, fallbackHref = ROUTES.transferList }: SubHeaderProps) {
+export function SubHeader({ title, fallbackHref = ROUTES.transferList, shareable = true }: SubHeaderProps) {
   const handleBack = useBackOrFallback(fallbackHref);
   const share = useShareLink(title);
   /**
@@ -72,16 +74,16 @@ export function SubHeader({ title, fallbackHref = ROUTES.transferList }: SubHead
             섹션 제목의 모양을 바꿀 때 함께 바뀌면 안 된다 */}
         <div className="text-[15px] font-semibold tracking-[-0.3px] text-ink">{title}</div>
 
-        <div className="ml-auto flex items-center">
+        {shareable && (
           <button
             type="button"
             onClick={handleShare}
             aria-label="공유"
-            className="flex size-11 items-center justify-center rounded-full text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft"
+            className="ml-auto flex size-11 items-center justify-center rounded-full text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft"
           >
             <Icon as={Share2} size={18} />
           </button>
-        </div>
+        )}
       </div>
 
       {/*

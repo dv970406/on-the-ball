@@ -238,6 +238,9 @@ export function useCommentComposer(
       setReplyTo(null);
       replyToRef.current = null;
       returnFocus();
+    } else if (document.activeElement?.matches("button:focus-visible")) {
+      // `등록`을 키보드로 눌렀다 — 칸이 비면 그 버튼이 꺼져 포커스가 `<body>`로 떨어진다. 손으로 눌렀을 때는 옮기지 않는다(모바일 키보드가 다시 올라온다)
+      inputRef.current?.focus({ preventScroll: true });
     }
     writeComment.mutate(
       { content: trimmed, parentId: target?.commentId ?? null },

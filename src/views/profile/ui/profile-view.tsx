@@ -61,7 +61,7 @@ export function ProfileView({
   /** 응원 구단 고르는 시트 — 스크롤 영역 밖(프레임 직속)에 렌더해야 해서 열림 상태를 여기서 갖는다 */
   const [clubPickerOpen, setClubPickerOpen] = useState(false);
 
-  const header = <SubHeader title="프로필" fallbackHref={ROUTES.transferList} />;
+  const header = <SubHeader title="프로필" fallbackHref={ROUTES.transferList} shareable={false} />;
   /**
    * 이 화면은 하단 탭바의 두 목적지 중 하나다 — 탭으로 들어왔는데 탭바가 사라지면
    * 이적시장으로 돌아갈 수단이 뒤로가기뿐이 된다. 상태 분기마다 함께 렌더한다.

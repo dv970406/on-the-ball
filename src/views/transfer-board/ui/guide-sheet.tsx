@@ -59,7 +59,7 @@ export function GuideButton({ onClick, className }: GuideButtonProps) {
     <button
       type="button"
       onClick={onClick}
-      className={cn("hit-area inline-flex items-center gap-1 text-[12px] text-ink-mute", className)}
+      className={cn("hit-area inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-ink-mute", className)}
     >
       <Icon as={CircleHelp} size={14} aria-hidden />
       읽는 법
