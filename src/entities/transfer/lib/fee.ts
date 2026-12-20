@@ -140,7 +140,7 @@ export function feeDelta(
 }
 
 /**
- * 보도 범위 — 그 딜의 보도 이적료 최소–최대(`€58–95M`). 같으면 한 값(`€95M`), 없으면 `null`.
+ * 보도 범위 — 그 딜의 보도 이적료 최소–최대(`€58–95M`). 같거나 없으면 `null`(한 값은 범위가 아니다 — 위의 금액을 되풀이할 뿐이다).
  * 두 끝의 단위가 같으면 단위를 한 번만 적고(`£250–300K`), 다르면 끝마다 적는다(`£500K–1.5M`).
  * ⚠ `min(prev,fee)–(fee+add)` 공식을 쓰지 않는다 — 하락 딜에서 `€58–58M`로 퇴화한다.
  *   파생기가 같은 통화 보도의 min/max를 저장한다.
@@ -149,8 +149,7 @@ export function formatFeeRange(
   deal: Pick<TransferDeal, "feeLowAmount" | "feeHighAmount" | "feeCurrency">,
 ): string | null {
   const { feeLowAmount: low, feeHighAmount: high, feeCurrency: currency } = deal;
-  if (low === null || high === null || currency === null) return null;
-  if (low === high) return formatFee({ amount: low, currency });
+  if (low === null || high === null || currency === null || low === high) return null;
   const from = scaleOf(low);
   const to = scaleOf(high);
   const symbol = symbolOf(currency);
@@ -160,15 +159,16 @@ export function formatFeeRange(
 }
 
 /**
- * 추가 지급(옵션) 줄 — 이적료 카드와 계약 조건이 같은 판정을 쓴다. `null`이면 줄을 두지 않고, `"none"`이면 "없음"이다.
- * ⚠ 임대 계열·조항 금액 딜에는 두지 않는다 — "옵션 없음"이 "완전 이적 옵션이 없다"로 읽혀 조항과 부딪힌다(조항은 형태·금액 성격이 말한다).
+ * 추가 지급(옵션) 줄 — 이적료 카드와 계약 조건이 같은 판정을 쓴다. `null`이면 줄을 두지 않는다.
+ * ⚠ 저장값이 비었으면 "없음"이 아니라 **모르는 것**이다(보도에 옵션 이야기가 없었다) — 줄을 두지 않는다.
+ * ⚠ 임대 계열·조항 금액 딜에는 두지 않는다 — 여기의 옵션(추가 지급)이 완전 이적 옵션으로 읽혀 조항과 부딪힌다(조항은 형태·금액 성격이 말한다).
  */
 export function addOnTerms(
   deal: Pick<TransferDeal, "form" | "feeKind" | "feeAmount" | "feeCurrency" | "addOnAmount">,
-): { add: string; max: string } | "none" | null {
-  if (deal.feeAmount === null || isLoanForm(deal.form) || deal.feeKind === "buy_clause") return null;
-  if (deal.addOnAmount === null) return "none";
+): { add: string; max: string } | null {
+  if (deal.feeAmount === null || deal.addOnAmount === null) return null;
+  if (isLoanForm(deal.form) || deal.feeKind === "buy_clause") return null;
   const add = formatFee({ amount: deal.addOnAmount, currency: deal.feeCurrency });
   const max = formatFee({ amount: deal.feeAmount + deal.addOnAmount, currency: deal.feeCurrency });
-  return add !== null && max !== null ? { add, max } : "none";
+  return add !== null && max !== null ? { add, max } : null;
 }

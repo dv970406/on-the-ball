@@ -12,7 +12,7 @@ import {
   type TransferSort,
 } from "@/entities/transfer";
 import { cn, formatCount } from "@/shared/lib";
-import type { GroupLayout } from "../lib/screen-order";
+import { type GroupLayout, PAGE_ROWS } from "../lib/screen-order";
 import { groupSectionId } from "./use-group-jump";
 
 /** 미니 카드 가로 트랙으로 그리는 구간(모바일) — md+에서는 이 구간도 표의 행이다 */
@@ -20,8 +20,6 @@ const CAROUSEL_GROUPS: ReadonlySet<TransferGroupKey> = new Set(["official", "hwg
 /** 잠잠한 루머의 펼침 상태 키 — 구간이 아니라 `TransferGroupKey`에 없다 */
 const QUIET = "quiet";
 type SectionKey = TransferGroupKey | typeof QUIET;
-/** 목록 구간이 한 번에 펼치는 행 수 — "더 보기"마다 이만큼 더 보인다 */
-const PAGE = 20;
 
 /**
  * 이 문서에서 펼친 행 수 — 상세에 갔다 돌아오면 보드가 새로 마운트되는데, 접힌 채로 그리면 보던 행이 숨고 목록이 짧아져 스크롤 복원이
@@ -45,7 +43,7 @@ interface BoardSectionsProps {
   /** 표 머리의 정렬 표시 */
   sort: TransferSort;
   /**
-   * 접지 않고 전부 펼친다 — **관심 필터가 켜진 보드**가 그 자리다. 접기는 "보드에 무엇이 많은가"를 줄이는 장치인데,
+   * 접지 않고 전부 펼친다 — **관심·형태 필터나 이름 검색이 켜진 보드**가 그 자리다(찾은 이름이 "더 보기" 뒤에 숨으면 없는 것으로 읽힌다). 접기는 "보드에 무엇이 많은가"를 줄이는 장치인데,
    * 내가 담은 딜은 목록 자체가 내가 고른 것이다: 식은 루머라고 접으면 담아 둔 딜이 한 건도 안 보이는 구간이 생긴다.
    */
   expanded: boolean;
@@ -63,8 +61,9 @@ interface BoardSectionsProps {
  * - 루머: 식은 루머(7일 무소식)와 열기 하위는 접고 상위 `HOT_RUMORS_DEFAULT`건만 펼친다(`splitHotRumors`).
  * - 진행 중: 합의 임박 / 협상 중 소구간으로 가른다(둘 다 있을 때만 — 하나뿐이면 뱃지가 이미 같은 말을 한다).
  * - 잠잠한 루머: 한 건도 펼치지 않은 채 맨 아래에 둔다. 점프 탭·"추적 중" 건수에는 없다. 구간이 하나도 없으면(잠잠한 루머만 있는
- *   구단을 고른 필터) 이것이 화면의 전부라 첫 `PAGE`건을 펼친다.
- * - 그 밖의 목록 구간(md+ 표의 오피셜·합의 완료 포함): `PAGE`건씩.
+ *   구단을 고른 필터) 이것이 화면의 전부라 첫 `PAGE_ROWS`건을 펼친다.
+ * - 오피셜(md+ 표): 최신순이면 최근 발표만 펼친다(`groupLayout`).
+ * - 그 밖의 목록 구간(md+ 표의 합의 완료 포함): `PAGE_ROWS`건씩.
  *
  * ⚠ 구간 제목은 **`h2`다** — 행·카드가 선수명을 `h3`로 그리므로(h1 → h2(구간) → h3(선수)) 소구간 캡션은 제목이 아니라 `p`다.
  * ⚠ 첫 구간만 `pt-3.5`, 나머지 `pt-7`. 아래 구분선 없음.
@@ -74,13 +73,13 @@ interface BoardSectionsProps {
  *   표의 열로 펼쳐진다(`DealRow`). 오피셜·합의 완료의 미니 카드 트랙(모바일)은 md+에서 가리고 **같은 딜을 표 행으로 한 벌 더**
  *   그린다(`md:hidden` 트랙 + `hidden md:block` 행 목록) — 중복 렌더는 이 두 구간뿐이다. 두 벌 다 HTML에 있다.
  *   카드와 행은 모양이 달라 한 요소를 두 폭에 맞출 수 없고, 한 벌만 서버가 그리면 다른 폭의 첫 화면이 비거나 하이드레이션
- *   뒤에 바뀐다. 표의 그 행 목록은 다른 목록 구간과 같은 `PAGE` 접기를 탄다(트랙은 가로 스크롤이라 접지 않는다).
+ *   뒤에 바뀐다. 표의 그 행 목록도 접는다(오피셜은 최근 발표만, 합의 완료는 `PAGE_ROWS`건 — 트랙은 가로 스크롤이라 접지 않는다).
  * ⚠ 펼침 상태는 구간 키별 로컬 state다 — URL에 싣지 않는다(공유할 상태가 아니다). 필터가 바뀌어도, 상세에 갔다 돌아와도 유지된다(`lastRevealed`).
  */
 export function BoardSections({ layouts, quiet, nowMs, sort, expanded, reportScale, selectedId }: BoardSectionsProps) {
   const [revealed, setRevealed] = useState(lastRevealed);
   const reveal = (key: SectionKey, initial: number) => {
-    setRevealed(rememberRevealed({ ...revealed, [key]: (revealed[key] ?? initial) + PAGE }));
+    setRevealed(rememberRevealed({ ...revealed, [key]: (revealed[key] ?? initial) + PAGE_ROWS }));
   };
 
   return (
@@ -116,8 +115,8 @@ export function BoardSections({ layouts, quiet, nowMs, sort, expanded, reportSca
             <ListGroup
               ordered={layout.ordered}
               subgroups={layout.subgroups}
-              // 루머는 식은 것·열기 하위를 접는다. 다른 구간은 앞 PAGE건만 펼친다
-              initial={layout.hotCount ?? PAGE}
+              // 루머는 식은 것·열기 하위를, 오피셜은 오래된 발표를 접는다. 다른 구간은 앞 PAGE건만 펼친다
+              initial={layout.initialCount ?? PAGE_ROWS}
               noun={group.key === "rumor" ? "루머 " : ""}
               nowMs={nowMs}
               expanded={expanded}
@@ -152,7 +151,7 @@ export function BoardSections({ layouts, quiet, nowMs, sort, expanded, reportSca
           <ListGroup
             ordered={quiet}
             subgroups={null}
-            initial={layouts.length === 0 ? PAGE : 0}
+            initial={layouts.length === 0 ? PAGE_ROWS : 0}
             noun="잠잠한 루머 "
             nowMs={nowMs}
             expanded={expanded}
@@ -173,7 +172,7 @@ interface ListGroupProps {
   ordered: readonly TransferDealListItem[];
   /** 소구간으로 가른 구간이면 그 묶음들 — 접지 않고 전부 그린다 */
   subgroups: GroupLayout["subgroups"];
-  /** 처음 펼쳐 두는 건수 — "더 보기"마다 `PAGE`건씩 는다 */
+  /** 처음 펼쳐 두는 건수 — "더 보기"마다 `PAGE_ROWS`건씩 는다 */
   initial: number;
   /** "더 보기" 문구의 머리("루머 ") */
   noun: string;

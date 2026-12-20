@@ -24,6 +24,8 @@ type ClubHead =
       club?: TransferClub;
       /** 보드 범위 안에서 이 구단이 걸린 딜 — 실패하면 undefined(클라이언트 조회로 폴백한다) */
       deals?: TransferDealListItem[];
+      /** 내 응원 구단 — 응원 토글의 첫 상태. 로그인 사용자만, 실패하면 undefined */
+      followedClubs?: TransferClub[];
       /** ⚠ 딜 목록의 쿼리 키가 userId로 스코프된다 — 그 값도 함께 내려야 캐시에 닿는다 */
       userId: string | undefined;
       /** 이 데이터를 읽은 시각 — ⚠ 렌더 본문이 아니라 여기서 찍는다(`react-hooks/purity`) */
@@ -37,11 +39,12 @@ type ClubHead =
 /**
  * ⚠ `cache()`로 감싼다 — `generateMetadata`(구단 이름·딜 수)와 `Page`가 같은 데이터를 쓴다. 인자는 **원시값**(코드)이다.
  *
- * 조회 셋을 **병렬로** 보낸다(서로의 결과를 쓰지 않는다):
+ * 조회를 **병렬로** 보낸다(서로의 결과를 쓰지 않는다):
  * - 구단 표 — **항상 익명 클라이언트다**(공개이고 "나"와 무관하다 — 구단 목록 화면과 같다). 존재 판정(404)이 여기서 나온다.
  * - 이 구단의 딜 — 보드와 같은 갈림이다: 세션이 없으면 익명(Data Cache), 있으면 쿠키 클라이언트(관심 임베딩이 "내 행만"). 사유는
  *   `app/transfers/page.tsx`의 `fetchTransferBoard` 주석이다.
  * - 사용자 확인 — 세션이 있을 때만 `getClaims()`(GoTrue 왕복 없음).
+ * - 내 응원 구단 — 세션이 있을 때만(익명에는 그 표의 SELECT grant가 없다). 응원 토글이 첫 프레임부터 제 상태를 그린다.
  * ⚠ 구단 조회 실패(`unknown`)와 없는 구단(`missing`)을 가른다 — 일시 장애로 멀쩡한 구단을 404로 단정하지 않는다.
  * ⚠ 딜 목록은 곁다리다 — 실패해도 구단이 있으면 화면을 그대로 내보내고 목록만 클라이언트가 받는다.
  */
@@ -56,19 +59,25 @@ const fetchClubHead = cache(async (code: string): Promise<ClubHead> => {
     const supabase = signedIn ? await createSupabaseServerClient() : anon;
     if (!supabase) return unknown;
 
-    const [clubsResult, dealsResult, auth] = await Promise.all([
+    const [clubsResult, dealsResult, auth, followsResult] = await Promise.all([
       buildClubListQuery(anon),
       buildClubDealsQuery(supabase, scopeStartIso, code),
       signedIn ? supabase.auth.getClaims() : null,
+      signedIn ? buildFollowedClubsQuery(supabase) : null,
     ]);
     const userId = auth?.data?.claims.sub;
-    const deals = prefetchedRows("[transfers/club/[code]] 딜 목록 조회", dealsResult)?.map(buildDealListItem);
+    const follows = followsResult && prefetchedRows("[transfers/club/[code]] 응원 구단 조회", followsResult);
+    // ⚠ 사용자 확인이 실패했으면 내리지 않는다 — 비로그인 키에 그 사람의 응원 구단이 앉는다(보드 page와 같다)
+    const followedClubs = userId && follows ? buildFollowedClubs(follows) : undefined;
+    const deals = prefetchedRows("[transfers/club/[code]] 딜 목록 조회", dealsResult)?.map((row) =>
+      buildDealListItem(row, nowMs),
+    );
     const clubRows = prefetchedRows("[transfers/club/[code]] 구단 조회", clubsResult);
-    if (!clubRows) return { ...unknown, deals, userId };
+    if (!clubRows) return { ...unknown, deals, followedClubs, userId };
     const clubs = buildClubList(clubRows);
     const club = clubs.find((c) => c.code === code);
     if (!club) return { state: "missing" };
-    return { state: "found", clubs, club, deals, userId, nowMs, scopeStartIso };
+    return { state: "found", clubs, club, deals, followedClubs, userId, nowMs, scopeStartIso };
   } catch (e) {
     // cookies()가 던지는 프레임워크 내부 에러를 삼키면 라우트가 조용히 정적 프리렌더된다
     unstable_rethrow(e);
@@ -124,6 +133,7 @@ export default async function Page(props: PageProps<"/transfers/club/[code]">) {
       code={code}
       initialClubs={head.clubs}
       initialDeals={head.deals}
+      initialFollowedClubs={head.followedClubs}
       initialUserId={head.userId}
       serverNowMs={head.nowMs}
       scopeStartIso={head.scopeStartIso}

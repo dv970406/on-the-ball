@@ -1,10 +1,13 @@
 "use client";
 
 import { CircleHelp } from "lucide-react";
-import { CredibilityMark, DealFormMark, StatusBadge } from "@/entities/transfer";
 import { cn } from "@/shared/lib";
 import { Icon, Sheet } from "@/shared/ui";
 import { type ReactNode } from "react";
+import { feeKindLabel } from "../lib/fee";
+import { CredibilityMark } from "./credibility-badge";
+import { DealFormMark } from "./deal-form-mark";
+import { StatusBadge } from "./status-badge";
 
 /**
  * 상태 뱃지 범례 — 위에서 아래로 진전 순서다. 뱃지는 목록이 그리는 것과 같은 컴포넌트라 모양이 어긋나지 않는다.
@@ -32,6 +35,17 @@ const FORM_GUIDE = [
   { form: "loan_convert", loanClause: null, text: "지금 임대로 뛰는 구단이 그 선수를 완전히 영입하려는 움직임이에요." },
 ] as const;
 
+/**
+ * 금액의 성격 범례 — 딜에 붙은 금액은 대부분 실제 이적료가 아니다. 이름은 화면과 같은 함수(`feeKindLabel`)로 만든다.
+ * 임대료·조항 금액은 이름과 형태 범례가 이미 말해 넣지 않는다.
+ */
+const FEE_GUIDE = [
+  { kind: "asking_price", text: "파는 구단이 부르는 금액이에요." },
+  { kind: "bid", text: "사려는 구단이 낸 금액이에요. 받아들여졌다는 뜻은 아니에요." },
+  { kind: "valuation", text: "구단이나 매체가 매긴 선수의 가치예요. 오간 금액이 아니에요." },
+  { kind: "release_clause", text: "계약에 적힌 금액이에요. 이만큼 내면 소속 구단의 동의 없이 협상할 수 있어요." },
+] as const;
+
 /** 달 5단계 — 차오를수록 믿을 만하다(낮은 쪽부터 읽는다) */
 const MOON_LEVELS = [1, 2, 3, 4, 5] as const;
 
@@ -51,7 +65,7 @@ interface GuideButtonProps {
 }
 
 /**
- * "읽는 법" 진입점 — 헤더 옆의 작은 텍스트 버튼이다. 첫 방문에 시트를 자동으로 띄우지 않는다(보드는 SSR 첫 화면이라
+ * "읽는 법" 진입점 — 보드는 헤더 옆, 상세는 타임라인 머리의 작은 텍스트 버튼이다. 첫 방문에 시트를 자동으로 띄우지 않는다(보드는 SSR 첫 화면이라
  * 덮개가 첫 화면을 가리고, 묻지 않은 안내는 닫기부터 누르게 한다) — 궁금한 사람이 누르는 자리에 둔다.
  */
 export function GuideButton({ onClick, className }: GuideButtonProps) {
@@ -73,11 +87,12 @@ interface GuideSheetProps {
 }
 
 /**
- * 이적 소식 읽는 법 — 상태 뱃지(단계) · 형태 표지(임대) · 출처 공신력(🎖️·달)이 무슨 뜻인지 한 장으로 설명하는 시트.
+ * 이적 소식 읽는 법 — 상태 뱃지(단계) · 형태 표지(임대) · 금액의 성격 · 출처 공신력(🎖️·달)이 무슨 뜻인지 한 장으로 설명하는 시트.
+ * 보드와 딜 상세가 같은 시트를 연다(뷰끼리 import할 수 없어 이 레이어에 둔다 — 설명 대상이 전부 이 슬라이스의 표시다).
  *
  * ⚠ 텍스트와 잉크 그레이뿐이다 — 새 색·알약·그림자를 만들지 않는다. 뱃지·공신력 표시는 목록과 같은 컴포넌트를 그대로 쓴다.
  * ⚠ 시트 안에 시트·다이얼로그를 겹치지 않는다(`useFocusTrap`이 이중이 된다) — 읽기만 하는 한 장이다.
- * ⚠ `TabScrollArea` 밖에 렌더한다(`Sheet`가 `absolute`다 — `LeagueSheet`와 같은 자리).
+ * ⚠ 스크롤 영역(`<main>`) 밖에 렌더한다(`Sheet`가 `absolute`다 — 안에 두면 스크롤한 만큼 화면 밖에 뜬다).
  */
 export function GuideSheet({ open, onClose }: GuideSheetProps) {
   return (
@@ -108,6 +123,15 @@ export function GuideSheet({ open, onClose }: GuideSheetProps) {
         <p className="mt-3 text-[13px] leading-[1.5] text-ink-mute">
           표지가 없는 딜은 임대로 보도되지 않은 딜이에요. 경로는 선수를 보유한 구단에서 출발하고, 다른 구단에 임대 중이면 출발 아래에 ‘○○ 임대 중’으로 적어요.
         </p>
+
+        <h3 className="mt-5 text-[13px] font-medium text-ink">금액</h3>
+        <ul className="mt-2.5 flex flex-col gap-3">
+          {FEE_GUIDE.map(({ kind, text }) => (
+            <GuideRow key={kind} mark={<span className="text-[13px] font-medium text-ink">{feeKindLabel(kind)}</span>}>
+              {text}
+            </GuideRow>
+          ))}
+        </ul>
 
         <h3 className="mt-5 text-[13px] font-medium text-ink">출처 공신력</h3>
         <ul className="mt-2.5 flex flex-col gap-3">

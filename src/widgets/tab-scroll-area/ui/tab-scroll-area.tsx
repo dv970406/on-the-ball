@@ -9,6 +9,8 @@ import { useScrollRestore } from "@/shared/lib";
  * - 하단 패딩 = 플로팅 탭바(높이 72 + 하단 18) + 여유.
  *   ⚠ 마지막 행이 탭바에 가리면 안 된다.
  *   `lg`부터는 탭바가 없으므로(상단 바가 대신한다) 이 여백을 걷는다 — 바닥 여백은 그 화면이 정한다.
+ * - `scroll-pb` — Tab으로 옮긴 포커스가 탭바 **뒤에** 멈추지 않게 한다(WCAG 2.4.11). 브라우저는 스크롤 영역 안에 들어오면 보이는 것으로
+ *   치는데 그 아래쪽을 탭바가 덮는다.
  */
 export function TabScrollArea({
   children,
@@ -31,7 +33,7 @@ export function TabScrollArea({
           포커스 이동에 화면이 밀리고 되돌릴 수 없다.
         ⚠ `h-full`이 아니라 `min-h-0 flex-1` — 프레임이 flex 컬럼이다(app/layout.tsx).
       */
-      className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(122px+env(safe-area-inset-bottom))] lg:pb-0"
+      className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(122px+env(safe-area-inset-bottom))] scroll-pb-[calc(110px+env(safe-area-inset-bottom))] lg:scroll-pb-0 lg:pb-0"
     >
       {children}
     </main>

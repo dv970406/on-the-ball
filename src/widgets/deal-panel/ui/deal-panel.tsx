@@ -146,7 +146,7 @@ export function DealPanel({ deal, userId, nowMs, active, onSignInRequired }: Dea
 
         <section className="mt-7">
           <div className="flex items-baseline justify-between">
-            <h3 className="section-title">최신 보도</h3>
+            <h3 className="section-title">{latest?.[0] && latest[0].id !== newestId ? "주요 보도" : "최신 보도"}</h3>
             <Link
               href={ROUTES.transfer(deal.id)}
               prefetch={false}

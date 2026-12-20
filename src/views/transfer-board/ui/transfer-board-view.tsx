@@ -6,6 +6,8 @@ import {
   type TransferClub,
   type TransferDealListItem,
   type TransferLeague,
+  GuideButton,
+  GuideSheet,
 } from "@/entities/transfer";
 import { LG_MEDIA_QUERY, ROUTES, trackedTransferWindow, transferWindowCountdown } from "@/shared/config";
 import { cn, formatCount, useReferenceNowMs } from "@/shared/lib";
@@ -27,7 +29,6 @@ import { BoardRail } from "./board-rail";
 import { BoardSections } from "./board-sections";
 import { FilterRail } from "./filter-rail";
 import { GroupTabs } from "./group-tabs";
-import { GuideButton, GuideSheet } from "./guide-sheet";
 import { IndexBand } from "./index-band";
 import { LeagueSheet } from "./league-sheet";
 import { RumorCarousel } from "./rumor-carousel";

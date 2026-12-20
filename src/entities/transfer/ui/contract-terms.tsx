@@ -15,7 +15,6 @@ interface ContractTermsProps {
  * 넓은 화면의 딜 상세 곁 칸과 보드의 오른쪽 판(`widgets/deal-panel`)이 같은 목록을 그린다.
  *
  * - **금액에 딸린 줄(성격·옵션·직전 보도)은 이적료가 있을 때만** 둔다 — 비교할 금액이 없는 줄은 늘 `—`라 정보가 없다.
- *   "옵션 없음"도 이적료가 있을 때만 뜻이 있다(이적료 카드와 같은 판단).
  * - **직전 보도는 금액만이다.** 그 보도의 시각은 딜에 없다(`prev_fee_amount`만 저장된다) — 지어내지 않는다.
  * - 주급·계약은 원문 표기 그대로다(원화 환산은 하지 않는다 — 하드코딩 환율은 거짓 숫자다).
  * - **형태는 알 때만** 둔다(완전 이적 포함) — 모르면 줄이 없다(완전 이적으로 짐작하지 않는다). 임대료는 대표 금액이 조항 금액일 때
@@ -31,12 +30,7 @@ export function ContractTerms({ deal, className }: ContractTermsProps) {
   if (deal.feeAmount !== null) {
     rows.push({ label: "이적료 성격", value: <span className="font-sans">{feeKindLabel(deal.feeKind, deal.loanClause)}</span> });
     const addOn = addOnTerms(deal);
-    if (addOn !== null) {
-      rows.push({
-        label: "옵션",
-        value: addOn === "none" ? <span className="font-sans">없음</span> : `+${addOn.add} · 최대 ${addOn.max}`,
-      });
-    }
+    if (addOn !== null) rows.push({ label: "옵션", value: `+${addOn.add} · 최대 ${addOn.max}` });
   }
   // 대표 금액이 곧 임대료면 위의 금액 줄이 그것이다 — 같은 금액을 두 줄로 그리지 않는다
   if (deal.loanFeeText !== null && deal.feeKind !== "loan_fee") rows.push({ label: "임대료", value: deal.loanFeeText });

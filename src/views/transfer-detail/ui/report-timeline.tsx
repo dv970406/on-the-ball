@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { type ReportSort, type TransferDeal, type TransferReport, ReportItem, sortReports, newestReportId } from "@/entities/transfer";
+import { GuideButton, type ReportSort, type TransferDeal, type TransferReport, ReportItem, sortReports, newestReportId } from "@/entities/transfer";
 import { cn } from "@/shared/lib";
 import { Skeleton, StaleBanner } from "@/shared/ui";
 
@@ -13,6 +13,8 @@ interface ReportTimelineProps {
   /** 타임라인 조회 실패 — 본문은 그대로 두고 이 자리에서만 알린다 */
   error: Error | null;
   onRetry: () => void;
+  /** "읽는 법" — 시트는 스크롤 영역 밖에 둬야 해서 뷰가 한 벌 갖는다 */
+  onOpenGuide: () => void;
   /** 기준 시각 — `serverNowMs ?? useNowMs()`는 뷰가 한다 */
   nowMs: number | null;
 }
@@ -29,7 +31,7 @@ const SORT_OPTIONS: { key: ReportSort; label: string }[] = [
  * - **가장 최근 보도**만 레일의 점이 잉크다 — 공신력순에서는 첫 항목이 최신이 아니므로 자리가 아니라 보도로 고른다
  *   (어느 정렬에서든 같은 보도가 잉크다).
  * - 정렬은 받아 온 목록에서 이 컴포넌트가 한다(`sortReports`) — 쿼리 키에 넣으면 서버 프리페치와 키가 갈린다
- *   (댓글 정렬과 같은 이유). 공신력이 같으면 최신순이다. 보도가 하나뿐이면 정렬이 아무 일도 하지 않으므로 그리지 않는다.
+ *   (댓글 정렬과 같은 이유). 공신력이 같으면 최신순이다. 보도가 하나뿐이면 정렬이 아무 일도 하지 않으므로 그리지 않는다(읽는 법만 남는다).
  * - `lg` 이상에서는 목록만 카드 안에서 스크롤한다(높이 상한 — 정렬 줄은 그 위에 남는다). 댓글 카드와 나란히 서는 폭이라
  *   보도가 많은 딜에서 타임라인 카드 하나가 화면을 끝없이 늘이지 않게 한다. 좁은 화면은 그대로 페이지가 스크롤한다 —
  *   페이지 안에 터치 스크롤을 하나 더 두면 갇히고, 그 폭은 스크롤바를 숨겨(`no-scrollbar`) 더 있다는 신호도 없다.
@@ -39,7 +41,7 @@ const SORT_OPTIONS: { key: ReportSort; label: string }[] = [
  * ⚠ **제목 줄이 없다** — 좁은 화면에서는 탭이, 넓은 화면에서는 뷰가 단 제목이 제목과 건수를 대신한다.
  *   패널의 접근성 이름도 탭이 준다(`aria-labelledby` — 뷰가 패널을 감싼다).
  */
-export function ReportTimeline({ reports, deal, error, onRetry, nowMs }: ReportTimelineProps) {
+export function ReportTimeline({ reports, deal, error, onRetry, onOpenGuide, nowMs }: ReportTimelineProps) {
   const [sort, setSort] = useState<ReportSort>("credibility");
   const sorted = useMemo(() => (reports ? sortReports(reports, sort, deal) : undefined), [reports, sort, deal]);
   // 레일의 잉크 점 — 정렬과 무관하게 가장 최근 보도 하나(서버가 최신순으로 주지만 순서에 기대지 않는다)
@@ -72,11 +74,11 @@ export function ReportTimeline({ reports, deal, error, onRetry, nowMs }: ReportT
         <p className="py-3 text-[12px] text-ink-mute">아직 연결된 보도가 없어요.</p>
       )}
 
-      {sorted !== undefined && sorted.length > 1 && (
+      {sorted !== undefined && sorted.length > 0 && (
         // 정렬 — 댓글 탭과 같은 형태(제자리에서 다시 늘어놓는 선택 토글이라 `aria-pressed`)
         // gap 16 — 두 버튼의 넓힌 누르는 영역(`hit-area`)이 겹치지 않는 간격
         <div className="flex gap-4 pb-1 pt-4">
-          {SORT_OPTIONS.map((option) => (
+          {sorted.length > 1 && SORT_OPTIONS.map((option) => (
             <button
               key={option.key}
               type="button"
@@ -91,6 +93,8 @@ export function ReportTimeline({ reports, deal, error, onRetry, nowMs }: ReportT
               {option.label}
             </button>
           ))}
+          {/* 달 표시의 뜻은 이 줄에서 처음 필요해진다 — 공유 링크로 온 사람은 보드의 범례를 본 적이 없다 */}
+          <GuideButton onClick={onOpenGuide} className="ml-auto" />
         </div>
       )}
 

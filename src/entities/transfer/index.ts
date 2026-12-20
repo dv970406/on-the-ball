@@ -24,7 +24,6 @@ export type {
 //    `lib/deal-form` 직접 경로로 쓴다(`lib/deal-meta`가 그 경로로 가져간다)
 export type { TransferTypeFilter } from "./lib/deal-form";
 export { clauseNote, dealMatchesType, isLoanForm, loanNote, parseTransferType } from "./lib/deal-form";
-export { DealFormMark } from "./ui/deal-form-mark";
 // ⚠ 리그 시트가 5개 리그를 이 순서로 그린다 — 손으로 다시 적지 않는다(망라성 가드가 여기 있다)
 export { TRANSFER_LEAGUES } from "./model/types";
 export { transferKeys } from "./api/keys";
@@ -98,8 +97,10 @@ export { DealMiniCard } from "./ui/deal-mini-card";
 export { RumorCard } from "./ui/rumor-card";
 // 상세 화면(`views/transfer-detail`)이 그리는 조각들 — 목록 UI는 같은 슬라이스라 상대 경로로 가져간다
 export { StatusBadge } from "./ui/status-badge";
-// 공신력 표시 하나 — 보드의 읽는 법 시트(`views/transfer-board`)가 등급 범례를 뱃지와 같은 모양으로 그린다
+// 공신력 표시 하나 — 서비스 소개(`views/about`)가 등급 범례를 뱃지와 같은 모양으로 그린다
 export { CredibilityMark } from "./ui/credibility-badge";
+// 이적 소식 읽는 법(단계·형태·금액·공신력 범례) — 보드와 딜 상세가 같은 시트를 연다
+export { GuideButton, GuideSheet } from "./ui/guide-sheet";
 export { FeeDelta } from "./ui/fee-delta";
 export { TransferCrest } from "./ui/transfer-crest";
 // 딜 상세(`views/transfer-detail`)와 보드의 오른쪽 판(`widgets/deal-panel`)이 **함께** 그리는 조각들 —

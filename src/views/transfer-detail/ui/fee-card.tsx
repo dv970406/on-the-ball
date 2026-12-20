@@ -24,7 +24,7 @@ interface FeeCardProps {
  * - **원화 환산은 없다**(하드코딩 환율은 거짓 숫자다). 주급은 원문 표기 그대로다.
  * - 결렬 딜도 값은 그대로 그린다 — 뱃지만 결렬이다.
  * - 제목은 금액의 성격이다 — 실제 이적료가 아닌 금액(거절된 제안액·구단의 요구액)을 "이적료"로 부르지 않는다.
- * - 이적료 자체가 없으면 부제를 그리지 않는다 — "옵션 없음"은 이적료가 있을 때만 뜻이 있다.
+ * - 옵션 부제는 보도된 옵션이 있을 때만이다 — 보도에 없는 것을 "옵션 없음"이라 단정하지 않는다(`addOnTerms`).
  * - 대표 금액이 임대의 **완전 이적 조항 금액**이면 부제가 그 조건이다("조건이 맞으면 완전 이적" — `clauseNote`) — 지금 오간 금액이
  *   아니라는 것을 금액 바로 아래에서 말한다. 임대료가 따로 있으면 함께 적는다.
  *
@@ -77,14 +77,8 @@ export function FeeCard({ deal, className }: FeeCardProps) {
         {/* 조항 문구가 있으면 조항이 말한다 — 옵션 줄의 판정은 `addOnTerms` 하나다 */}
         {addOn !== null && (
           <p className="mt-1.5 text-[12px] text-ink-mute">
-            {addOn === "none" ? (
-              "옵션 없음"
-            ) : (
-              <>
-                옵션 +<span className="font-mono tabular-nums">{addOn.add}</span> · 최대{" "}
-                <span className="font-mono tabular-nums">{addOn.max}</span>
-              </>
-            )}
+            옵션 +<span className="font-mono tabular-nums">{addOn.add}</span> · 최대{" "}
+            <span className="font-mono tabular-nums">{addOn.max}</span>
           </p>
         )}
       </div>

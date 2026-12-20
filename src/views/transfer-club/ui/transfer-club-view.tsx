@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ROUTES, trackedTransferWindow } from "@/shared/config";
 import { cn, formatCount, useReferenceNowMs } from "@/shared/lib";
-import { EmptyState, Skeleton, StaleBanner, chipClassName, textLinkClassName } from "@/shared/ui";
+import { EmptyState, SignInDialog, Skeleton, StaleBanner, chipClassName, textLinkClassName } from "@/shared/ui";
 import { SubHeader, RestoringSubScrollArea } from "@/widgets/sub-header";
 import {
   DealRow,
@@ -14,6 +14,7 @@ import {
   type TransferDealListItem,
   TransferCrest,
 } from "@/entities/transfer";
+import { ClubFollowButton } from "@/features/follow-club";
 import { useClubBoard } from "../model/use-club-board";
 
 interface TransferClubViewProps {
@@ -23,6 +24,8 @@ interface TransferClubViewProps {
   initialClubs?: TransferClub[];
   /** 서버 프리페치(이 구단이 걸린 딜) — 실패하면 `undefined` */
   initialDeals?: TransferDealListItem[];
+  /** 내 응원 구단(로그인 사용자만) — 응원 토글의 첫 상태 */
+  initialFollowedClubs?: TransferClub[];
   /** ⚠ 딜 목록의 쿼리 키가 userId로 스코프된다 — 서버가 본 사용자를 함께 내려야 캐시에 닿는다 */
   initialUserId?: string;
   /** 서버가 이 데이터를 읽은 시각 — 상대시각·창 이름의 첫 값 */
@@ -44,12 +47,14 @@ export function TransferClubView({
   code,
   initialClubs,
   initialDeals,
+  initialFollowedClubs,
   initialUserId,
   serverNowMs,
   scopeStartIso,
 }: TransferClubViewProps) {
   const { clubs, deals } = useClubBoard({ code, initialClubs, initialDeals, initialUserId, scopeStartIso, serverNowMs });
   const { club } = clubs;
+  const [signInOpen, setSignInOpen] = useState(false);
 
   // ⚠ 서버 시각이 먼저다(`data-and-state.md`) — 훅은 무조건 먼저 부른다
   const nowMs = useReferenceNowMs(serverNowMs);
@@ -114,6 +119,15 @@ export function TransferClubView({
 
           {club && (
             <>
+              <ClubFollowButton
+                club={club}
+                initialFollowedClubs={initialFollowedClubs}
+                initialUserId={initialUserId}
+                serverNowMs={serverNowMs}
+                onSignInRequired={() => setSignInOpen(true)}
+                className="px-5 pt-4"
+              />
+
               {deals.isLoading && (
                 <div aria-hidden className="mt-6 flex flex-col gap-2 px-5">
                   {Array.from({ length: 5 }, (_, i) => (
@@ -228,6 +242,8 @@ export function TransferClubView({
           )}
         </div>
       </RestoringSubScrollArea>
+      {/* ⚠ 스크롤 영역 밖이다 — `Dialog`가 `absolute`라 안에 두면 스크롤한 만큼 화면 밖에 뜬다(`SignInDialog` 주석) */}
+      <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} action="응원 구단에 담으려면" />
     </>
   );
 }
