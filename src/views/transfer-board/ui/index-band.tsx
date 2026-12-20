@@ -26,7 +26,7 @@ const CELLS: readonly { key: string; label: string; tones: readonly TransferStat
 ];
 
 interface IndexBandProps {
-  /** 보드 전체(필터 무관) — 띠는 "지금 시장에 무엇이 있는가"라 필터를 타지 않는다 */
+  /** 추적하는 딜(필터 무관 · 잠잠한 루머는 뺀다) — 띠는 "지금 시장에 무엇이 있는가"라 필터를 타지 않는다 */
   deals: readonly TransferDealListItem[];
   /** 보드가 추적하는 창의 이름(`trackedTransferWindow(nowMs).label`) */
   windowLabel: string;

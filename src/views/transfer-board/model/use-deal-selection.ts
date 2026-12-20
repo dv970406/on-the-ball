@@ -14,6 +14,8 @@ interface UseDealSelectionArgs {
   deals: readonly TransferDealListItem[] | undefined;
   /** 필터·정렬·분류가 끝난 구간의 화면 배치 — 기본 선택("화면 순서상 첫 딜")이 첫 구간의 `ordered`를 본다 */
   layouts: readonly GroupLayout[];
+  /** 잠잠한 루머 — 구간이 하나도 없을 때만 기본 선택이 여기서 온다(그때는 이 목록이 화면의 전부다) */
+  quiet: readonly TransferDealListItem[];
   /** 주소의 고른 딜(상세 경로 또는 `?deal=`) — `useBoardFilters`가 `parsePostId`로 읽은 값 */
   requested: number | null;
   /** 지금 필터 — 필터가 그대로인 동안만 보고 있던 딜을 붙든다 */
@@ -72,6 +74,7 @@ interface Held {
 export function useDealSelection({
   deals,
   layouts,
+  quiet,
   requested,
   query,
   enabled,
@@ -86,8 +89,8 @@ export function useDealSelection({
     if (picked) return picked;
     const kept = held !== null && held.filterKey === filterKey ? find(held.id) : undefined;
     if (kept) return kept;
-    return layouts[0]?.ordered[0] ?? null;
-  }, [deals, layouts, requested, held, filterKey]);
+    return layouts[0]?.ordered[0] ?? quiet[0] ?? null;
+  }, [deals, layouts, quiet, requested, held, filterKey]);
 
   const nextId = selectedDeal?.id ?? null;
   if (nextId === null ? held !== null : held?.id !== nextId || held.filterKey !== filterKey) {

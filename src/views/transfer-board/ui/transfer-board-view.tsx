@@ -58,7 +58,7 @@ interface TransferBoardViewProps {
  *
  * 위→아래(모바일): 앱바 · 최근 3일 소식 캐러셀 · 이적시장 헤더(창 · 추적 건수 · 개장/마감 카운트다운) ·
  * 구간 점프 탭 + 정렬(한 줄, `GroupTabs`) · 필터 레일(리그 버튼 + 관심 칩 + 구단 칩, `FilterRail`) ·
- * 구간들(긴 구간은 접혀 있다 — `BoardSections`).
+ * 구간들(긴 구간은 접혀 있고, 맨 아래에 잠잠한 루머가 접혀 있다 — `BoardSections`).
  * ⚠ 이동·정렬·필터가 **각각 다른 형태**(밑줄 탭 · 텍스트 링크 · 칩)인 것이 규약이다 — 셋이 같은 칩 모양으로
  *   세 줄 쌓여 있을 때 전부 필터로 읽혔다.
  *
@@ -107,8 +107,8 @@ export function TransferBoardView({
     nowMs,
     serverNowMs,
   });
-  const { groups, layouts, counts, reportScale } = board;
-  const { clubChips, query, watchedCount, inLeagueCount, loanCount, showLoanFilter, showClubFilter, isGuest } = filter;
+  const { tracked, groups, layouts, counts, quiet, reportScale } = board;
+  const { clubChips, query, watchedCount, showLoanFilter, showClubFilter, isGuest } = filter;
   const allDeals = deals.data;
 
   /**
@@ -119,6 +119,7 @@ export function TransferBoardView({
   const { selectedDeal, selectedId, railSelectedId, select } = useDealSelection({
     deals: allDeals,
     layouts,
+    quiet,
     requested: requestedDeal,
     query,
     enabled: split,
@@ -209,7 +210,7 @@ export function TransferBoardView({
             <BoardHeader
               label={trackedWindow.label}
               countdown={countdown}
-              totalCount={allDeals.length}
+              totalCount={tracked.length}
               serverNowMs={serverNowMs ?? null}
               guide={guideButton}
             />
@@ -225,10 +226,9 @@ export function TransferBoardView({
               <div className="hidden border-r border-hairline-cool min-[90rem]:sticky min-[90rem]:top-0 min-[90rem]:block min-[90rem]:h-[calc(100dvh-56px-env(safe-area-inset-top))] min-[90rem]:self-start min-[90rem]:overflow-y-auto">
                 <BoardRail
                   deals={allDeals}
+                  tracked={tracked}
                   clubs={clubChips}
                   query={query}
-                  inLeagueCount={inLeagueCount}
-                  loanCount={loanCount}
                   showLoanFilter={showLoanFilter}
                   showClubFilter={showClubFilter}
                   isGuest={isGuest}
@@ -244,7 +244,7 @@ export function TransferBoardView({
                   화면 높이에서 상단 바를 뺀 판의 아래(관심 토글)가 첫 화면에서 잘린다.
                 */}
                 <IndexBand
-                  deals={allDeals}
+                  deals={tracked}
                   windowLabel={trackedWindow.label}
                   countdown={countdown}
                   serverNowMs={serverNowMs ?? null}
@@ -276,7 +276,7 @@ export function TransferBoardView({
                     onWatchSignInRequired={signIn.promptWatchSignIn}
                   />
 
-                  {groups.length === 0 ? (
+                  {groups.length === 0 && quiet.length === 0 ? (
                     <BoardEmpty watch={query.watch} watchedCount={watchedCount} isGuest={isGuest} />
                   ) : (
                     // J/K는 포커스가 이 목록 안에 있을 때만 듣는다(`useDealSelect`). 상자를 만들지 않아(`contents`) 구간의
@@ -284,6 +284,7 @@ export function TransferBoardView({
                     <div ref={dealListRef} className="contents">
                       <BoardSections
                         layouts={layouts}
+                        quiet={quiet}
                         nowMs={nowMs}
                         sort={query.sort}
                         expanded={query.watch || query.type !== null}

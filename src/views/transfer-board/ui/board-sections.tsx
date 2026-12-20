@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   DealMiniCard,
   DealRow,
@@ -16,8 +17,21 @@ import { groupSectionId } from "./use-group-jump";
 
 /** 미니 카드 가로 트랙으로 그리는 구간(모바일) — md+에서는 이 구간도 표의 행이다 */
 const CAROUSEL_GROUPS: ReadonlySet<TransferGroupKey> = new Set(["official", "hwg"]);
+/** 잠잠한 루머의 펼침 상태 키 — 구간이 아니라 `TransferGroupKey`에 없다 */
+const QUIET = "quiet";
+type SectionKey = TransferGroupKey | typeof QUIET;
 /** 목록 구간이 한 번에 펼치는 행 수 — "더 보기"마다 이만큼 더 보인다 */
 const PAGE = 20;
+
+/**
+ * 이 문서에서 펼친 행 수 — 상세에 갔다 돌아오면 보드가 새로 마운트되는데, 접힌 채로 그리면 보던 행이 숨고 목록이 짧아져 스크롤 복원이
+ * 화면 끝으로 민다. 문서 안에서만 기억한다: 서버·하이드레이션 첫 렌더는 늘 빈 값이라 HTML이 갈리지 않는다(쓰기는 누른 순간뿐이다).
+ */
+let lastRevealed: Partial<Record<SectionKey, number>> = {};
+function rememberRevealed(next: typeof lastRevealed) {
+  lastRevealed = next;
+  return next;
+}
 
 interface BoardSectionsProps {
   /**
@@ -25,6 +39,8 @@ interface BoardSectionsProps {
    * ⚠ 소구간·열기 순 판정을 여기서 다시 하지 않는다 — 오른쪽 판의 기본 선택이 같은 배치를 본다.
    */
   layouts: readonly GroupLayout[];
+  /** 잠잠한 루머(30일 무소식 — `splitQuietRumors`) — 정렬·필터가 끝난 순서 그대로 맨 아래에 접어 둔다 */
+  quiet: readonly TransferDealListItem[];
   nowMs: number | null;
   /** 표 머리의 정렬 표시 */
   sort: TransferSort;
@@ -46,6 +62,8 @@ interface BoardSectionsProps {
  * "더 보기"로 펼친다 — 딜 발견 경로(앵커)·구간 점프·뒤로가기 스크롤 복원이 무한 스크롤이나 서버 페이지네이션 없이 그대로다.
  * - 루머: 식은 루머(7일 무소식)와 열기 하위는 접고 상위 `HOT_RUMORS_DEFAULT`건만 펼친다(`splitHotRumors`).
  * - 진행 중: 합의 임박 / 협상 중 소구간으로 가른다(둘 다 있을 때만 — 하나뿐이면 뱃지가 이미 같은 말을 한다).
+ * - 잠잠한 루머: 한 건도 펼치지 않은 채 맨 아래에 둔다. 점프 탭·"추적 중" 건수에는 없다. 구간이 하나도 없으면(잠잠한 루머만 있는
+ *   구단을 고른 필터) 이것이 화면의 전부라 첫 `PAGE`건을 펼친다.
  * - 그 밖의 목록 구간(md+ 표의 오피셜·합의 완료 포함): `PAGE`건씩.
  *
  * ⚠ 구간 제목은 **`h2`다** — 행·카드가 선수명을 `h3`로 그리므로(h1 → h2(구간) → h3(선수)) 소구간 캡션은 제목이 아니라 `p`다.
@@ -57,12 +75,13 @@ interface BoardSectionsProps {
  *   그린다(`md:hidden` 트랙 + `hidden md:block` 행 목록) — 중복 렌더는 이 두 구간뿐이다. 두 벌 다 HTML에 있다.
  *   카드와 행은 모양이 달라 한 요소를 두 폭에 맞출 수 없고, 한 벌만 서버가 그리면 다른 폭의 첫 화면이 비거나 하이드레이션
  *   뒤에 바뀐다. 표의 그 행 목록은 다른 목록 구간과 같은 `PAGE` 접기를 탄다(트랙은 가로 스크롤이라 접지 않는다).
- * ⚠ 펼침 상태는 구간 키별 로컬 state다 — URL에 싣지 않는다(공유할 상태가 아니다). 필터가 바뀌어도 유지된다.
+ * ⚠ 펼침 상태는 구간 키별 로컬 state다 — URL에 싣지 않는다(공유할 상태가 아니다). 필터가 바뀌어도, 상세에 갔다 돌아와도 유지된다(`lastRevealed`).
  */
-export function BoardSections({ layouts, nowMs, sort, expanded, reportScale, selectedId }: BoardSectionsProps) {
-  const [revealed, setRevealed] = useState<Partial<Record<TransferGroupKey, number>>>({});
-  const reveal = (key: TransferGroupKey, initial: number) =>
-    setRevealed((prev) => ({ ...prev, [key]: (prev[key] ?? initial) + PAGE }));
+export function BoardSections({ layouts, quiet, nowMs, sort, expanded, reportScale, selectedId }: BoardSectionsProps) {
+  const [revealed, setRevealed] = useState(lastRevealed);
+  const reveal = (key: SectionKey, initial: number) => {
+    setRevealed(rememberRevealed({ ...revealed, [key]: (revealed[key] ?? initial) + PAGE }));
+  };
 
   return (
     <DealTable>
@@ -95,7 +114,11 @@ export function BoardSections({ layouts, nowMs, sort, expanded, reportScale, sel
               </ul>
             )}
             <ListGroup
-              layout={layout}
+              ordered={layout.ordered}
+              subgroups={layout.subgroups}
+              // 루머는 식은 것·열기 하위를 접는다. 다른 구간은 앞 PAGE건만 펼친다
+              initial={layout.hotCount ?? PAGE}
+              noun={group.key === "rumor" ? "루머 " : ""}
               nowMs={nowMs}
               expanded={expanded}
               revealed={revealed[group.key]}
@@ -107,16 +130,57 @@ export function BoardSections({ layouts, nowMs, sort, expanded, reportScale, sel
           </section>
         );
       })}
+      {quiet.length > 0 && (
+        <section aria-labelledby="tm-quiet-title">
+          <div
+            className={cn(
+              "px-5 pb-1.5 md:border-b md:border-hairline-cool md:bg-canvas-soft md:py-2",
+              layouts.length === 0 ? "pt-3.5" : "pt-7 md:border-t",
+            )}
+          >
+            <h2
+              id="tm-quiet-title"
+              className="flex items-baseline gap-1.5 text-[15px] font-medium tracking-[-0.3px] text-ink md:text-[13px]"
+            >
+              잠잠한 루머
+              <span className="font-mono text-[12px] tabular-nums text-ink-mute">{quiet.length}</span>
+            </h2>
+            <p className="mt-0.5 break-keep text-[12px] leading-[1.5] text-ink-mute">
+              30일 넘게 새 보도가 없는 루머예요. 새 보도가 나오면 다시 루머 목록에 실려요.
+            </p>
+          </div>
+          <ListGroup
+            ordered={quiet}
+            subgroups={null}
+            initial={layouts.length === 0 ? PAGE : 0}
+            noun="잠잠한 루머 "
+            nowMs={nowMs}
+            expanded={expanded}
+            revealed={revealed[QUIET]}
+            onReveal={(initial) => reveal(QUIET, initial)}
+            reportScale={reportScale}
+            selectedId={selectedId}
+            tableOnly={false}
+          />
+        </section>
+      )}
     </DealTable>
   );
 }
 
 interface ListGroupProps {
-  layout: GroupLayout;
+  /** 화면 순서의 딜 */
+  ordered: readonly TransferDealListItem[];
+  /** 소구간으로 가른 구간이면 그 묶음들 — 접지 않고 전부 그린다 */
+  subgroups: GroupLayout["subgroups"];
+  /** 처음 펼쳐 두는 건수 — "더 보기"마다 `PAGE`건씩 는다 */
+  initial: number;
+  /** "더 보기" 문구의 머리("루머 ") */
+  noun: string;
   nowMs: number | null;
   /** 접지 않는다(`BoardSectionsProps.expanded`) */
   expanded: boolean;
-  /** 이 구간에서 펼친 행 수 — 아직 안 눌렀으면 undefined(기본값은 구간마다 다르다) */
+  /** 이 구간에서 펼친 행 수 — 아직 안 눌렀으면 undefined(`initial`을 쓴다) */
   revealed: number | undefined;
   onReveal: (initial: number) => void;
   reportScale: number;
@@ -127,7 +191,10 @@ interface ListGroupProps {
 
 /** 목록 구간 하나 — 진행 중은 소구간, 루머는 열기 순 접기, 나머지는 페이지 단위 접기 */
 function ListGroup({
-  layout,
+  ordered,
+  subgroups,
+  initial,
+  noun,
   nowMs,
   expanded,
   revealed,
@@ -136,8 +203,7 @@ function ListGroup({
   selectedId,
   tableOnly,
 }: ListGroupProps) {
-  const { subgroups, ordered, hotCount } = layout;
-
+  const listRef = useRef<HTMLUListElement>(null);
   if (subgroups) {
     return (
       <>
@@ -158,15 +224,18 @@ function ListGroup({
     );
   }
 
-  // 루머는 식은 것·열기 하위를 접는다. 다른 구간은 앞 PAGE건만 펼친다
-  const initial = hotCount ?? PAGE;
   // 순서는 접을 때와 같게 둔다(뜨거운 루머가 앞) — 필터를 켜고 끌 때 같은 딜의 자리가 뒤섞이지 않게
   const shown = expanded ? ordered.length : Math.min(ordered.length, revealed ?? initial);
   const remaining = ordered.length - shown;
+  // 새로 나온 첫 행으로 포커스를 옮긴다 — 다 펼치면 누른 버튼이 사라져 포커스가 문서로 빠지고, 다음 Tab이 새 행들을 건너뛴다
+  const handleReveal = () => {
+    flushSync(() => onReveal(initial));
+    listRef.current?.children[shown]?.querySelector("a")?.focus({ preventScroll: true });
+  };
 
   return (
     <>
-      <ul className={tableOnly ? "hidden md:block" : undefined}>
+      <ul ref={listRef} className={tableOnly ? "hidden md:block" : undefined}>
         {ordered.map((deal, index) => (
           <Row
             key={deal.id}
@@ -182,10 +251,10 @@ function ListGroup({
         <div className={cn("px-5 pt-2 md:pb-2", tableOnly && "hidden md:block")}>
           <button
             type="button"
-            onClick={() => onReveal(initial)}
+            onClick={handleReveal}
             className="h-11 w-full rounded-sm border border-hairline bg-canvas text-[13px] font-medium text-ink-secondary transition-colors duration-150 ease-otb active:bg-canvas-soft"
           >
-            {layout.group.key === "rumor" ? `루머 ${formatCount(remaining)}건 더 보기` : `${formatCount(remaining)}건 더 보기`}
+            {`${noun}${formatCount(remaining)}건 ${shown === 0 ? "보기" : "더 보기"}`}
           </button>
         </div>
       )}

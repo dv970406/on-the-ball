@@ -6,12 +6,11 @@ import { useQueryScope } from "@/entities/session";
 import {
   dealHasClub,
   dealInLeague,
-  dealIsWatched,
-  dealMatchesType,
   groupDeals,
   isLoanForm,
   pickRecentRumors,
   sortDeals,
+  splitQuietRumors,
   type TransferClub,
   type TransferDealListItem,
   type TransferGroupKey,
@@ -20,6 +19,7 @@ import {
   dealClubs,
 } from "@/entities/transfer";
 import { type BoardQuery } from "../lib/board-href";
+import { matchesBoard } from "../lib/matches-board";
 import { groupLayout } from "../lib/screen-order";
 
 interface UseTransferBoardArgs {
@@ -36,10 +36,11 @@ interface UseTransferBoardArgs {
   serverNowMs?: number;
 }
 
-/** 구단 필터 칩 하나 — 내 응원 구단이 앞, 그 뒤는 그 구단이 출발·행선지로 걸린 딜 수 순 */
+/** 구단 필터 칩 하나 — 내 응원 구단이 앞, 그 뒤는 딜 수 순 */
 export interface ClubOption {
   code: string;
   label: string;
+  /** 누르면 보일 딜 수 — 지금 켜진 다른 필터(리그·관심·형태)까지 건 값이다(잠잠한 루머는 뺀다) */
   count: number;
   /** 내 응원 구단인가 — 칩이 맨 앞에 놓이고 표시가 붙는다 */
   followed: boolean;
@@ -116,6 +117,9 @@ export function useTransferBoard({
   });
   const followedClubs = followsQuery.data;
 
+  /** 지금 추적하는 딜(필터 무관) — 잠잠한 루머를 뺀 것. 보드의 건수("추적 중"·지수 띠·리그·구단·임대)가 전부 이 목록을 센다 */
+  const tracked = useMemo(() => splitQuietRumors(deals ?? [], nowMs).tracked, [deals, nowMs]);
+
   const rumors = useMemo<RumorEntry[]>(() => {
     if (deals === undefined || nowMs === null) return [];
     return pickRecentRumors(deals, nowMs).flatMap((deal) =>
@@ -124,45 +128,61 @@ export function useTransferBoard({
   }, [deals, nowMs]);
 
   /*
-   * 구단 칩 — 리그 필터 안의 딜에서 출발·행선지 구단을 세어 많은 순(관심 구단만인 자리는 칩이 되지 않지만 필터에는 걸린다 —
-   * `dealHasClub`. 주소가 고른 구단은 그 자리로만 걸려도 칩이 된다). 리그 안의 어느 딜에도 없는 구단이면 전체로 폴백한다
+   * 구단 칩 — 리그 필터 안의 딜에 출발·행선지로 걸린 구단을 딜 수 순으로(관심 구단만인 자리로는 칩이 되지 않는다 — 주소가 고른
+   * 구단만 예외다). **딜 수는 필터와 같은 자리(`dealHasClub`)로 센다** — 칩에 적힌 수와 눌렀을 때 나오는 수가 같아야 한다. 리그 안의 어느 딜에도 없는 구단이면 전체로 폴백한다
    * (창이 지나 사라진 구단의 공유 링크).
    * ⚠ **내 응원 구단은 딜 수와 무관하게 맨 앞이다** — 팬이 보드를 열면 자기 구단 칩이 첫 자리에 있다. 다만 보드에 딜이
    *   하나도 없는 응원 구단은 칩을 만들지 않는다(누르면 빈 보드다). 출발·행선지가 아니라 관심 구단으로만 걸린 딜도
    *   "있는" 것으로 센다(아래).
-   * ⚠ 관심 필터는 이 계산에 넣지 않는다 — 칩은 "보드에 어떤 구단이 있는가"이고, 관심을 켰다고 구단 칩이 사라지면
+   * ⚠ 관심·형태 필터는 **어떤 칩을 어떤 순서로 둘지**에 넣지 않는다(적는 수에만 건다) — 칩은 "보드에 어떤 구단이 있는가"이고, 관심을 켰다고 구단 칩이 사라지면
    *   켜기 전에 고른 구단을 풀 길이 없어진다.
+   * ⚠ 칩은 **추적하는 딜**에서 만든다 — 잠잠한 루머까지 세면 칩의 건수가 "추적 중"과 어긋난다. 주소가 고른 구단만은 잠잠한
+   *   루머에서도 찾는다(공유 링크가 전체로 풀리지 않게).
    */
   const clubOptions = useMemo<ClubOption[]>(() => {
     const followed = new Set((followedClubs ?? []).map((c) => c.code));
-    const seen = new Map<string, ClubOption>();
-    const inLeague = (deals ?? []).filter((d) => dealInLeague(d, league));
-    for (const deal of inLeague) {
+    const scoped = tracked.filter((d) => dealInLeague(d, league));
+    const seen = new Map<string, TransferClub>();
+    for (const deal of scoped) {
       // ⚠ 응원 구단은 **관심 구단으로만 걸린 딜**도 센다 — 필터(`dealHasClub`)는 그 자리도 잡으므로 칩을 누르면 딜이
       //   나온다. 그 밖의 구단까지 관심 구단으로 세면 루머마다 붙는 빅클럽이 칩 레일을 채운다.
       //   지금 임대로 뛰는 구단(`loanClub` — 경로 밖)도 같은 이유로 응원 구단일 때만 센다.
       const suitors = deal.suitors.filter((c) => followed.has(c.code));
       const loanClub = deal.loanClub && followed.has(deal.loanClub.code) ? [deal.loanClub] : [];
       for (const c of [deal.fromClub, deal.toClub, ...suitors, ...loanClub].filter((c) => c !== null)) {
-        const prev = seen.get(c.code);
-        if (prev) prev.count += 1;
-        else seen.set(c.code, { code: c.code, label: c.shortName, count: 1, followed: followed.has(c.code) });
+        seen.set(c.code, c);
       }
     }
     // 주소의 구단이 관심 구단·임대 구단으로만 걸려 있어도 칩으로 세운다 — 구단 화면의 "보드에서 보기"가 그 구단을 싣는데, 위 셈에
     // 없다고 전체로 폴백하면 링크가 가리킨 구단의 목록이 아니라 보드 전체가 떴다. 필터(`dealHasClub`)와 같은 자리로 센다
     if (club !== null && !seen.has(club)) {
-      const hits = inLeague.filter((d) => dealHasClub(d, club));
-      const found = hits
+      const found = (deals ?? [])
+        .filter((d) => dealInLeague(d, league))
         .flatMap((d) => dealClubs(d))
         .find((c) => c.code === club);
-      if (found) seen.set(club, { code: club, label: found.shortName, count: hits.length, followed: followed.has(club) });
+      if (found) seen.set(club, found);
     }
-    return [...seen.values()].sort(
-      (a, b) =>
-        Number(b.followed) - Number(a.followed) || b.count - a.count || a.label.localeCompare(b.label, "ko"),
-    );
-  }, [deals, league, followedClubs, club]);
+    return [...seen.values()]
+      .map((c) => {
+        const hits = scoped.filter((d) => dealHasClub(d, c.code));
+        return {
+          total: hits.length,
+          option: {
+            code: c.code,
+            label: c.shortName,
+            count: hits.filter((d) => matchesBoard(d, { league, club: c.code, watch, type })).length,
+            followed: followed.has(c.code),
+          },
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.option.followed) - Number(a.option.followed) ||
+          b.total - a.total ||
+          a.option.label.localeCompare(b.option.label, "ko"),
+      )
+      .map(({ option }) => option);
+  }, [deals, tracked, league, followedClubs, club, watch, type]);
   const effectiveClub = club !== null && clubOptions.some((o) => o.code === club) ? club : null;
   /**
    * 화면이 쓰는 필터 — 주소의 값에서 구단만 보드에 실제로 있는 것으로 좁혔다. 칩·레일·링크·선택이 이 한 객체를 받는다.
@@ -188,30 +208,24 @@ export function useTransferBoard({
     return shown;
   }, [clubOptions, effectiveClub]);
 
-  // 정렬 → 리그 필터 → 구단 필터 → 관심 필터 → 형태 필터 → 분류. 순서가 규약이다(`groupDeals`는 입력 순서를 그대로 둔다)
-  const groups = useMemo<BoardGroup[]>(
-    () =>
-      groupDeals(
-        sortDeals(deals ?? [], sort).filter(
-          (deal) =>
-            dealInLeague(deal, league) &&
-            dealHasClub(deal, effectiveClub) &&
-            dealIsWatched(deal, watch) &&
-            dealMatchesType(deal, type),
-        ),
-      ),
-    [deals, sort, league, effectiveClub, watch, type],
-  );
+  // 정렬 → 리그 필터 → 구단 필터 → 관심 필터 → 형태 필터 → 잠잠한 루머 분리 → 분류. 순서가 규약이다(`groupDeals`는 입력 순서를 그대로 둔다)
+  const { groups, quiet, reportScale } = useMemo(() => {
+    const shown = sortDeals(deals ?? [], sort).filter((deal) =>
+      matchesBoard(deal, { league, club: effectiveClub, watch, type }),
+    );
+    const split = splitQuietRumors(shown, nowMs);
+    return {
+      groups: groupDeals(split.tracked),
+      /** 잠잠한 루머 — 구간이 아니다(점프 탭·건수에 없다). 보드 맨 아래에 접어 둔다 */
+      quiet: split.quiet,
+      /** 보도 수 막대의 기준 — 지금 보이는 목록의 최댓값 */
+      reportScale: shown.reduce((max, d) => Math.max(max, d.reportCount), 0),
+    };
+  }, [deals, sort, league, effectiveClub, watch, type, nowMs]);
 
-  /**
-   * 리그 안의 딜 수와 임대 딜 수 — 두 레일이 같은 값을 그린다.
-   * 임대가 0이면 임대 필터를 그리지 않는다(누르면 빈 보드다) — 단 켜져 있으면 풀 길이 있어야 하므로 그린다.
-   */
-  const { inLeagueCount, loanCount } = useMemo(() => {
-    const scoped = (deals ?? []).filter((d) => dealInLeague(d, league));
-    return { inLeagueCount: scoped.length, loanCount: scoped.filter((d) => isLoanForm(d.form)).length };
-  }, [deals, league]);
-  const showLoanFilter = loanCount > 0 || type !== null;
+  // 리그 안에 임대 딜이 없으면 임대 필터를 그리지 않는다(누르면 빈 보드다) — 단 켜져 있으면 풀 길이 있어야 하므로 그린다
+  const hasLoan = useMemo(() => tracked.some((d) => dealInLeague(d, league) && isLoanForm(d.form)), [tracked, league]);
+  const showLoanFilter = hasLoan || type !== null;
   // 고를 구단이 둘 미만이면 구단 필터를 그리지 않는다 — 단 선택된 구단이 있으면 풀 길이 있어야 하므로 그린다(선택은 보드에 있는 구단뿐이라 칩 목록에도 있다)
   const showClubFilter = clubChips.length >= 2 || effectiveClub !== null;
 
@@ -239,11 +253,6 @@ export function useTransferBoard({
 
   // 구간마다의 화면 배치(소구간·열기 순) — 그리는 쪽과 판의 기본 선택이 **같은 결과**를 본다(`groupLayout`)
   const layouts = useMemo(() => groups.map((group) => groupLayout(group, nowMs, sort)), [groups, nowMs, sort]);
-  /** 보도 수 막대의 기준 — 지금 보이는 목록의 최댓값 */
-  const reportScale = useMemo(
-    () => groups.reduce((max, g) => g.deals.reduce((m, d) => Math.max(m, d.reportCount), max), 0),
-    [groups],
-  );
 
   return {
     deals: {
@@ -255,13 +264,13 @@ export function useTransferBoard({
       refetch: dealsQuery.refetch,
     },
     rumors,
-    /** 구간들과 그 화면 배치·건수·보도 수 막대의 기준 */
-    board: { groups, layouts, counts, reportScale },
+    /** 추적하는 딜(필터 무관) · 구간들과 그 화면 배치·건수 · 잠잠한 루머 · 보도 수 막대의 기준 */
+    board: { tracked, groups, layouts, counts, quiet, reportScale },
     /**
-     * 필터 레일·왼쪽 레일이 읽는 값 — 칩으로 그릴 구단(`clubChips`)과 화면의 필터(`query`), 두 레일이 함께 쓰는 건수·노출 판정,
+     * 필터 레일·왼쪽 레일이 읽는 값 — 칩으로 그릴 구단(`clubChips`)과 화면의 필터(`query`), 두 레일이 함께 쓰는 노출 판정,
      * 관심 필터의 빈 화면 문구·로그인 안내 판정
      */
-    filter: { clubChips, query, watchedCount, inLeagueCount, loanCount, showLoanFilter, showClubFilter, isGuest },
+    filter: { clubChips, query, watchedCount, showLoanFilter, showClubFilter, isGuest },
     /**
      * 이 보드의 쿼리 스코프(복원 전에는 서버가 본 사용자) — 같은 스코프의 쿼리를 갖는 하위(오른쪽 딜 판)까지 흘려보낸다.
      * 판이 다른 키로 같은 딜을 찾으면 첫 렌더에 같은 데이터를 한 번 더 받는다(`nextjs.md` 서버 프리페치 절).

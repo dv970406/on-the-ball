@@ -90,7 +90,7 @@ export function TransferClubView({
                   {groups && (
                     <>
                       {" · "}
-                      추적 중 <span className="font-mono tabular-nums">{formatCount(total)}</span>건
+                      딜 <span className="font-mono tabular-nums">{formatCount(total)}</span>건
                     </>
                   )}
                 </p>

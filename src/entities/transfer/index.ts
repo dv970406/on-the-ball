@@ -77,7 +77,8 @@ export { groupDayEntries } from "./lib/day";
 // 날짜별 소식의 딜 하나(머리 + 그 날의 보도)
 export { DayEntry } from "./ui/day-entry";
 // ⚠ 루머 구간의 접기 — 식은 루머·열기 상위 판정을 뷰가 다시 짜지 않는다
-export { splitHotRumors } from "./lib/rumor-heat";
+// 잠잠한 루머(30일 무소식)는 구간 밖으로 빼고 "추적 중" 건수에서도 뺀다
+export { splitHotRumors, splitQuietRumors } from "./lib/rumor-heat";
 // ⚠ 진행 중 구간의 소구간(합의 임박·협상 중) — 뱃지 톤과 같은 갈림
 export { isSettledStage, splitProgress } from "./lib/stage";
 // ⚠ 이적료 표기·범위·변동 판정 — 상세의 이적료 카드가 쓴다(목록 UI는 같은 슬라이스라 상대 경로). `feeDelta`는 그 카드가

@@ -8,7 +8,7 @@ interface BoardHeaderProps {
   label: string;
   /** 개장·마감 카운트다운(`transferWindowCountdown`) — 공식 일정이 없는 창이면 `null`이고 그리지 않는다 */
   countdown: WindowCountdown | null;
-  /** 필터 무관 전체 딜 수 — 필터를 걸어도 이 수는 바뀌지 않는다 */
+  /** 추적하는 딜 수(잠잠한 루머는 뺀다) — 필터를 걸어도 이 수는 바뀌지 않는다 */
   totalCount: number;
   serverNowMs: number | null;
   /** "읽는 법" 진입점 — 제목 아래 줄 끝에 놓인다(lg+에서는 지수 띠가 같은 버튼을 그린다) */
@@ -33,8 +33,8 @@ export function BoardHeader({ label, countdown, totalCount, serverNowMs, guide }
       <div className="min-w-0">
         <h1 className="text-[26px] font-medium leading-none tracking-[-0.9px] text-ink lg:sr-only">이적시장</h1>
         <div className="mt-[5px] flex items-center gap-2.5 lg:hidden">
-          <p className="text-[12px] text-ink-mute">
-            {label} · 추적 중 <span className="font-mono tabular-nums">{formatCount(totalCount)}</span>건
+          <p className="break-keep text-[12px] text-ink-mute">
+            {label} · <span className="whitespace-nowrap">추적 중 <span className="font-mono tabular-nums">{formatCount(totalCount)}</span>건</span>
           </p>
           {guide}
         </div>
