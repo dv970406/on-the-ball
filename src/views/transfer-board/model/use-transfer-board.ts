@@ -30,6 +30,8 @@ interface UseTransferBoardArgs {
   scopeStartIso: string;
   /** 주소의 필터 — URL이 소유한다. 구단이 보드에 없으면 전체로 폴백한다(돌려주는 `filter.query`가 그 결과다) */
   requested: BoardQuery;
+  /** 이름 검색 — 주소 밖의 필터다(`useBoardSearch`). 목록과 모든 건수에 함께 걸린다 */
+  search: string;
   /** `serverNowMs ?? useNowMs()` — 순서는 뷰가 지킨다. `null`이면 캐러셀 판정을 미룬다 */
   nowMs: number | null;
   /** 서버가 그 목록을 읽은 시각 — 뒤로가기가 되살린 옛 페이로드를 stale로 보게 한다 */
@@ -40,7 +42,7 @@ interface UseTransferBoardArgs {
 export interface ClubOption {
   code: string;
   label: string;
-  /** 누르면 보일 딜 수 — 지금 켜진 다른 필터(리그·관심·형태)까지 건 값이다(잠잠한 루머는 뺀다) */
+  /** 누르면 보일 딜 수 — 지금 켜진 다른 필터(리그·관심·형태·검색)까지 건 값이다(잠잠한 루머는 뺀다) */
   count: number;
   /** 내 응원 구단인가 — 칩이 맨 앞에 놓이고 표시가 붙는다 */
   followed: boolean;
@@ -79,6 +81,7 @@ export function useTransferBoard({
   initialUserId,
   scopeStartIso,
   requested,
+  search,
   nowMs,
   serverNowMs,
 }: UseTransferBoardArgs) {
@@ -170,7 +173,7 @@ export function useTransferBoard({
           option: {
             code: c.code,
             label: c.shortName,
-            count: hits.filter((d) => matchesBoard(d, { league, club: c.code, watch, type })).length,
+            count: hits.filter((d) => matchesBoard(d, { league, club: c.code, watch, type, search })).length,
             followed: followed.has(c.code),
           },
         };
@@ -182,7 +185,7 @@ export function useTransferBoard({
           a.option.label.localeCompare(b.option.label, "ko"),
       )
       .map(({ option }) => option);
-  }, [deals, tracked, league, followedClubs, club, watch, type]);
+  }, [deals, tracked, league, followedClubs, club, watch, type, search]);
   const effectiveClub = club !== null && clubOptions.some((o) => o.code === club) ? club : null;
   /**
    * 화면이 쓰는 필터 — 주소의 값에서 구단만 보드에 실제로 있는 것으로 좁혔다. 칩·레일·링크·선택이 이 한 객체를 받는다.
@@ -208,10 +211,10 @@ export function useTransferBoard({
     return shown;
   }, [clubOptions, effectiveClub]);
 
-  // 정렬 → 리그 필터 → 구단 필터 → 관심 필터 → 형태 필터 → 잠잠한 루머 분리 → 분류. 순서가 규약이다(`groupDeals`는 입력 순서를 그대로 둔다)
+  // 정렬 → 리그 필터 → 구단 필터 → 관심 필터 → 형태 필터 → 이름 검색 → 잠잠한 루머 분리 → 분류. 순서가 규약이다(`groupDeals`는 입력 순서를 그대로 둔다)
   const { groups, quiet, reportScale } = useMemo(() => {
     const shown = sortDeals(deals ?? [], sort).filter((deal) =>
-      matchesBoard(deal, { league, club: effectiveClub, watch, type }),
+      matchesBoard(deal, { league, club: effectiveClub, watch, type, search }),
     );
     const split = splitQuietRumors(shown, nowMs);
     return {
@@ -221,7 +224,7 @@ export function useTransferBoard({
       /** 보도 수 막대의 기준 — 지금 보이는 목록의 최댓값 */
       reportScale: shown.reduce((max, d) => Math.max(max, d.reportCount), 0),
     };
-  }, [deals, sort, league, effectiveClub, watch, type, nowMs]);
+  }, [deals, sort, league, effectiveClub, watch, type, search, nowMs]);
 
   // 리그 안에 임대 딜이 없으면 임대 필터를 그리지 않는다(누르면 빈 보드다) — 단 켜져 있으면 풀 길이 있어야 하므로 그린다
   const hasLoan = useMemo(() => tracked.some((d) => dealInLeague(d, league) && isLoanForm(d.form)), [tracked, league]);

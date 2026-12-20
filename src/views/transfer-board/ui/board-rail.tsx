@@ -17,6 +17,7 @@ import { matchesBoard } from "../lib/matches-board";
 import { LEAGUE_OPTIONS } from "../lib/league-options";
 import type { ClubOption } from "../model/use-transfer-board";
 import { BoardLink } from "./board-link";
+import { BoardSearch } from "./board-search";
 import { ClearFilterMark, ClubChip } from "./chip-marks";
 
 /** 레일 항목의 선택 표시 — 잉크 왼쪽 막대 + 옅은 배경(표의 고른 행과 같은 말). 그림자가 아니라 `after:`로 그린다 */
@@ -64,6 +65,10 @@ interface BoardRailProps {
   clubs: readonly ClubOption[];
   /** 지금 필터 — URL이 소유하고, 구단은 보드에 실제로 있는 구단만 온다(`useTransferBoard`) */
   query: BoardQuery;
+  /** 입력칸에 친 검색어와, 목록에 걸린 검색어(한 박자 늦다 — `useBoardSearch`). 건수는 목록과 같은 쪽을 센다 */
+  search: string;
+  appliedSearch: string;
+  onSearchChange: (next: string) => void;
   /** 형태 절을 그리는가 — 판정은 모델이 갖는다(`FilterRail`의 임대 칩과 같은 판정) */
   showLoanFilter: boolean;
   /** 구단 절을 그리는가 — 위와 같다 */
@@ -76,7 +81,7 @@ interface BoardRailProps {
 }
 
 /**
- * `min-[90rem]` 왼쪽 레일 — 관심 딜 · 리그 · 형태 · 구단. 그 폭에서 가운데의 `FilterRail`(리그 시트 버튼 + 칩 한 줄)을 대신한다.
+ * `min-[90rem]` 왼쪽 레일 — 이름 검색 · 관심 딜 · 리그 · 형태 · 구단. 그 폭에서 가운데의 `FilterRail`(리그 시트 버튼 + 칩 한 줄)을 대신한다.
  *
  * ⚠ **링크가 만드는 주소는 `FilterRail`·리그 시트와 같다**(`boardHref`) — 리그를 바꾸면 구단 필터를 푼다(다른 리그의 구단이다).
  *   전부 `BoardLink`라 서버를 부르지 않고 주소만 바꾼다. 선택 표시는 `aria-current="page"`.
@@ -100,6 +105,9 @@ export const BoardRail = memo(function BoardRail({
   tracked,
   clubs,
   query,
+  search,
+  appliedSearch,
+  onSearchChange,
   showLoanFilter,
   showClubFilter,
   isGuest,
@@ -110,16 +118,17 @@ export const BoardRail = memo(function BoardRail({
   const watched = useMemo(() => deals.filter((d) => d.isWatched), [deals]);
   // 절마다의 건수 — 행을 고를 때마다 레일도 다시 그려지므로 보드·필터가 바뀔 때만 센다
   const leagueCounts = useMemo(
-    () => LEAGUE_OPTIONS.map(({ value }) => tracked.filter((d) => matchesBoard(d, { league: value, club: null, watch, type })).length),
-    [tracked, watch, type],
+    () => LEAGUE_OPTIONS.map(({ value }) => tracked.filter((d) => matchesBoard(d, { league: value, club: null, watch, type, search: appliedSearch })).length),
+    [tracked, watch, type, appliedSearch],
   );
   const typeCounts = useMemo(
-    () => TYPE_OPTIONS.map(({ value }) => tracked.filter((d) => matchesBoard(d, { league, club, watch, type: value })).length),
-    [tracked, league, club, watch],
+    () => TYPE_OPTIONS.map(({ value }) => tracked.filter((d) => matchesBoard(d, { league, club, watch, type: value, search: appliedSearch })).length),
+    [tracked, league, club, watch, appliedSearch],
   );
 
   return (
     <aside aria-label="관심 딜·필터" className="py-4">
+      <BoardSearch value={search} onChange={onSearchChange} className="mx-4 mb-[18px]" />
       <section aria-labelledby="tm-rail-watch" className="pb-[18px]">
         <div className="flex items-baseline justify-between px-4 pb-2">
           <h2 id="tm-rail-watch" className={RAIL_HEADING}>

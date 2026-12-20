@@ -1,13 +1,15 @@
 "use client";
 
-import { Bell, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { memo, type MouseEvent } from "react";
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { memo, useRef, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { cn } from "@/shared/lib";
 import { chipClassName, Icon } from "@/shared/ui";
 import { type BoardQuery, boardHref } from "../lib/board-href";
 import { leagueLabel } from "../lib/league-options";
 import type { ClubOption } from "../model/use-transfer-board";
 import { BoardLink } from "./board-link";
+import { BoardSearch } from "./board-search";
 import { ClearFilterMark, ClubChip } from "./chip-marks";
 import { useRailOverflow } from "./use-rail-overflow";
 
@@ -16,6 +18,9 @@ interface FilterRailProps {
   clubs: readonly ClubOption[];
   /** 지금 필터 — URL이 소유하고, 구단은 보드에 실제로 있는 구단만 온다(`useTransferBoard`) */
   query: BoardQuery;
+  /** 입력칸에 친 검색어(`useBoardSearch`) */
+  search: string;
+  onSearchChange: (next: string) => void;
   /** 임대 칩을 그리는가 — 판정은 모델이 갖는다(왼쪽 레일과 같은 판정) */
   showLoanFilter: boolean;
   /** 구단 칩을 그리는가 — 위와 같다 */
@@ -46,12 +51,13 @@ const PAGER =
   "absolute inset-y-0 my-auto hidden size-7 place-items-center rounded-sm border border-hairline bg-canvas text-ink-secondary transition-colors duration-150 ease-otb hover:bg-canvas-soft md:grid";
 
 /**
- * 필터 레일 — 왼쪽에 리그 버튼(시트를 연다)을 고정하고 그 뒤로 관심 칩 · 임대 칩 · 구단 칩이 흐른다. 보드의 **필터는 이 한 줄이 전부**다
+ * 필터 레일 — 왼쪽에 이름 찾기(아래 줄에 입력칸을 편다)와 리그 버튼(시트를 연다)을 고정하고 그 뒤로 관심 칩 · 임대 칩 · 구단 칩이 흐른다. 보드의 **필터는 이 한 줄이 전부**다
  * (구간 탭은 이동, 정렬은 순서 — 둘 다 필터가 아니라 다른 줄·다른 형태다).
  *
  * 팬이 이적 소식을 읽는 단위는 리그가 아니라 **구단**이다 — 리그 필터는 목록을 5분의 1로밖에 줄이지 못한다. 리그는
  * 구단 칩의 범위를 고르는 상위 선택으로 남는다(리그를 바꾸면 구단 필터는 풀린다 — 뷰의 `handleLeagueSelect`).
  *
+ * ⚠ 이름 찾기는 칩·리그와 달리 주소에 실리지 않는다(`useBoardSearch`) — 켜져 있으면 버튼이 켜진 칩 모양이고, 다시 누르면 지우고 접는다.
  * ⚠ **칩은 이동이다(`BoardLink`)** — 상태를 URL이 소유하므로 정렬 링크와 같은 형태다(`nextjs.md` "필터는 색인
  *   대상인가": 같은 집합의 부분집합이라 색인 대상은 아니고 canonical에서 떨어진다). 누르면 서버를 부르지 않고 주소만
  *   바꾼다. 선택 표시는 `aria-current="page"`, 형태는 `chipClassName`(잉크, 에메랄드 아님).
@@ -86,6 +92,8 @@ const PAGER =
 export const FilterRail = memo(function FilterRail({
   clubs,
   query,
+  search,
+  onSearchChange,
   showLoanFilter,
   showClubFilter,
   isGuest,
@@ -93,6 +101,25 @@ export const FilterRail = memo(function FilterRail({
   onWatchSignInRequired,
 }: FilterRailProps) {
   const { league, watch, type } = query;
+  // 찾기 칸은 누를 때 펼친다 — 늘 두면 모바일 첫 화면에서 목록이 그만큼 밀린다. 찾던 이름이 있으면 접혀 있을 수 없다
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchShown = searchOpen || search !== "";
+  const searchRef = useRef<HTMLInputElement>(null);
+  const handleSearchToggle = () => {
+    if (searchShown) {
+      setSearchOpen(false);
+      onSearchChange("");
+      return;
+    }
+    // 누른 그 순간에 커서를 둔다 — 렌더를 기다렸다 포커스하면 iOS가 자판을 띄우지 않는다
+    flushSync(() => setSearchOpen(true));
+    searchRef.current?.focus();
+  };
+  // 글자를 다 지워도 칸은 남긴다 — 찾던 이름 덕에 펼쳐져 있던 칸(상세에서 돌아온 보드)은 지우는 순간 포커스째 사라진다
+  const handleSearchChange = (next: string) => {
+    setSearchOpen(true);
+    onSearchChange(next);
+  };
   const { ref: railRef, back, forward, page } = useRailOverflow<HTMLElement>();
   const fade = back && forward ? RAIL_FADE.both : back ? RAIL_FADE.back : forward ? RAIL_FADE.forward : null;
 
@@ -111,76 +138,88 @@ export const FilterRail = memo(function FilterRail({
   const keepFocus = (event: MouseEvent) => event.preventDefault();
 
   return (
-    <div className="flex items-center gap-2 px-5 pb-2.5 pt-3 min-[90rem]:hidden">
-      <button
-        type="button"
-        onClick={onOpenLeague}
-        className="hit-area inline-flex h-[33px] flex-none items-center gap-1 whitespace-nowrap rounded-sm border border-hairline-strong bg-canvas pl-3 pr-2.5 text-[13px] font-medium text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft"
-      >
-        {leagueLabel(league)}
-        <Icon as={ChevronDown} size={14} />
-      </button>
-
-      {/* 고정된 리그 버튼과 흐르는 칩의 경계 — 헤어라인 한 토막 */}
-      <span aria-hidden className="h-5 w-px flex-none bg-hairline" />
-      {/* 칩 줄 + 넘기기 버튼(md+)의 자리 — 버튼이 줄 양 끝에 겹친다 */}
-      <div className="relative -mr-5 flex min-w-0">
-        {/* ⚠ `overflow-y-hidden` — `overflow-x-auto`만 주면 세로도 auto가 되어, 스크롤바가 보이는 폭에서 1px 넘침에 세로 스크롤바 토막이 선다 */}
-        {/* ⚠ `py-[5.5px] -my-[5.5px]` — 그 `overflow-y-hidden`이 칩의 `hit-area`(44px)를 자르지 않게 잘림 경계를 44px까지 넓힌다(겉 위치는 그대로) */}
-        <nav
-          ref={railRef}
-          aria-label="관심·구단 필터"
-          className={cn(
-            // md+의 `scroll-px-10`: Tab으로 칩을 옮기면 브라우저가 그 칩을 보이는 끝까지만 끌어오는데, 그 자리가 양 끝의 흐림(40px)과
-            // 넘기기 버튼 밑이라 포커스 링이 가려진다 — 끌어올 때 그만큼 안쪽에 세운다
-            "no-scrollbar -my-[5.5px] flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden py-[5.5px] pr-5 md:scroll-px-10 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden",
-            fade,
-          )}
+    <div className="px-5 pb-2.5 pt-3 min-[90rem]:hidden">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleSearchToggle}
+          aria-label="선수·구단 찾기"
+          aria-expanded={searchShown}
+          className={chipClassName(searchShown, "hit-area grid size-[33px] flex-none place-items-center p-0")}
         >
-          {isGuest && !watch ? (
-            <button
-              type="button"
-              // ⚠ 인자 없이 감싼다 — `onClick`은 MouseEvent를 실어 부른다
-              onClick={() => onWatchSignInRequired()}
-              className={chipClassName(false, CHIP_LAYOUT)}
-            >
-              {watchChip}
-              <span className="sr-only">(로그인 필요)</span>
+          <Icon as={Search} size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={onOpenLeague}
+          className="hit-area inline-flex h-[33px] flex-none items-center gap-1 whitespace-nowrap rounded-sm border border-hairline-strong bg-canvas pl-3 pr-2.5 text-[13px] font-medium text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft"
+        >
+          {leagueLabel(league)}
+          <Icon as={ChevronDown} size={14} />
+        </button>
+
+        {/* 고정된 리그 버튼과 흐르는 칩의 경계 — 헤어라인 한 토막 */}
+        <span aria-hidden className="h-5 w-px flex-none bg-hairline" />
+        {/* 칩 줄 + 넘기기 버튼(md+)의 자리 — 버튼이 줄 양 끝에 겹친다 */}
+        <div className="relative -mr-5 flex min-w-0">
+          {/* ⚠ `overflow-y-hidden` — `overflow-x-auto`만 주면 세로도 auto가 되어, 스크롤바가 보이는 폭에서 1px 넘침에 세로 스크롤바 토막이 선다 */}
+          {/* ⚠ `py-[5.5px] -my-[5.5px]` — 그 `overflow-y-hidden`이 칩의 `hit-area`(44px)를 자르지 않게 잘림 경계를 44px까지 넓힌다(겉 위치는 그대로) */}
+          <nav
+            ref={railRef}
+            aria-label="관심·구단 필터"
+            className={cn(
+              // md+의 `scroll-px-10`: Tab으로 칩을 옮기면 브라우저가 그 칩을 보이는 끝까지만 끌어오는데, 그 자리가 양 끝의 흐림(40px)과
+              // 넘기기 버튼 밑이라 포커스 링이 가려진다 — 끌어올 때 그만큼 안쪽에 세운다
+              "no-scrollbar -my-[5.5px] flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden py-[5.5px] pr-5 md:scroll-px-10 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden",
+              fade,
+            )}
+          >
+            {isGuest && !watch ? (
+              <button
+                type="button"
+                // ⚠ 인자 없이 감싼다 — `onClick`은 MouseEvent를 실어 부른다
+                onClick={() => onWatchSignInRequired()}
+                className={chipClassName(false, CHIP_LAYOUT)}
+              >
+                {watchChip}
+                <span className="sr-only">(로그인 필요)</span>
+              </button>
+            ) : (
+              <BoardLink
+                href={boardHref({ ...query, watch: !watch })}
+                aria-current={watch ? "page" : undefined}
+                className={chipClassName(watch, CHIP_LAYOUT)}
+              >
+                {watchChip}
+              </BoardLink>
+            )}
+
+            {showLoanFilter && (
+              <BoardLink
+                href={boardHref({ ...query, type: type === null ? "loan" : null })}
+                aria-current={type !== null ? "page" : undefined}
+                className={chipClassName(type !== null, CHIP_LAYOUT)}
+              >
+                임대
+                {type !== null && <ClearFilterMark />}
+              </BoardLink>
+            )}
+
+            {showClubFilter && clubs.map((o) => <ClubChip key={o.code} option={o} query={query} />)}
+          </nav>
+          {back && (
+            <button type="button" tabIndex={-1} aria-hidden onMouseDown={keepFocus} onClick={() => page(-1)} className={cn(PAGER, "left-0")}>
+              <Icon as={ChevronLeft} size={16} />
             </button>
-          ) : (
-            <BoardLink
-              href={boardHref({ ...query, watch: !watch })}
-              aria-current={watch ? "page" : undefined}
-              className={chipClassName(watch, CHIP_LAYOUT)}
-            >
-              {watchChip}
-            </BoardLink>
           )}
-
-          {showLoanFilter && (
-            <BoardLink
-              href={boardHref({ ...query, type: type === null ? "loan" : null })}
-              aria-current={type !== null ? "page" : undefined}
-              className={chipClassName(type !== null, CHIP_LAYOUT)}
-            >
-              임대
-              {type !== null && <ClearFilterMark />}
-            </BoardLink>
+          {forward && (
+            <button type="button" tabIndex={-1} aria-hidden onMouseDown={keepFocus} onClick={() => page(1)} className={cn(PAGER, "right-2")}>
+              <Icon as={ChevronRight} size={16} />
+            </button>
           )}
-
-          {showClubFilter && clubs.map((o) => <ClubChip key={o.code} option={o} query={query} />)}
-        </nav>
-        {back && (
-          <button type="button" tabIndex={-1} aria-hidden onMouseDown={keepFocus} onClick={() => page(-1)} className={cn(PAGER, "left-0")}>
-            <Icon as={ChevronLeft} size={16} />
-          </button>
-        )}
-        {forward && (
-          <button type="button" tabIndex={-1} aria-hidden onMouseDown={keepFocus} onClick={() => page(1)} className={cn(PAGER, "right-2")}>
-            <Icon as={ChevronRight} size={16} />
-          </button>
-        )}
+        </div>
       </div>
+      {searchShown && <BoardSearch ref={searchRef} value={search} onChange={handleSearchChange} className="mt-2.5" />}
     </div>
   );
 });

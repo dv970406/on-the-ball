@@ -20,6 +20,8 @@ interface UseDealSelectionArgs {
   requested: number | null;
   /** 지금 필터 — 필터가 그대로인 동안만 보고 있던 딜을 붙든다 */
   query: BoardQuery;
+  /** 이름 검색 — 주소 밖의 필터라 `query`와 따로 받는다. 바뀌면 필터가 바뀐 것과 같다 */
+  search: string;
   /** 2분할이 실제로 서 있는가 — 주소 정리(아래 effect)가 이 값으로 갈린다 */
   enabled: boolean;
 }
@@ -42,10 +44,11 @@ function withoutDealParam(search: string) {
  */
 let firstBoardMountSeen = false;
 
-/** 지금 판에 열린 딜과 그때의 필터 — 필터가 같은 동안만 그 딜을 붙든다 */
+/** 지금 판에 열린 딜과 그때의 필터(주소 표기)·검색어 — 필터가 같은 동안만 그 딜을 붙든다 */
 interface Held {
   id: number;
-  filterKey: string;
+  board: string;
+  search: string;
 }
 
 /**
@@ -59,8 +62,8 @@ interface Held {
  * ⚠ 필터 링크(`boardHref`의 기본 인자)는 `deal`을 싣지 않는다 — 필터를 바꾸면 선택이 풀리고 기본값으로 간다.
  * ⚠ **보고 있던 딜은 필터가 그대로인 동안 붙든다**(`held`). 주소에 딜이 없을 때 기본 선택은 목록 첫 딜이라, 관심 필터에서 판의
  *   "빼기"를 누르면 낙관적 갱신이 그 딜을 목록에서 빼는 순간 판이 **다음 딜로 넘어갔다** — 방금 누른 버튼이 다른 딜의 것이 된다.
- *   그래서 지금 열린 딜이 보드(필터 무관 전체)에 남아 있으면 목록에서 빠져도 그 딜을 연다. 필터(리그·정렬·구단·관심·형태)를 바꾸면
- *   놓는다 — 새 목록의 첫 딜로 간다. 판단 근거가 렌더마다 바뀌는 값이라 렌더 중에 갱신한다(이전 렌더의 값을 기억하는 React
+ *   그래서 지금 열린 딜이 보드(필터 무관 전체)에 남아 있으면 목록에서 빠져도 그 딜을 연다. 필터(리그·정렬·구단·관심·형태·검색)를 바꾸면
+ *   놓는다 — 새 목록의 첫 딜로 간다. 검색어를 **다 지운 것만은 예외다** — 찾아서 보던 딜을 그대로 둔다. 판단 근거가 렌더마다 바뀌는 값이라 렌더 중에 갱신한다(이전 렌더의 값을 기억하는 React
  *   권장 형태 — effect로 맞추면 한 프레임 다음 딜이 그려진다).
  * ⚠ 주소 정리(아래 effect — `replace`라 기록이 쌓이지 않고 필터 파라미터는 원래 표기 그대로 둔다):
  *   - 2분할 폭에서 `?deal=`(로그인 복귀 주소·옛 공유 링크)이 판이 연 딜이면 **상세 경로로 옮겨 적는다** — 주소의 표기를 하나로 둔다.
@@ -77,24 +80,26 @@ export function useDealSelection({
   quiet,
   requested,
   query,
+  search,
   enabled,
 }: UseDealSelectionArgs) {
-  // 필터 전체의 주소 표기 — 새 필터가 생겨도 여기서 빠뜨릴 수 없다(`boardHref`가 빠짐없이 싣는다)
-  const filterKey = boardHref(query);
+  // 필터 전체의 주소 표기 — 새 필터가 생겨도 여기서 빠뜨릴 수 없다(`boardHref`가 빠짐없이 싣는다). 검색어만 주소 밖이라 따로 견준다
+  const board = boardHref(query);
   const [held, setHeld] = useState<Held | null>(null);
 
   const selectedDeal = useMemo<TransferDealListItem | null>(() => {
     const find = (id: number) => deals?.find((d) => d.id === id);
     const picked = requested === null ? undefined : find(requested);
     if (picked) return picked;
-    const kept = held !== null && held.filterKey === filterKey ? find(held.id) : undefined;
+    const keeps = held !== null && held.board === board && (search === "" || held.search === search);
+    const kept = keeps ? find(held.id) : undefined;
     if (kept) return kept;
     return layouts[0]?.ordered[0] ?? quiet[0] ?? null;
-  }, [deals, layouts, quiet, requested, held, filterKey]);
+  }, [deals, layouts, quiet, requested, held, board, search]);
 
   const nextId = selectedDeal?.id ?? null;
-  if (nextId === null ? held !== null : held?.id !== nextId || held.filterKey !== filterKey) {
-    setHeld(nextId === null ? null : { id: nextId, filterKey });
+  if (nextId === null ? held !== null : held?.id !== nextId || held.board !== board || held.search !== search) {
+    setHeld(nextId === null ? null : { id: nextId, board, search });
   }
 
   // 주소 정리 — 주소(외부 시스템)를 맞추는 일이라 effect다

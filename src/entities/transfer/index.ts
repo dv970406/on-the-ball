@@ -68,6 +68,8 @@ export {
   parseTransferSort,
   parseTransferWatch,
 } from "./lib/league";
+// 보드의 이름 검색 — 걸리는 구단은 구단 필터와 같은 자리(`dealClubs`)다
+export { dealMatchesSearch, searchTerm } from "./lib/deal-search";
 // ⚠ 구단 화면의 영입·방출·임대 선수 구역 — 걸리는 자리는 보드의 구단 필터(`dealHasClub`)와 같다
 export { splitClubDeals } from "./lib/club-deals";
 // 딜에 걸린 5대 리그 구단(구단 화면이 있는 구단) — 딜 상세가 구단 화면으로 잇는다

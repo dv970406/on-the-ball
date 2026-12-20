@@ -15,6 +15,7 @@ import { AuthStatus } from "@/widgets/auth-status";
 import { BottomTabBar } from "@/widgets/bottom-tab-bar";
 import { TabScrollArea } from "@/widgets/tab-scroll-area";
 import { boardHref, withLeague } from "../lib/board-href";
+import { useBoardSearch } from "../model/use-board-search";
 import { useBoardSignIn } from "../model/use-board-sign-in";
 import { navigateBoard, useBoardFilters } from "../model/use-board-filters";
 import { useDealSelection } from "../model/use-deal-selection";
@@ -96,6 +97,7 @@ export function TransferBoardView({
   // 필터(`?league=`·`?sort=`·`?club=`·`?watch=`·`?type=`)와 고른 딜(상세 경로 또는 `?deal=`)은 **주소가 소유한다** — SSR 첫 렌더부터 화면 안 이동까지 소스가 하나다
   const { deal: requestedDeal, ...requested } = useBoardFilters();
   const nowMs = useReferenceNowMs(serverNowMs);
+  const { search, applied: appliedSearch, changeSearch } = useBoardSearch(requested);
 
   // 조회·대기 판정·파생(캐러셀·구간·건수·필터 판정)은 `model/use-transfer-board`가 소유한다
   const { deals, rumors, board, filter, userId } = useTransferBoard({
@@ -104,6 +106,7 @@ export function TransferBoardView({
     initialUserId,
     scopeStartIso,
     requested,
+    search: appliedSearch,
     nowMs,
     serverNowMs,
   });
@@ -122,8 +125,17 @@ export function TransferBoardView({
     quiet,
     requested: requestedDeal,
     query,
+    search: appliedSearch,
     enabled: split,
   });
+  // 이름을 치면 고른 딜을 놓는다(필터를 바꿀 때와 같다) — 안 놓으면 찾은 목록 옆에 찾기 전의 딜이 그대로 열려 있다. 지울 때는 보던 딜을 둔다
+  const handleSearchChange = useCallback(
+    (next: string) => {
+      changeSearch(next);
+      if (next !== "") navigateBoard(boardHref(query), "replace");
+    },
+    [changeSearch, query],
+  );
   const signIn = useBoardSignIn({ query, selectedId });
 
   const [leagueSheetOpen, setLeagueSheetOpen] = useState(false);
@@ -229,6 +241,9 @@ export function TransferBoardView({
                   tracked={tracked}
                   clubs={clubChips}
                   query={query}
+                  search={search}
+                  appliedSearch={appliedSearch}
+                  onSearchChange={handleSearchChange}
                   showLoanFilter={showLoanFilter}
                   showClubFilter={showClubFilter}
                   isGuest={isGuest}
@@ -269,6 +284,8 @@ export function TransferBoardView({
                   <FilterRail
                     clubs={clubChips}
                     query={query}
+                    search={search}
+                    onSearchChange={handleSearchChange}
                     showLoanFilter={showLoanFilter}
                     showClubFilter={showClubFilter}
                     isGuest={isGuest}
@@ -276,23 +293,33 @@ export function TransferBoardView({
                     onWatchSignInRequired={signIn.promptWatchSignIn}
                   />
 
-                  {groups.length === 0 && quiet.length === 0 ? (
-                    <BoardEmpty watch={query.watch} watchedCount={watchedCount} isGuest={isGuest} />
-                  ) : (
-                    // J/K는 포커스가 이 목록 안에 있을 때만 듣는다(`useDealSelect`). 상자를 만들지 않아(`contents`) 구간의
-                    // sticky 머리는 그대로 바깥 패널을 기준으로 붙는다
-                    <div ref={dealListRef} className="contents">
+                  {/*
+                    J/K는 포커스가 이 목록 안에 있을 때만 듣는다(`useDealSelect`). 상자를 만들지 않아(`contents`) 구간의
+                    sticky 머리는 그대로 바깥 패널을 기준으로 붙는다.
+                    ⚠ 목록이 비어도 이 요소는 남긴다 — 사라졌다 새로 생기면 리스너가 옛 요소에 남아 J/K가 듣지 않는다.
+                  */}
+                  <div ref={dealListRef} className="contents">
+                    {groups.length === 0 && quiet.length === 0 ? (
+                      <BoardEmpty
+                        query={query}
+                        search={appliedSearch}
+                        onClearSearch={() => changeSearch("")}
+                        watchedCount={watchedCount}
+                        isGuest={isGuest}
+                        onSignInRequired={signIn.promptWatchSignIn}
+                      />
+                    ) : (
                       <BoardSections
                         layouts={layouts}
                         quiet={quiet}
                         nowMs={nowMs}
                         sort={query.sort}
-                        expanded={query.watch || query.type !== null}
+                        expanded={query.watch || query.type !== null || appliedSearch !== ""}
                         reportScale={reportScale}
                         selectedId={selectedId}
                       />
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   {/*
                     잘림 안내 — 판정은 **응답 길이만으로** 한다(서버 카운트와 비교하면 리페치 시점이
