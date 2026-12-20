@@ -410,7 +410,8 @@ const ROLE_NOUNS = new Set(
  */
 const CLUB_SUFFIX = new Set("wanderers rovers albion hotspur athletic united city town county wednesday argyle orient rangers celtic academical".split(" "));
 /** 전치사·관사·바이라인 — 이름이 될 수 없어 한 토큰이 남을 때까지 앞머리에서 걷는다("From Yokohama") */
-const NEVER_NAME = new Set("the a an and or but from to for at in on of with as amid after by via over into onto per".split(" "));
+// 끝의 sell·rejects·report는 헤드라인 동사·머리말이다("Unwilling to Sell Osimhen" · "PSG Rejects Vinicius" · "Report André will join")
+const NEVER_NAME = new Set("the a an and or but from to for at in on of with as amid after by via over into onto per sell rejects report".split(" "));
 /** 타이틀 케이스 헤드라인이 이름 앞에 흘리는 낱말 — 앞머리에서 걷는다 */
 const LEADING_NOISE = new Set(
   ("the a an and or but we go here it is breaking exclusive official confirmed done deal update report reports understand star stars teenage young " +
@@ -558,6 +559,12 @@ function cleanCandidate(raw, text, start, nameFirst = false) {
       tokens = tokens.slice(1);
       continue;
     }
+    // s로 끝나는 구단의 소유격은 's가 붙지 않는다("Reims’ Yaya Fofana" · "RC Lens’ Robin Risser") — 뒤에 이름이 두 토큰 이상 남을 때만 걷는다
+    const owner = tokens.findIndex((x) => /s['’]$/u.test(x));
+    if (owner >= 0 && tokens.length - owner > 2) {
+      tokens = tokens.slice(owner + 1);
+      continue;
+    }
     if (tokens.length > 1 && NEVER_NAME.has(t)) {
       tokens = tokens.slice(1);
       continue;
@@ -600,6 +607,10 @@ function cleanCandidate(raw, text, start, nameFirst = false) {
   if (!tokens.length || !isCapital(tokens[0])) return null;
   // 끝이 역할어면 그 덩어리 전체가 수식어다("Aston Villa Star", "Serie A Defender")
   if (ROLE_NOUNS.has(tokens.at(-1).toLowerCase()) || POSITIONS.includes(tokens.at(-1).toLowerCase())) return null;
+  // 낱말이 잘린 꼬리("Italy Under-21"의 "Under-")나 출신 수식어("New York-born Germany")는 이름이 아니다
+  if (/[-‑]$/u.test(tokens.at(-1)) || tokens.some((t) => /[-‑]born$/iu.test(t))) return null;
+  // 끝의 따옴표는 이름의 글자가 아니다 — 남기면 "Manchester United’"가 구단 표기와 맞지 않아 사람이 된다
+  tokens[tokens.length - 1] = tokens.at(-1).replace(/['’]+$/u, "");
   name = tokens.join(" ");
 
   // ⚠ 소유격은 사람을 가리키지 않는다 — "signing for Mikel Arteta's side"(감독의 팀)가 선수로 잡혔다.

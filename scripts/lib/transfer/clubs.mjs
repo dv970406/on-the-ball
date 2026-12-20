@@ -186,6 +186,10 @@ const CLUB_ALIASES = {
   "Inter Miami": ["Inter Miami"],
   "Atletico Mineiro": ["Atletico Mineiro", "Atlético Mineiro"],
   "Atletico Nacional": ["Atletico Nacional", "Atlético Nacional"],
+  // 판정자가 읽은 구단 이름도 이 사전으로 풀린다 — 항목이 없으면 프랑스 3부 구단으로 간 선수가 "아틀레티코 마드리드행"이 된다(운영)
+  "Paris 13 Atletico": ["Paris 13 Atletico", "Paris 13 Atlético"],
+  "Cercle Brugge": ["Cercle Brugge"],
+  "Defensor Sporting": ["Defensor Sporting"],
   "Queens Park Rangers": ["Queens Park Rangers", "QPR"],
   "Forest Green Rovers": ["Forest Green Rovers", "Forest Green"],
   "Newcastle Jets": ["Newcastle Jets"],

@@ -438,5 +438,67 @@
     "ko": "윌리엄 고메스",
     "birthYear": 2006,
     "nationality": "BRA"
+  },
+  "robin risser": {
+    "ko": "로뱅 리세르",
+    "position": "GK",
+    "birthYear": 2004,
+    "nationality": "FRA"
+  },
+  "yaya fofana": {
+    "ko": "야야 포파나",
+    "position": "MF"
+  },
+  "jaedon donkor": {
+    "ko": "제이든 돈커",
+    "position": "RW",
+    "birthYear": 2009,
+    "nationality": "ENG"
+  },
+  "justin ejodamen": {
+    "ko": "유스틴 에조다멘",
+    "position": "MF",
+    "birthYear": 2011
+  },
+  "yanis messaoudi": {
+    "ko": "야니스 메사우디",
+    "birthYear": 2009,
+    "nationality": "ALG"
+  },
+  "bismark owusu": {
+    "ko": "비스마르크 오우수",
+    "position": "RW",
+    "nationality": "ENG"
+  },
+  "hafiz gariba": {
+    "ko": "하피즈 가리바",
+    "position": "CB",
+    "nationality": "GHA"
+  },
+  "ignacio pereira": {
+    "ko": "이그나시우 페레이라",
+    "position": "ST",
+    "nationality": "BRA"
+  },
+  "jacob shilton": {
+    "ko": "제이컵 실턴",
+    "position": "CB",
+    "nationality": "ENG"
+  },
+  "kai urban": {
+    "ko": "카이 어번",
+    "position": "RB",
+    "birthYear": 2011,
+    "nationality": "SCO"
+  },
+  "eli udigbezi": {
+    "ko": "일라이 우디그베지",
+    "position": "GK"
+  },
+  "nicolas scotti": {
+    "ko": "니콜라스 스코티",
+    "position": "FW",
+    "birthYear": 2009,
+    "nationality": "URU"
   }
 }

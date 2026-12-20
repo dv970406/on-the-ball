@@ -193,6 +193,14 @@ const PLAYER_CASES = [
   { players: ["Dani Olmo"], text: "Dani Olmo is undergoing a medical at Barcelona ahead of his £40m move." },
   // 소유격 소속("Bournemouth's Alex Scott")은 걷는다
   { players: ["Alex Scott"], text: "Chelsea target Bournemouth's Alex Scott." },
+  // s로 끝나는 구단의 소유격 — 소속을 걷고 이름만 남긴다
+  { players: ["Yaya Fofana"], text: "Tottenham interested in Reims’ Yaya Fofana" },
+  { players: ["Robin Risser"], text: "Manchester City and Liverpool interested in RC Lens’ Robin Risser" },
+  // 오탐 — 따옴표가 붙은 구단 · 잘린 연령별 대표팀 · 출신 수식어 · 헤드라인 동사
+  { players: [], text: "Chelsea interested in Manchester United’ plans." },
+  { players: [], text: "Chelsea are interested in Italy Under-21 football." },
+  { players: ["Leonard Prescott"], text: "Bayern Munich goalkeeping prodigy Leonard Prescott, 17, with Chelsea among those interested in the New York-born Germany youth international." },
+  { players: [], text: "Transfer: Galatasaray Unwilling to Sell Osimhen to Manchester United" },
   // "as free agent"는 역할(에이전트)이 아니다
   { players: ["David Alaba"], text: "David Alaba joins Udinese on one year deal after leaving Real Madrid as free agent." },
   // 뒤의 역할어가 다른 사람(아르테타)의 것이다
@@ -418,6 +426,11 @@ const CLUB_CASES = [
   { text: "Messi extends with Inter Miami until 2028.", expect: ["Inter Miami"] },
   { text: "Queens Park Rangers loan Kim from Celtic.", expect: ["Queens Park Rangers", "Celtic"] },
   { text: "Atletico Mineiro sign striker from Santos.", expect: ["Atletico Mineiro"] },
+  // 짧은 별칭("Atletico"·"Brugge"·"Sporting")을 품은 다른 구단 — 악센트 표기도 같다
+  { text: "Ben Yedder signed for Paris 13 Atletico.", expect: ["Paris 13 Atletico"] },
+  { text: "Paris 13 Atlético sign the striker; Atletico want a winger.", expect: ["Paris 13 Atletico", "Atletico Madrid"] },
+  { text: "Cercle Brugge reject Club Brugge bid.", expect: ["Cercle Brugge", "Club Brugge"] },
+  { text: "Defensor Sporting sell the midfielder to Sporting.", expect: ["Defensor Sporting", "Sporting CP"] },
   { text: "Deportivo Alaves reach agreement with Real Madrid.", expect: ["Alaves", "Real Madrid"] },
   { text: "Deportivo Cali sign winger.", expect: ["Deportivo Cali"] },
   { text: "El director deportivo del club habló.", expect: [] },
