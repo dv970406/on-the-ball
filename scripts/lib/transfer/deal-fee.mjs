@@ -35,12 +35,15 @@ export function feeFor(r, key, storySentences, memo) {
   return fee ? { ...fee, kind: null } : null;
 }
 
-/** 이적료 — 최신 보도의 값 + 같은 통화의 직전 다른 값 + 같은 통화 보도 범위 */
+/**
+ * 이적료 — 최신 보도의 값 + 직전 다른 값 + 보도 범위. 직전·범위는 **통화와 성격이 같은** 금액끼리만 본다 — 바이아웃 €60m 뒤의 평가액 €40m은
+ * 값이 내린 것이 아니다.
+ */
 export function resolveFee(items) {
   const withFee = items.filter((it) => it.fee);
   if (!withFee.length) return { fee: null, prev: null, low: null, high: null };
   const latest = withFee.at(-1).fee;
-  const same = withFee.map((it) => it.fee).filter((f) => f.currency === latest.currency);
+  const same = withFee.map((it) => it.fee).filter((f) => f.currency === latest.currency && (f.kind ?? null) === (latest.kind ?? null));
   const prev = [...same].reverse().slice(1).find((f) => f.amount !== latest.amount)?.amount ?? null;
   const amounts = same.map((f) => f.amount);
   return { fee: latest, prev, low: Math.min(...amounts), high: Math.max(...amounts) };
@@ -87,7 +90,7 @@ export function feeKindAllowed(form, kind) {
  * 지난 때를 혼자서 말하는 표현. ⚠ "in the January window"·"over the summer"는 여기 없다 — 앞으로의 일("are planning a £60m bid
  * in the January transfer window"·"will table a £60m bid over the summer")에도 그대로 쓰여, 과거 동사와 함께일 때만 지난 때다(`AMBIGUOUS_TIME_EN`).
  */
-const PAST_TIME_EN = /\b(?:last\s+(?:summer|season|year|window|january|winter|month)|earlier\s+(?:this|in\s+the)\s+(?:year|summer|window|month)|back\s+in|(?:a|one|two|three|four|\d+)\s+(?:years?|months?)\s+ago|previous(?:ly)?|this\s+past\s+summer)\b/giu;
+const PAST_TIME_EN = /\b(?:last\s+(?:summer|season|year|window|january|winter|month)|earlier\s+(?:this|in\s+the)\s+(?:year|summer|window|month)|back\s+in|(?:a|one|two|three|four|\d+)\s+(?:years?|months?)\s+ago|previous(?:ly)?|this\s+past\s+summer|already\s+(?:rejected|turned\s+down|knocked\s+back|rebuffed)|(?:summer|january|winter)\s+signing(?=\s+from)|(?:summer|january|winter)\s+(?:switch|move|deal|transfer)(?=\s+collapsed))\b/giu;
 /** 앞으로의 일일 수 있는 때 — 달 이름("in January")·창("in the summer window")·"over the summer". 과거 동사와 함께일 때만 지난 때다 */
 const AMBIGUOUS_TIME_EN = /\b(?:(?:in|during|since)\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)|in\s+the\s+(?:summer|january|winter)\s+(?:transfer\s+)?window|(?:over|during|in)\s+the\s+summer)\b/giu;
 const PAST_DEAL_VERB = /\b(?:had|was|were|been)\b[^.]{0,80}?\b(?:rejected|knocked\s+back|turned\s+down|snubbed|refused|rebuffed)\b|\b(?:paid|spent|splashed|forked\s+out|bought\s+him|signed\s+him)\b/iu;
@@ -97,7 +100,7 @@ const PAST_DEAL_VERB = /\b(?:had|was|were|been)\b[^.]{0,80}?\b(?:rejected|knocke
  * 같은 문장의 다른 금액이 더 가까우면 거리와 무관하게 그 금액의 것이다(`nearestMoney`).
  */
 const PAST_CUE_WORDS = 10;
-const PAST_TIME_KO = /지난\s?(?:여름|겨울|시즌|해|\d+\s?월|이적\s?시장|이적\s?창)|작년|지난해|당시|과거/gu;
+const PAST_TIME_KO = /지난\s?(?:여름|겨울|시즌|해|창|\d+\s?월|이적\s?시장|이적\s?창)|작년|지난해|당시|과거/gu;
 /** 절 나누기 — 지난 제안과 지금의 관심이 한 문장에 함께 나온다("had a £64m offer knocked back in July but their interest remains") */
 const CLAUSE_EN = /[,;:—–]|\s(?:but|while|whereas|although|though|however)\s/iu;
 const CLAUSE_KO = /[,，.;]|(?:으나|지만|는데)\s/u;
@@ -224,8 +227,13 @@ function isPastFee(r, fee, sentences) {
   if (r.summary_ko) for (const clause of r.summary_ko.split(CLAUSE_KO)) if (pastCueOnAmountKo(clause, fee)) return true;
   return false;
 }
+/** "… offer from Roma" — 제안한 쪽이 문장에 적혀 있으면 그 구단만 낸 구단이다(뒤에 나열된 관심 구단은 내지 않았다) */
+const OFFER_FROM = /\b(?:offer|bid|proposal|approach)s?\s+from\s+([^,.;]{2,60})/iu;
 /** 그 금액을 낸 구단 — 금액 문장에 나온 구단(출발 구단 빼고). 없으면 그 보도 판정의 행선지 · 관심 구단이 하나뿐이면 그 구단 */
 function feePayers(r, sentences, sellers, memo) {
+  const clubsIn = (text) => memo.extract(text).clubs.map((c) => canonicalClubName(c)).filter((c) => !sellers.has(c));
+  const offered = sentences.flatMap((s) => clubsIn(s.match(OFFER_FROM)?.[1] ?? ""));
+  if (offered.length) return new Set(offered);
   const named = new Set(sentences.flatMap((s) => memo.extract(s).clubs).map((c) => canonicalClubName(c)).filter((c) => !sellers.has(c)));
   if (named.size) return named;
   const fallback = r.verdict_to ?? (r.verdict_suitors?.length === 1 ? r.verdict_suitors[0] : null);
@@ -246,6 +254,8 @@ export function dealFee(it, ctx, memo) {
     const sellers = new Set([...ctx.sellers, it.row.verdict_from].filter(Boolean));
     const payers = feePayers(it.row, sentences, sellers, memo);
     if (!ctx.target || !payers.has(ctx.target)) return null;
+    // 조항 금액은 그 임대의 것이다 — 다른 구단이 지금 임대로 쓰는 선수면 그 구단과 맺은 조항이다
+    if (fee.kind === "buy_clause" && it.row.verdict_loan_club && it.row.verdict_loan_club !== ctx.target) return null;
   }
   return fee;
 }

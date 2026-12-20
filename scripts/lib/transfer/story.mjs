@@ -4,6 +4,7 @@
  * 순수 함수뿐이다. 둘이 각자 문장을 나누면 같은 원문에서 다른 문장 집합을 보게 되어
  * 글의 소속팀과 보드의 출발 구단이 갈린다.
  */
+import { foldLatin } from "./player-key.mjs";
 import { escapeRe } from "./util.mjs";
 
 /** 진전 순서 — 죽은 단계(결렬·부인)는 여기 없다(따로 다룬다) */
@@ -18,9 +19,9 @@ export const isDead = (stage) => DEAD.includes(stage);
 /** 여러 선수를 한데 모은 가십 칼럼 — 한 선수의 이야기로 읽으면 남의 구단·금액이 섞인다 */
 /**
  * 재계약·첫 프로 계약 — 같은 구단에 남는 계약이라 이적이 아니다. 소속·행선지를 못 읽었는데 이 표현이 있으면
- * 이적 기사로 보지 않는다.
+ * 이적 기사로 보지 않는다. ⚠ "renewed their interest"는 관심을 다시 보인 것이지 재계약이 아니다.
  */
-export const RENEWAL = /\b(?:new (?:long-term |long term |multi-year |improved |bumper )?(?:deal|contract)|contract extension|extends?|extension|renew(?:s|ed|al)?|stay(?:s)? at|(?:first )?professional (?:contract|deal)|first senior (?:deal|contract))\b/i;
+export const RENEWAL = /\b(?:new (?:long-term |long term |multi-year |improved |bumper )?(?:deal|contract)|contract extension|extends?|extension|renew(?:s|ed|al)?(?!\s+(?:[\w'’]+\s+){0,2}(?:interest|pursuit|bid|approach|move|push|efforts?|attempts?|contacts?)\b)|stay(?:s)? at|(?:first )?professional (?:contract|deal)|first senior (?:deal|contract))\b/i;
 
 /** 가십 칼럼에서 나눈 항목 행의 표지 — 칼럼 external_id 뒤에 붙는다(`roundup.mjs`) */
 export const ITEM_MARK = "#item-";
@@ -55,5 +56,22 @@ export function cleanBody(r) {
 export const sentencesOf = (text) => text.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
 
 
-/** 키워드가 **단어로** 나오는가 — 부분 일치("Read" ↔ "already")는 다른 이야기를 섞는다 */
-export const mentionRe = (keyword) => new RegExp(`(?<![\\p{L}])${escapeRe(keyword)}(?![\\p{L}])`, "iu");
+/** 기본 글자 → 악센트가 붙은 꼴까지 받는 글자 묶음("i" → "[iìíîï…]") — 라틴 확장 영역을 한 번 훑어 만든다 */
+const ACCENTED = new Map();
+for (let code = 0xc0; code <= 0x24f; code++) {
+  const ch = String.fromCodePoint(code);
+  const base = foldLatin(ch.normalize("NFD").replace(/\p{M}/gu, "")).toLowerCase();
+  if (/^[a-z]$/u.test(base)) ACCENTED.set(base, (ACCENTED.get(base) ?? "") + ch);
+}
+/**
+ * 키워드가 **단어로** 나오는가 — 부분 일치("Read" ↔ "already")는 다른 이야기를 섞는다.
+ * 악센트·하이픈 차이는 같은 이름이다("Aït-Nouri" ↔ "Ait Nouri", "Højbjerg" ↔ "Hojbjerg") — 갈라 보면 매체마다 다르게 적은 선수의 문장을 놓쳐
+ * 그 보도가 딜에서 빠졌다.
+ */
+export const mentionRe = (keyword) => {
+  const body = [...foldLatin(String(keyword).normalize("NFD").replace(/\p{M}/gu, ""))]
+    .map((ch) => (/[\s\-‐‑]/u.test(ch) ? "[\\s\\-‐‑]" : ACCENTED.has(ch.toLowerCase()) ? `[${ch}${ACCENTED.get(ch.toLowerCase())}]` : escapeRe(ch)))
+    .join("");
+  // 원래 표기도 함께 받는다 — ß·æ처럼 두 글자로 펴지는 글자는 편 꼴만 찾으면 자기 원문과도 맞지 않는다
+  return new RegExp(`(?<![\\p{L}])(?:${body}|${escapeRe(String(keyword))})(?![\\p{L}])`, "iu");
+};

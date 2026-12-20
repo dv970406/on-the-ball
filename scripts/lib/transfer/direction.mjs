@@ -32,7 +32,8 @@ export const DEST = [
   // 문장 주어 + 확정 동사 — "Arsenal confirm …", "Watford confirm X has joined"
   P(String.raw`^[^\p{L}]*${TAG}${NAME}\s+(?:have\s+|has\s+)?${VERB}`, true),
   // "X joins <구단>" — "joined from"은 소속팀 쪽이라 뺀다
-  P(String.raw`\bjoin(?:s|ed|ing)?\s+(?!from\b)${NAME}`, true),
+  // "has joined Arsenal in monitoring X"는 그 구단과 **함께 지켜본다**는 말이지 합류가 아니다
+  P(String.raw`\bjoin(?:s|ed|ing)?\s+(?!from\b)${NAME}(?!\s+in\s+(?:the\s+(?:race|hunt|chase|battle|pursuit)|(?:keeping|monitoring|tracking|chasing|pursuing|targeting|eyeing|watching|wanting|showing|being|seeking)\b))`, true),
   P(String.raw`\bsign(?:s|ed|ing)?\s+for\s+${NAME}`, true),
   P(String.raw`\b(?:to|move to|new)\s+${NAME}`, false),
   P(String.raw`\bat\s+${NAME}`, false),

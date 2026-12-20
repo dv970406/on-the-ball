@@ -9,13 +9,14 @@ const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 
 /**
  * 기간과 만료가 **같은 문장**에 함께 나온 것을 먼저 쓴다(최신 우선). 없으면 하나만 있는 문장.
+ * ⚠ "N-year" 뒤에 계약을 말하는 낱말이 와야 기간이다 — "five-year announcement"·"one year after"·"one-year extension option"이 계약 기간이 됐다.
  * ⚠ 서로 다른 문장의 기간과 만료를 조합하지 않는다 — 다른 선수의 "2030년까지"가 붙었다(QA).
  * @returns {{ years: number | null, untilYear: number | null, untilMonth: number | null } | null}
  */
 export function parseContract(sentences) {
   const parsed = [...sentences].reverse().map((s) => ({
-    years: s.match(/\b(one|two|three|four|five|six|\d)[- ]year\b/i),
-    until: s.match(/\buntil (?:(January|February|March|April|May|June|July|August|September|October|November|December) (?:\d{1,2},? )?)?(20\d{2})\b/),
+    years: s.match(/\b(one|two|three|four|five|six|\d)[- ]year(?:[\s-]+(?!extension|option)[a-z]+){0,2}[\s-]+(?:deal|contract|agreement)\b(?!\s+(?:extension|option))/i),
+    until: s.match(/\buntil (?:the )?(?:(?:end of|summer(?: of)?) )?(?:(January|February|March|April|May|June|July|August|September|October|November|December) (?:\d{1,2},? )?)?(20\d{2})\b/),
   }));
   const hit = parsed.find((x) => x.years && x.until) ?? parsed.find((x) => x.years || x.until);
   if (!hit) return null;

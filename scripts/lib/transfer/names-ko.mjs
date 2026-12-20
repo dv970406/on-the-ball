@@ -65,6 +65,20 @@ const NEVER_CHECKED = "1970-01-01T00:00:00.000Z";
  */
 export function createNameBook({ players = {}, clubs = {}, cache = [] } = {}) {
   const cached = new Map(cache.map((r) => [`${r.kind}:${r.key}`, r]));
+  /*
+   * 같은 위키데이터 항목에 이름이 둘 이상인 사전 밖 구단("São Paulo"·"São Paulo FC") → 대표 이름 하나. 사전 밖 구단은 원문 표기가 곧 코드라
+   * 매체의 표기마다 다른 구단이 됐다. 대표는 별칭 사전의 정규명 → 사람 표기가 있는 이름 → 짧은 이름 → 코드포인트 순이다.
+   */
+  const clubIds = new Map();
+  for (const r of cache) if (r.kind === "club" && r.wikidata_id) (clubIds.get(r.wikidata_id) ?? clubIds.set(r.wikidata_id, []).get(r.wikidata_id)).push(r.key);
+  const clubRep = new Map();
+  for (const list of clubIds.values()) {
+    if (list.length > 1) {
+      const rank = (k) => [isKnownClub(k) ? 0 : 1, clubs[k] ? 0 : 1, k.length];
+      const [rep] = [...list].sort((a, b) => { const [x, y] = [rank(a), rank(b)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (a < b ? -1 : 1); });
+      for (const k of list) clubRep.set(k, rep);
+    }
+  }
   const titleCase = (key) => key.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
   return {
     /**
@@ -102,6 +116,10 @@ export function createNameBook({ players = {}, clubs = {}, cache = [] } = {}) {
     isVerifiedPlayer: (key) => Boolean(players[key]) || Boolean(cached.get(`player:${key}`)?.wikidata_id),
     /** 사전 밖 구단 이름이 위키데이터에서 축구 클럽으로 확인됐는가 — 판정자가 읊은 구단명을 받을지 가른다 */
     isVerifiedClub: (canonical) => Boolean(cached.get(`club:${canonical}`)?.wikidata_id),
+    /** 같은 구단의 대표 이름 — 위키데이터 항목이 같은 이름들을 하나로 모은다(위 `clubRep`). 모르는 이름은 그대로다 */
+    clubRepresentative: (canonical) => clubRep.get(canonical) ?? canonical,
+    /** 확인된 선수의 위키데이터 항목 — 이름 표기가 갈린 같은 선수를 알아보는 데 쓴다 */
+    playerId: (key) => cached.get(`player:${key}`)?.wikidata_id ?? null,
     /** 캐시 행 그대로(있으면) — 캐시에 덧쓸 때 기존 값을 보존하는 데 쓴다 */
     entry: (kind, key) => cached.get(`${kind}:${key}`) ?? null,
     /**
@@ -432,8 +450,6 @@ export async function lookupAndCache(supabase, names, { fetchImpl = fetch, limit
   return out;
 }
 
-/** 정규식 이스케이프 */
-
 /** 이름 뒤에 붙는 조사 — 받침에 따라 모양이 바뀌는 것만 잡는다(바꿔 붙인다) */
 const JOSA_PAIR = { 이: ["이", "가"], 가: ["이", "가"], 은: ["은", "는"], 는: ["은", "는"], 을: ["을", "를"], 를: ["을", "를"], 과: ["과", "와"], 와: ["과", "와"] };
 /** 조사 뒤에 이어 붙는 조사("홀란과**의**"·"홀란과**도**") — 그 뒤가 낱말 끝이면 앞 조사도 이름에 딸린 조사다 */
@@ -444,8 +460,11 @@ const JOSA = `(?:(이|가|은|는|을|를|과|와|으로|로)${WORD_END})?`;
 /** 새 표기의 받침에 맞춘 조사 */
 function josaFor(word, josa) {
   const code = word.codePointAt(word.length - 1) - 0xac00;
-  if (code < 0 || code > 11171) return josa;
-  const jong = code % 28;
+  // 영문·숫자로 끝나는 이름("PSG")은 마지막 글자를 읽는 소리로 본다 — 받침이 있는 것은 L·M·N·R과 0·1·3·6·7·8이고 그중 ㄹ은 L·R·1·7·8이다
+  const last = word.at(-1);
+  const spoken = /[LMNR013678]/iu.test(last) ? (/[LR178]/iu.test(last) ? 8 : 1) : /[A-Za-z\d]/u.test(last) ? 0 : null;
+  if ((code < 0 || code > 11171) && spoken === null) return josa;
+  const jong = spoken ?? code % 28;
   const pair = JOSA_PAIR[josa];
   if (pair) return jong ? pair[0] : pair[1];
   return jong && jong !== 8 ? "으로" : "로";
@@ -463,6 +482,19 @@ function swapName(text, a, b, protect, short) {
   const name = `${head}${escapeRe(a)}${JOSA}${tail}`;
   const re = new RegExp(guards.length ? `(${guards.join("|")})|${name}` : `()${name}`, "gu");
   return text.replace(re, (m, kept, josa) => (kept ? m : b + (josa ? josaFor(b, josa) : "")));
+}
+
+/** 글 속의 영문 이름을 한국어 표기로 바꾸고 바로 뒤의 조사를 맞춘다("Real Madrid와" → "레알 마드리드와") — 영문 낱말 경계에서만 바꾼다 */
+export const replaceName = (text, from, to) => replacePhrases(text, escapeRe(from), () => to);
+
+/** `replaceName`의 구절판 — 정규식(`source`)에 맞은 구절마다 `pick(구절)`이 준 이름으로 바꾼다. null이면 그 자리는 그대로 둔다 */
+export function replacePhrases(text, source, pick) {
+  const re = new RegExp(`(?<![\\p{Script=Latin}\\p{M}])(?<phrase>${source})(?![\\p{Script=Latin}\\p{M}])(?<josa>${JOSA})`, "gu");
+  return text.replace(re, (whole, ...args) => {
+    const { phrase, josa } = args.at(-1);
+    const to = pick(phrase);
+    return to === null ? whole : to + (josa ? josaFor(to, josa) : "");
+  });
 }
 
 /**

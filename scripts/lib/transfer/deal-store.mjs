@@ -18,6 +18,7 @@ const NEWS = "transfer_news";
 const DEALS = "transfer_deal";
 const CLUBS = "transfer_club";
 const SUITORS = "transfer_deal_suitor";
+const WATCHES = "transfer_deal_watch";
 
 /**
  * 범위 안에서 파생이 볼 행 — id 키셋으로 끝까지 읽는다(`max_rows`에 기대지 않는다 — pipeline.mjs와 같은 이유).
@@ -33,7 +34,7 @@ const SUITORS = "transfer_deal_suitor";
  * ⚠ `attribution`·`attributed_to`는 판정 뒤 접기(`foldEchoes` — 같은 신문을 인용한 항목·원보도 우선)가 읽는다. 빠지면 테스트 픽스처에서만 돌고 운영에서는 조용히 꺼진다.
  */
 /** 파생이 저장된 딜에서 보는 값(`existingKeys`) — 운영 파생과 이름 정비(`names-todo`)가 같은 판단을 하게 한 곳에 둔다 */
-export const storedDealSnapshot = (d) => ({ stage: d.stage, settled_at: d.settled_at, form: d.form, loan_clause: d.loan_clause, to_club_code: d.to_club_code });
+export const storedDealSnapshot = (d) => ({ stage: d.stage, settled_at: d.settled_at, form: d.form, loan_clause: d.loan_clause, to_club_code: d.to_club_code, id: d.id, has_user_data: Boolean(d.comments?.length || d.predictions?.length) });
 
 export const ROW_COLUMNS = `id, source_id, external_id, url, stage, players, clubs, body, published_at, relevance, deal_id, attribution, attributed_to, ${VERDICT_VALUE_COLUMNS.join(", ")}, verdict_at, verdict_model, verdict_prompt, verdict_input, verdict_article_chars, verdict_attempts, summary_ko`;
 
@@ -124,7 +125,7 @@ async function findOrphanDeals(supabase, keep) {
   const deals = await readAll(
     supabase,
     DEALS,
-    "id, deal_key, player, refs:transfer_news!deal_id(id), comments:transfer_deal_comment!deal_id(id), predictions:transfer_deal_prediction!deal_id(deal_id)",
+    "id, deal_key, player, stage, settled_at, refs:transfer_news!deal_id(id), comments:transfer_deal_comment!deal_id(id), predictions:transfer_deal_prediction!deal_id(deal_id)",
     "id",
     (q) =>
       q
@@ -140,6 +141,30 @@ async function findOrphanDeals(supabase, keep) {
   };
 }
 
+/** 관심을 한 번에 옮기는 건수 — 삭제가 사용자 id를 URL에 싣는다. uuid 300개면 414로 거절돼 옮기기가 매시 실패한다(실측) */
+const WATCH_PAGE = 100;
+/**
+ * 합쳐진 옛 딜들의 관심을 새 딜로 옮긴다(이미 담은 사람은 그대로) — 실패 문구 또는 null.
+ * ⚠ 옮긴 뒤 옛 줄을 지운다 — 남겨 두면 댓글·예측 때문에 남은 옛 딜에서 매시 다시 복사돼, 사용자가 뺀 관심이 되살아난다.
+ */
+async function moveWatches(supabase, fromKeys, toId) {
+  const { data: old, error: dealErr } = await supabase.from(DEALS).select("id").in("deal_key", fromKeys);
+  if (dealErr) return dealErr.message;
+  if (!old.length) return null;
+  for (const { id } of old) {
+    for (;;) {
+      const { data: watches, error: readErr } = await supabase.from(WATCHES).select("user_id, created_at").eq("deal_id", id).order("user_id").limit(WATCH_PAGE);
+      if (readErr) return readErr.message;
+      if (!watches.length) break;
+      const { error } = await supabase.from(WATCHES).upsert(watches.map((w) => ({ user_id: w.user_id, deal_id: toId, created_at: w.created_at })), { onConflict: "user_id,deal_id", ignoreDuplicates: true });
+      if (error) return error.message;
+      const { error: delErr } = await supabase.from(WATCHES).delete().eq("deal_id", id).in("user_id", watches.map((w) => w.user_id));
+      if (delErr) return delErr.message;
+    }
+  }
+  return null;
+}
+
 /**
  * 저장된 딜 전부(`id` + 파생이 쓰는 컬럼) — 파생의 `existingKeys`(저장된 단계·결과 시각)가 쓴다.
  * ⚠ `writeDeals`의 대조에는 **넘기지 않는다** — 실행 초반에 읽은 값이라 판정 단계(수 분) 동안 다른 쓰기(사람이 돌린 `--derive-only`
@@ -148,7 +173,10 @@ async function findOrphanDeals(supabase, keep) {
  * @returns {Promise<Map<string, object>>} deal_key → 저장된 행
  */
 async function loadStoredDeals(supabase) {
-  return new Map((await readAll(supabase, DEALS, `id, ${DEAL_COLUMNS.join(", ")}`, "deal_key")).map((d) => [d.deal_key, d]));
+  // 댓글·예측이 달렸는가 — 같은 선수의 딜이 여럿 저장돼 있을 때 남길 딜을 고른다(`deriveDeals`의 `ownKey`)
+  const stored = await readAll(supabase, DEALS, `id, ${DEAL_COLUMNS.join(", ")}, comments:transfer_deal_comment!deal_id(id), predictions:transfer_deal_prediction!deal_id(deal_id)`, "deal_key", (q) =>
+    q.limit(1, { referencedTable: "comments" }).limit(1, { referencedTable: "predictions" }));
+  return new Map(stored.map((d) => [d.deal_key, d]));
 }
 
 /**
@@ -185,7 +213,7 @@ export async function writeDeals(supabase, derived, rows, opts = {}) {
     if (error) throw new Error(`딜 조회 실패: ${error.message}`);
     for (const d of data) stored.set(d.deal_key, d);
   }
-  const dealRows = derived.deals.map(({ rowIds: _rowIds, suitorCodes: _suitorCodes, ...d }) => d);
+  const dealRows = derived.deals.map(({ rowIds: _rowIds, suitorCodes: _suitorCodes, mergedKeys: _mergedKeys, ...d }) => d);
   const changedDeals = dealRows.filter((d) => !stored.has(d.deal_key) || !sameRow(DEAL_COLUMNS, stored.get(d.deal_key), d));
   const dealUp = await upsertRows(supabase, DEALS, changedDeals.map((d) => ({ ...d, updated_at: now })), { onConflict: "deal_key" }, { log });
   stats.deals = dealUp.saved.length;
@@ -255,8 +283,29 @@ export async function writeDeals(supabase, derived, rows, opts = {}) {
     stats.unlinked += ids.length;
   }
 
+  // 이름 표기가 갈려 있던 같은 선수의 딜이 하나로 모이면 옛 딜은 보도가 끊겨 아래에서 지워진다 — 걸려 있던 관심을 먼저 옮긴다(cascade로 사라진다).
+  // 옮기지 못했으면 옛 딜을 이번에는 지우지 않는다(다음 실행이 다시 옮긴다)
+  const holdKeys = new Set();
+  for (const deal of derived.deals.filter((d) => d.mergedKeys?.length)) {
+    const id = idByKey.get(deal.deal_key);
+    const failed = id == null ? "딜 저장 실패" : await moveWatches(supabase, deal.mergedKeys, id);
+    if (failed) {
+      stats.failed++;
+      for (const k of deal.mergedKeys) holdKeys.add(k);
+      log.error(`✗ 관심 옮기기 실패(${deal.player}): ${failed}`);
+    }
+  }
+
   // 어떤 보도 행도 가리키지 않는 딜만 지운다(관심은 cascade, 댓글·예측이 걸린 딜은 남긴다 — findOrphanDeals 주석)
-  const { orphans, kept } = await findOrphanDeals(supabase, new Set([...savedKeys, ...unsavedKeys]));
+  const { orphans, kept } = await findOrphanDeals(supabase, new Set([...savedKeys, ...unsavedKeys, ...holdKeys]));
+  // 합쳐졌지만 댓글·예측 때문에 남는 옛 딜 — 단계·결과 시각을 남는 딜과 맞춘다. 루머에 멎어 있으면 이적이 성사돼도 그 딜의 예측이 불발로 채점된다
+  for (const deal of derived.deals.filter((d) => d.mergedKeys?.length)) {
+    const twins = kept.filter((d) => deal.mergedKeys.includes(d.deal_key) && (d.stage !== deal.stage || Date.parse(d.settled_at ?? 0) !== Date.parse(deal.settled_at ?? 0))).map((d) => d.id);
+    if (twins.length) {
+      const { error } = await supabase.from(DEALS).update({ stage: deal.stage, settled_at: deal.settled_at }).in("id", twins);
+      if (error) { stats.failed++; log.error(`✗ 합쳐진 옛 딜의 단계 맞추기 실패(${deal.player}): ${error.message}`); }
+    }
+  }
   for (const d of kept) log.warn(`⚠ 보도가 끊겼지만 댓글·예측이 있어 남긴 딜: ${d.player} (${d.deal_key})`);
   for (const d of orphans) {
     const { error: delErr } = await supabase.from(DEALS).delete().eq("id", d.id);

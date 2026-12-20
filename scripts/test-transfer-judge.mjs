@@ -180,6 +180,7 @@ const BODY = "Udinese have reached a verbal agreement with David Alaba! Austrian
   check("금액 — 원문 표기 읽기(£60m · €30.57m · £500k · €500,000 · 60 million euros)", eq(moneyMentions("£60m, €30.57m, £500k, €500,000, 60 million euros").map((m) => `${m.amount}${m.currency}`), ["60GBP", "30.57EUR", "0.5GBP", "0.5EUR", "60EUR"]));
   check("금액 — 단위 없는 작은 수(주급·등번호)는 금액이 아니다", moneyMentions("£80 shirt").length === 0);
   check("금액 — 범위는 두 끝을 모두 금액으로 읽는다(€20-25m · £40m-£50m)", ["20EUR", "25EUR", "40GBP", "50GBP"].every((k) => moneyMentions("a valuation of €20-25m, or £40m-£50m").some((m) => `${m.amount}${m.currency}` === k)));
+  check("금액 — 자릿수만 말한 금액(seven-figure)은 값이 아니다", judgeFee({ amount: 1, currency: "GBP", kind: "fee" }, "Manchester United expected to receive seven-figure fee for JJ Gabriel") === null);
   check("금액 — 범위의 높은 값을 판정자가 적으면 받는다", eq(judgeFee({ amount: 25, currency: "EUR", kind: "valuation" }, "a valuation of €20-25m"), { amount: 25, currency: "EUR", kind: "valuation" }));
 
   const HAALAND = "Chelsea, Arsenal and Bayern Munich are among the teams interested in Haaland.";
@@ -853,7 +854,7 @@ check("요약 — 금액 단위 낱말을 기호로 접는다(€45million·£64
   const { detectClubs } = await import("./lib/transfer/clubs.mjs");
   const clubKo = (raw) => ({ "Sporting CP": "스포르팅 CP", "West Bromwich Albion": "웨스트 브로미치" })[detectClubs(raw)[0]] ?? null;
   const out = localizeSummary("Sporting CP 소속 곤살루 이나시우를 두고 €40m 제안을 Sporting이 수락했다. David Alaba와 City는 그대로.", { clubKo });
-  check("요약 — 원출력 구단 칸 밖의 영문 구단명도 사전으로 풀리면 한국어로", out === "스포르팅 CP 소속 곤살루 이나시우를 두고 €40m 제안을 스포르팅 CP이 수락했다. David Alaba와 City는 그대로.", out);
+  check("요약 — 원출력 구단 칸 밖의 영문 구단명도 사전으로 풀리면 한국어로", out === "스포르팅 CP 소속 곤살루 이나시우를 두고 €40m 제안을 스포르팅 CP가 수락했다. David Alaba와 City는 그대로.", out);
 }
 
 {
@@ -871,6 +872,8 @@ check("요약 — 금액 단위 낱말을 기호로 접는다(€45million·£64
   const { detectClubs } = await import("./lib/transfer/clubs.mjs");
   const clubKo = (raw) => ({ Everton: "에버턴", Bologna: "볼로냐" })[detectClubs(raw)[0]] ?? null;
   const out = localizeSummary("첼시가 Everton Soares 영입에 나섰다. Bologna Rangers와 Everton도 관심.", { clubKo });
+  check("요약 — 영문 약칭으로 끝나는 이름 뒤의 조사를 맞춘다", localizeSummary("Paris Saint-Germain이 제안했다.", { rawClubs: ["Paris Saint-Germain"], clubKo: () => "PSG" }) === "PSG가 제안했다.");
+  check("요약 — HTML 태그를 걷는다", judgeSummary("첼시가 <b>존 도</b> 영입에 나섰다.", {}).text === "첼시가 존 도 영입에 나섰다.", judgeSummary("첼시가 <b>존 도</b> 영입에 나섰다.", {}).text);
   check("요약 — 구단 이름을 품은 다른 구절(선수 이름)은 바꾸지 않는다", out === "첼시가 Everton Soares 영입에 나섰다. Bologna Rangers와 에버턴도 관심.", out);
 }
 {

@@ -7,7 +7,7 @@ import { detectClubs, isClubName } from "./clubs.mjs";
 import { FROM, collectVotes } from "./direction.mjs";
 import { personName } from "./extract.mjs";
 import { FEE_CURRENCIES, FEE_KINDS, JUDGE_STAGES, LOAN_CLAUSES, LOAN_FEE_KINDS, LOAN_FORMS, MOVE_FORMS, SUITORS_MAX } from "./judge-prompt.mjs";
-import { loadGlossary, renameInSummary } from "./names-ko.mjs";
+import { loadGlossary, renameInSummary, replaceName, replacePhrases } from "./names-ko.mjs";
 import { normalizePlayer } from "./player-key.mjs";
 import { DEAD, RENEWAL, isRoundupItem } from "./story.mjs";
 import { DAY_MS, escapeRe, HOUR_MS, MAX_FEE_M, sameAmount } from "./util.mjs";
@@ -156,7 +156,7 @@ export function koNameOf(v, corrections) {
  * 요약의 기계적 손질 — 교정표(한국어 → 한국어)로 적을 수 없는 것. "시티行"(한자 行 → 행)과, 용어 표기를 괄호로 되풀이한
  * "확정되었으며(이적 확정)"이 운영에 나갔다.
  */
-const tidySummary = (text) => text.replace(/(?<=[가-힣A-Za-z])行/gu, "행").replace(/(확정[가-힣]*)\s?\(이적 확정\)/gu, "$1").replace(MONEY_WORD, (_, cur, n, unit) => `${cur}${n}${MONEY_UNIT[unit.toLowerCase()]}`);
+const tidySummary = (text) => text.replace(/<\/?[a-z][^>]*>/giu, " ").replace(/\s+/gu, " ").trim().replace(/(?<=[가-힣A-Za-z])行/gu, "행").replace(/(확정[가-힣]*)\s?\(이적 확정\)/gu, "$1").replace(MONEY_WORD, (_, cur, n, unit) => `${cur}${n}${MONEY_UNIT[unit.toLowerCase()]}`);
 /**
  * 금액 단위 낱말을 기호로 접는다 — "€45million"·"£64 million"과 "£64m"이 같은 딜의 요약마다 섞였다(원문 표기를 그대로 옮기라는 지시
  * 때문에 매체마다 갈린다). 화면의 금액 칸이 쓰는 꼴(`m`·`bn`·`k`)로 맞춘다.
@@ -169,7 +169,7 @@ const MONEY_UNIT = { million: "m", mn: "m", billion: "bn", thousand: "k" };
  * 금액 등"이라는 지시를 채우려고 모델이 없는 정보를 "없다"고 적었다(블라인드 채점: 새 요약의 12%, 옛 요약 1%).
  * ⚠ "이적료는 공개되지 않았다"(비공개 이적료)·"밝혀지지 않았다"는 보도가 말한 사실이라 걷지 않는다 — 원문·정보 부재를 말하는 표현만.
  */
-const META_SENTENCE = /원문(?!\s?에\s?따르면)|기사(?:에는|에서는)\s|(?:언급되지|명시되지)\s?않(?:는다|았다)|(?:기사|원문|본문|보도)(?:에는|에서는|에)\s[^.]*(?:나와 있지|나오지)\s?않(?:는다|았다)|언급(?:은|이) 없(?:다|었다)|정보(?:는|가) 없다/u;
+const META_SENTENCE = /원문(?!\s?에\s?따르면)|기사(?:에는|에서는)\s|(?:언급되지|명시되지)\s?않(?:는다|았다)|(?:기사|원문|본문|보도)(?:에는|에서는|에)\s[^.]*(?:나와 있지|나오지)\s?않(?:는다|았다)|언급(?:은|이) 없(?:다|었다)|정보(?:는|가) 없다|(?:금액|이적료|조건)(?:은|는|이|가)\s(?:[^.,]{0,12}\s)?나오지\s?않(?:는다|았다)/u;
 /** 메타 절이 쉼표 뒤 마지막 절로 붙은 경우("…분석이 나왔고, 금액은 언급되지 않았다.") — 앞 절의 "-고"를 "-다"로 맺는다 */
 const META_TAIL = /([가-힣])고,\s*(?:[^,.]*(?:언급되지|명시되지)|(?:기사|원문|본문|보도)[^,.]*(?:나와 있지|나오지))\s?않(?:는다|았다)\.?$/u;
 
@@ -228,6 +228,8 @@ export function judgeFee(fee, sentText) {
   const text = typeof fee.text === "string" ? fee.text.trim() : "";
   if (text && quotedIn(sentText, text)) {
     const read = moneyMentions(text);
+    // 자릿수만 말한 금액("seven-figure")은 값이 아니다 — 모델이 £1m로 지어 적었다
+    if (/\bfigures?\b/iu.test(text) && !read.length) return null;
     if (!read.length || read.some(same)) return { amount, currency: fee.currency, kind: fee.kind };
     return null;
   }
@@ -239,16 +241,16 @@ export function judgeFee(fee, sentText) {
  * 원문이 임대를 말하는 낱말 — 판정자가 적은 임대 형태·임대 상태·임대 금액은 이것이 원문에 있어야 받는다. 모델이 이적설을 "임대"로
  * 지어 적으면 딜에 없는 임대 표지가 붙는다(이름·구단·금액을 원문과 대조하는 것과 같은 원칙).
  */
-export const LOAN_CUE = /\b(?:loan(?:s|ed|ee|ees)?|on-loan|recall(?:s|ed|ing)?|cut short|spending the season at)\b|임대/iu;
+export const LOAN_CUE = /\b(?:loan(?:s|ed|ee|ees)?|on-loan|recall(?:s|ed|ing)?|cut short|spending the season at|parent club|option-to-buy)\b|임대/iu;
 /** 완전 이적 조항을 말하는 낱말 — 옵션·의무 표지는 이것이 원문에 있어야 받는다 */
-export const CLAUSE_CUE = /\b(?:option\s+to\s+(?:buy|sign|make)|(?:buy|purchase|buy-back|buyback)\s+option|option\s+(?:clause|of|worth|for|fee)|(?:with|an|the|includes?|including)\s+(?:an?\s+|the\s+)?option|obligat(?:ion|ory|ed)|mandatory|compulsory|buy(?:-|\s)?clause|purchase clause|permanent (?:deal|transfer|move|basis)|make (?:the|his|it|that) (?:move|deal|loan) permanent|made permanent|becomes? permanent)\b|옵션|의무/iu;
-/** 임대의 금액 — 임대 형태가 아닌 판정에서 이 성격의 금액은 받지 않는다 */
+export const CLAUSE_CUE = /\b(?:option[\s-]+to[\s-]+(?:buy|sign|make)|(?:buy|purchase|buy-back|buyback)\s+option|option\s+(?:clause|of|worth|for|fee)|(?:with|an|the|includes?|including)\s+(?:an?\s+|the\s+)?option|obligat(?:ion|ory|ed)|mandatory|compulsory|buy(?:-|\s)?clause|purchase clause|permanent (?:deal|transfer|move|basis)|make (?:the|his|it|that) (?:move|deal|loan) permanent|made permanent|becomes? permanent)\b|옵션|의무/iu;
 /** 조항(옵션·의무)이 붙을 수 있는 형태 — 조기 복귀에는 조항이 없다 */
 const CLAUSE_FORMS = new Set(["loan", "loan_convert", "loan_standing", "loan_extend"]);
 
 /**
  * 판정자가 적은 형태·임대 상태·조항 → 받을 값. 판정은 그대로 두고 **필드만** 버린다(금액 대조와 같은 원칙).
- * - 형태가 없으면 null(형태를 묻기 전의 옛 원출력 — 재생). 임대 형태인데 원문에 임대 낱말이 없으면 완전 이적으로 접는다.
+ * - 형태가 없으면 null(형태를 묻기 전의 옛 원출력 — 재생). 임대 형태인데 원문에 임대 낱말이 없으면 완전 이적으로 접는다 —
+ *   단 완전 영입 전환은 조항 낱말이 있으면 받는다("€6.5m deal by triggering the buy option clause"는 임대라고 쓰지 않아도 전환이다).
  * - 임대 상태(owner·at)는 원문에 임대 낱말이 있고 그 구단이 원문에 있을 때만. 둘이 같은 구단이면 at을 버린다.
  * - 조항은 조항이 붙는 형태이고 원문에 조항 낱말이 있을 때만.
  * @returns {{ form: string | null, owner: string | null, at: string | null, clause: string | null }}
@@ -256,7 +258,7 @@ const CLAUSE_FORMS = new Set(["loan", "loan_convert", "loan_standing", "loan_ext
 export function judgeLoan(obj, sentText) {
   const loanText = LOAN_CUE.test(sentText);
   let form = MOVE_FORMS.includes(obj?.form) ? obj.form : null;
-  if (form && LOAN_FORMS.includes(form) && !loanText) form = "permanent";
+  if (form && LOAN_FORMS.includes(form) && !loanText && !(form === "loan_convert" && CLAUSE_CUE.test(sentText))) form = "permanent";
   const status = obj?.on_loan && typeof obj.on_loan === "object" && loanText ? obj.on_loan : null;
   const owner = status ? clubMentionIn(status.owner, sentText) : null;
   let at = status ? clubMentionIn(status.at, sentText) : null;
@@ -370,7 +372,10 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
   // 한 토큰 이름("Haaland")은 전체 이름으로 풀리면 받는다(`fullNameFor`) — 사람 사전에 없는 한 토큰 이름을 통째로 버렸더니
   // 보드에 있는 선수의 보도까지 "선수 미특정"으로 지워졌다(운영: "이동 아님" 95건 중 놓친 5건의 4건).
   const mention = mentionIn(obj.player, sentText);
-  const found = player ?? personName(mention) ?? (mention ? fullNameFor(mention, sentText, names) : null);
+  const read = personName(mention) ?? (mention ? fullNameFor(mention, sentText, names) : null);
+  // 규칙이 뽑아 물은 이름이 확인되지 않은 선수이고("Old Trafford"·"Sports Switzerland") 모델이 읽은 이름은 확인된 선수면 모델을 따른다
+  const misread = player && read && names?.isVerifiedPlayer && !names.isVerifiedPlayer(normalizePlayer(player)) && names.isVerifiedPlayer(normalizePlayer(read));
+  const found = misread ? read : (player ?? read);
   // 이동이라는데 선수를 특정할 수 없는 글("South American star"·"£60m full-back")은 **영영 딜이 될 수 없다** — 판정 불가로 두면 24시간마다
   // 같은 글에 다시 물어 비용만 반복된다(감사: 판정 불가 18건 중 8건). 후보가 아니라는 뜻으로 not_move에 접고 표시만 남긴다.
   // 정규형이 비는 이름(키릴·아랍 문자 등 — 딜 키를 만들 수 없다)도 같다. 그대로 두면 판정 저장이 CHECK(선수 키 1자 이상)에 걸려 매시 다시 물린다
@@ -385,7 +390,8 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
   let to = clubMentionIn(obj.to, sentText);
   if (from && to && normalizeQuote(from) === normalizeQuote(to)) from = to = null; // 같은 구단이 양쪽에 오면 어느 쪽도 믿지 않는다
   let suitors = [...new Set((Array.isArray(obj.suitors) ? obj.suitors : []).map((s) => clubMentionIn(s, sentText)).filter((s) => s && s !== from && s !== to))].slice(0, SUITORS_MAX);
-  ({ to, suitors } = normalizeDestination({ to, suitors }, sentText));
+  const toldStage = JUDGE_STAGES.includes(obj.stage) ? obj.stage : null;
+  ({ to, suitors } = normalizeDestination({ to, suitors, stage: toldStage }, sentText));
   const loan = judgeLoan(obj, sentText);
   // 진행 중인 임대를 말한다면서 원문에 임대 낱말이 없다 — 새 움직임이 없다는 판정이라 이동 아님이다. 완전 이적으로 접으면 단계가 비어
   // 파생이 그 보도의 규칙 단계("합의 임박" 등)로 딜을 움직인다(가르나초의 진행 중 임대 기사가 그렇게 "합의 임박"이 됐다)
@@ -400,7 +406,7 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
   // 재계약의 것이다. 모델이 같은 기사를 어떤 날은 "부인", 어떤 날은 "합의"로 읽어 케인의 재계약이 다시 "합의 임박"이 됐다(운영 재판정).
   // 이적설 부인·루머로 읽은 판정(rumour·denied·collapsed)은 그대로 둔다 — 재계약이 복귀설을 끝낸다는 보도는 부인이 맞다.
   // 진행 중인 임대를 설명할 뿐인 글은 단계가 없다 — 모델이 단계를 적어도 버린다(파생이 그 보도로 딜의 단계를 움직이지 않는다)
-  const stage = loan.form === "loan_standing" ? null : JUDGE_STAGES.includes(obj.stage) ? obj.stage : null;
+  const stage = loan.form === "loan_standing" ? null : toldStage;
   // 임대 연장은 "extension"을 말해도 재계약이 아니다.
   // 관심 구단이 여럿인 이적설(행선지는 비어 있다)의 **제안**도 재계약이 아니다 — 근거 가운데 재계약 낱말이 없는 문장이 그 구단을 말하면
   // 제안은 그 구단의 것이다("rejected a new contract. Bids from Everton and Fulham"이 이동 아님으로 굳었다).
@@ -490,6 +496,8 @@ function hintsOtherSuitors(text, suitor) {
   return String(text).split(/(?<=[.!?])\s+|\n+/u).some((s) => normalizeQuote(s).includes(name) && PLURAL_CUE.test(s));
 }
 
+/** 상대가 한 구단으로 정해진 단계 — 협상은 여러 구단이 함께 하므로 뺀다 */
+const BID_STAGES = new Set(["offer", "personal_terms", "agreement", "medical", "here_we_go", "official"]);
 /**
  * 행선지 정규화 — 지시문("관심 구단이 하나뿐이면 to, 여럿이면 to는 null")을 모델이 **양방향으로** 어긴다
  * (감사 111건: 하나뿐인데 suitors에만 둔 것 7건, 여럿인데 첫 구단을 to로 확정한 것 2건). 지시문으로는 안 잡혀 코드가 정규화한다.
@@ -497,10 +505,12 @@ function hintsOtherSuitors(text, suitor) {
  * - to가 suitors 중 하나와 같은 나열에 묶여 있으면 관심 구단 중 하나일 뿐이다 → suitors 맨 앞으로 내린다.
  *   "Chelsea are monitoring X but may face competition from United and Liverpool"처럼 to가 나열 밖이면(주된 구단) 그대로 둔다.
  * - to 하나만 있고 원문이 그 구단을 "여러 구단 중 하나"(`STRICT_PLURAL_CUE`)로 말하면 관심 구단으로 내린다.
- * @param {{ to: string | null, suitors: string[] }} m 원문 표기(mentionIn을 지난 값)
+ * - 단계가 제안 이상이면 행선지를 내리지 않는다 — 제안·합의는 한 구단의 것이라, 다른 관심 구단과 나란히 적혔어도 그 구단이 상대다.
+ * @param {{ to: string | null, suitors: string[], stage?: string | null }} m 원문 표기(mentionIn을 지난 값)와 판정 단계
  */
-export function normalizeDestination({ to, suitors }, sentText) {
+export function normalizeDestination({ to, suitors, stage = null }, sentText) {
   if (!to && suitors.length === 1 && !hintsOtherSuitors(sentText, suitors[0])) return { to: suitors[0], suitors: [] };
+  if (to && BID_STAGES.has(stage)) return { to, suitors };
   // 모델이 하나만 적어 행선지로 확정했어도 원문이 "여러 구단 중 하나"라 하면 관심 구단이다(감사: 브랜스웨이트 → 레알, 엔드릭 → 맨유)
   if (to && !suitors.length && sentencesWith(sentText, to).some((s) => STRICT_PLURAL_CUE.test(s))) return { to: null, suitors: [to] };
   if (to && suitors.length && isEnumeratedWith(sentText, to, suitors)) return { to: null, suitors: [to, ...suitors].slice(0, SUITORS_MAX) };
@@ -518,28 +528,28 @@ export function localizeSummary(summary, { player, playerKoByModel, ko, rawClubs
   let out = summary;
   if (ko) {
     if (playerKoByModel && playerKoByModel !== ko) out = renameInSummary(out, playerKoByModel, ko);
-    if (player) out = out.split(player).join(ko);
+    if (player) out = replaceName(out, player, ko);
     // 영문 성만 남은 자리("Gakpo는") — 사전 표기의 성으로 바꾼다. 라틴 낱말 경계에서만(한글 조사는 바로 붙는다), 3자 이상만(짧은 성은
     // 다른 낱말 속에서 맞는다)
     const surname = player?.trim().split(/\s+/u);
     if (surname && surname.length >= 2 && [...surname.at(-1)].length >= 3) {
       const koSurname = ko.trim().split(/\s+/u).at(-1);
-      out = out.replace(new RegExp(`(?<![\\p{Script=Latin}\\p{M}])${escapeRe(surname.at(-1))}(?![\\p{Script=Latin}\\p{M}])`, "gu"), koSurname);
+      out = replaceName(out, surname.at(-1), koSurname);
     }
   }
   for (const raw of [...new Set(rawClubs)].sort((a, b) => b.length - a.length)) {
     if (!/[A-Za-z]/u.test(raw) || !out.includes(raw)) continue;
     const name = clubKo(raw);
     // 이미 그 한국어 이름이 적혀 있으면 건드리지 않는다 — "PSV 에인트호번"의 "PSV"를 또 바꿔 "PSV 에인트호번 에인트호번"이 됐다
-    if (name && name !== raw && !out.includes(name)) out = out.split(raw).join(name);
+    if (name && name !== raw && !out.includes(name)) out = replaceName(out, raw, name);
   }
   // 원출력의 구단 칸에 없던 영문 구단명("Sporting", "Al-Ittifaq")도 구단 사전·확인 캐시로 풀리면 한국어로 바꾼다. 영문 구절이 **통째로**
   // 구단 하나로 풀릴 때만(사람 이름·다른 낱말 속 구단은 건드리지 않는다)
-  out = out.replace(/(?<![\p{Script=Latin}\p{M}])\p{Lu}[\p{Script=Latin}\p{M}'’.&-]*(?:[ -][\p{Lu}0-9][\p{Script=Latin}\p{M}0-9'’.&-]*)*/gu, (phrase) => {
+  const before = out;
+  out = replacePhrases(out, String.raw`\p{Lu}[\p{Script=Latin}\p{M}'’.&-]*(?:[ -][\p{Lu}0-9][\p{Script=Latin}\p{M}0-9'’.&-]*)*`, (phrase) => {
     // "Everton Soares"(선수)·"Bologna Rangers"처럼 구단 이름을 품은 다른 구절을 바꾸지 않는다 — 별칭과 통째로 같거나, 사전 밖이면 확인된 이름과 같아야 한다
-    if (detectClubs(phrase).length && !isClubName(phrase)) return phrase;
-    const name = clubKo(phrase);
-    return name && name !== phrase && !out.includes(name) ? name : phrase;
+    const name = detectClubs(phrase).length && !isClubName(phrase) ? null : clubKo(phrase);
+    return name && name !== phrase && !before.includes(name) ? name : null;
   });
   return [...out].length <= SUMMARY_MAX_CHARS ? out : summary;
 }
