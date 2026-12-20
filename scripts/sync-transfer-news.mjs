@@ -25,14 +25,17 @@
  *
  * ⚠ 정기 실행 주기는 `maxRunIntervalMinutes()`(registry.mjs) 이하여야 한다 — 그보다 느리면 보관시간이 짧은 피드에서
  *   항목이 밀려나 유실된다. 스케줄은 `.github/workflows/sync-transfer-news.yml`(매시, `--remote`)이다.
- * ⚠ 소스 하나라도 실패하거나 행 단위 저장이 실패하면 종료 코드 1이다 — 읽는 화면이 없어 종료 코드가 유일한 신호다.
+ * ⚠ 고쳐야 하는 소스 실패(`splitFailures`) · 행 단위 저장 실패 · 판정이 통째로 멈춘 실행은 종료 코드 1이다 — 메일이 가는 신호는 종료 코드뿐이다.
+ *   요약은 `$GITHUB_STEP_SUMMARY`에 남는다.
  */
+import { appendFileSync } from "node:fs";
 import { clampCp, connectFromEnv, flag } from "./lib/sync-db.mjs";
 import { REPEATED_FAILURE_ATTEMPTS } from "./lib/transfer/derive-deals.mjs";
 import { runDerivation } from "./lib/transfer/deal-store.mjs";
 import * as judgeLib from "./lib/transfer/judge.mjs";
 import { runScoring, syncWindows } from "./lib/transfer/predictions.mjs";
-import { expandRoundups, reprocessAll, syncSources } from "./lib/transfer/pipeline.mjs";
+import { loadNameCache, verifiedPlayerKeys } from "./lib/transfer/names-ko.mjs";
+import { expandRoundups, lastPublishedAt, reprocessAll, splitFailures, syncSources } from "./lib/transfer/pipeline.mjs";
 import { SOURCES, enabledSources, findSource, maxRunIntervalMinutes } from "./lib/transfer/registry.mjs";
 import { scheduledWindow, trackedWindowKey } from "./lib/transfer/windows.mjs";
 import { inspectTelegramChannel, verifyBlueskyAccount } from "./lib/transfer/sources.mjs";
@@ -94,6 +97,7 @@ if (onlyArg) {
 if (dryRun && !deriveOnly) {
   const results = await syncSources(null, targets, { dryRun: true });
   printResults(results);
+  reportFailures(results, new Map());
   for (const r of results) {
     for (const row of (r.preview ?? []).filter((x) => x.relevance >= 0.8).slice(0, 3)) {
       console.log(`  [${row.stage}] ${row.attributed_to ?? r.sourceId} ${row.fee_text ?? ""} — ${clampCp(row.body.replace(/\s+/g, " "), 90)}`);
@@ -111,9 +115,23 @@ if (deriveOnly) {
   process.exit(process.exitCode ?? 0);
 }
 
+// 확인된 선수 이름 — 단계도 선수도 못 읽은 글에서 찾는다(`pipeline.mjs`의 `derive`). 캐시를 못 읽어도 수집은 한다(문을 더 열지 못할 뿐이다)
+// ⚠ 아래 `expand`가 두 경로(재처리·수집)에서 함께 쓴다 — 재처리 분기보다 먼저 만든다
+let verified;
+try {
+  verified = verifiedPlayerKeys(await loadNameCache(supabase));
+} catch (e) {
+  console.warn(`⚠ 이름 캐시를 읽지 못했습니다 — ${e.message}`);
+}
+
 if (reprocess) {
+  // ⚠ 재처리는 전 행의 추출 컬럼을 다시 쓴다 — 확인된 이름 없이 돌리면 그 이름으로 채워 둔 선수가 지워진다(운영 사본에서 1,195행)
+  if (!verified) {
+    console.error("✗ 이름 캐시 없이는 재처리하지 않습니다 — 채워 둔 선수가 지워집니다. 다시 실행하세요");
+    process.exit(1);
+  }
   try {
-    const s = await reprocessAll(supabase);
+    const s = await reprocessAll(supabase, { verified });
     console.log(`재처리: 읽음 ${s.read} · 갱신 ${s.updated} · 실패 ${s.failed}`);
     if (s.lostAttribution.length) {
       // 실패로 알린다 — 그 행들은 옛 저자 표기를 단 채 공개돼 있다(pipeline.mjs의 reprocessAll)
@@ -133,8 +151,9 @@ if (reprocess) {
 }
 
 const t0 = Date.now();
-const results = await syncSources(supabase, targets);
+const results = await syncSources(supabase, targets, { verified });
 printResults(results);
+reportFailures(results, await lastPublishedAt(supabase, results.filter((r) => !r.ok && r.transient).map((r) => r.sourceId)));
 await expand();
 // 소스가 실패해도 파생은 돈다 — 성공한 소스의 새 보도가 보드에 닿아야 한다. 종료 코드는 둘 중 하나라도 실패면 1이다.
 await derive({ dryRun: false });
@@ -146,7 +165,7 @@ process.exit(process.exitCode ?? 0);
 /** 가십 칼럼 → 항목 행. 파생보다 먼저 돈다. 칼럼을 받지 못한 것은 경고(다음 실행이 다시 받는다), 저장 실패만 종료 코드 1 */
 async function expand() {
   try {
-    const r = await expandRoundups(supabase);
+    const r = await expandRoundups(supabase, { verified });
     console.log(`\n가십 칼럼: 최근 ${r.columns}편 · 이번에 나눔 ${r.fetched}편 → 항목 ${r.items}건(새로 저장 ${r.inserted})${r.deferred ? ` · 다음 실행으로 ${r.deferred}편` : ""}`);
     for (const u of r.failed) console.warn(`⚠ 가십 칼럼을 받지 못했습니다(다음 실행에 다시): ${u}`);
   } catch (e) {
@@ -216,7 +235,7 @@ async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: rer
     if (skipped) console.log(`  건너뜀: ${skipped}`);
     if (r.lookup) console.log(`  이름 사전(위키데이터): 조회 ${r.lookup.tried} · 찾음 ${r.lookup.found} · 없음 ${r.lookup.notFound} · 실패 ${r.lookup.failed}`);
     if (r.clubLookup) console.log(`  현 소속(위키데이터 P54): 조회 ${r.clubLookup.tried} · 찾음 ${r.clubLookup.found} · 없음 ${r.clubLookup.notFound} · 실패 ${r.clubLookup.failed}`);
-    if (r.replayed) console.log(`  원출력 재생(API 호출 없음): 대상 ${r.replayed.read} · 달라져 다시 쓴 것 ${r.replayed.changed} · 기사를 못 받아 건너뜀 ${r.replayed.skipped} · 원문이 달라져 건너뜀 ${r.replayed.inputChanged} · 지금 해석으로 이동 ${r.replayed.move} · 아님 ${r.replayed.notMove}(회고 ${r.replayed.retrospective} · 제목뿐 ${r.replayed.titleOnly}) · 불가 ${r.replayed.invalid}`);
+    if (r.replayed) console.log(`  원출력 재생(API 호출 없음): 대상 ${r.replayed.read} · 달라져 다시 쓴 것 ${r.replayed.changed} · 기사를 못 받아 건너뜀 ${r.replayed.skipped} · 원문이 달라져 건너뜀 ${r.replayed.inputChanged} · 그중 요약만 고침 ${r.replayed.summaryOnly} · 지금 해석으로 이동 ${r.replayed.move} · 아님 ${r.replayed.notMove}(회고 ${r.replayed.retrospective} · 제목뿐 ${r.replayed.titleOnly}) · 불가 ${r.replayed.invalid}`);
     if (r.nameSync?.synced) console.log(`  이름 사전 맞춤(사람 사전 → 캐시): 표기 ${r.nameSync.synced}건 · 요약 ${r.nameSync.summariesFixed}건`);
     const j = r.judged;
     if (j && "read" in j) {
@@ -231,6 +250,7 @@ async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: rer
     } else {
       const w = r.write;
       console.log(`  저장(값이 바뀐 것만): 구단 ${w.clubs} · 딜 ${w.deals}(그대로 ${w.unchanged}) · 배정 ${w.linked} · 해제 ${w.unlinked} · 삭제 ${w.deleted}${w.failed ? ` · 실패 ${w.failed}` : ""}`);
+      summarize("딜", `${s.deals}건 · 저장 ${w.deals} · 배정 ${w.linked} · 삭제 ${w.deleted}${w.failed ? ` · **실패 ${w.failed}**` : ""}`);
       if (w.failed) process.exitCode = 1;
       await score();
     }
@@ -243,7 +263,8 @@ async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: rer
 /**
  * 판정 지표 한 줄 — 물을 대상(요약만 다시 · 탐색 · 다음 실행으로 넘긴 것) · 판정 결과 · 반복 실패 · 토큰. 드라이런도 대상까지는 찍는다.
  * GitHub Actions에서는 판정 불가 비율이 `INVALID_WARN_RATIO`를 넘거나 반복 실패 행이 있으면 `::warning::` 줄을 낸다(실행 화면에 뜬다) —
- * 실패해도 종료 코드는 그대로다(판정이 흔들려도 보드는 저장된 판정으로 그려진다). 원인은 사람이 본다.
+ * 몇 건이 실패한 것은 종료 코드를 바꾸지 않는다(보드는 저장된 판정으로 그려진다). ⚠ 판정이 통째로 멈춘 실행(사용 한도·연속 실패)은 1이다 —
+ * 새 딜이 열리지 않는 채로 초록이면 아무에게도 알림이 가지 않는다.
  */
 function reportJudgeMetrics(r) {
   const n = r.needStats;
@@ -254,6 +275,8 @@ function reportJudgeMetrics(r) {
   parts.push(`반복 실패(${REPEATED_FAILURE_ATTEMPTS}회 이상) ${r.repeatedFailures ?? 0}`);
   if (j) parts.push(`토큰 입력 ${j.inputTokens}(캐시 읽음 ${j.cacheReadTokens} · 캐시 씀 ${j.cacheWriteTokens}) · 출력 ${j.outputTokens}`);
   console.log(`  판정 지표: ${parts.join(" · ")}`);
+  summarize("판정", parts.join(" · "));
+  if (j?.usageLimited || j?.failStreakStopped) process.exitCode = 1;
   if (process.env.GITHUB_ACTIONS !== "true") return;
   const decided = j ? j.move + j.notMove + j.invalid : 0;
   if (decided && j.invalid / decided > INVALID_WARN_RATIO) {
@@ -267,6 +290,7 @@ function reportJudgeMetrics(r) {
     console.log(`::warning title=LLM 판정::같은 보도가 연달아 ${REPEATED_FAILURE_ATTEMPTS}번 이상 판정에 실패했습니다(${r.repeatedFailures}건) — 실패 사유를 확인하세요`);
   }
   // 계정 사용 한도·연속 실패는 판정이 통째로 멈춘 상태다 — 새 딜이 열리지 않는데 작업은 초록으로 끝나므로 실행 화면에 띄운다
+  if (j?.rateLimited) console.log("::warning title=LLM 판정::레이트 리밋(429)에 걸려 남은 판정을 다음 실행으로 넘겼습니다");
   if (j?.usageLimited) console.log("::warning title=LLM 판정::Anthropic 계정 사용 한도(또는 크레딧)에 닿아 판정을 멈췄습니다 — 콘솔에서 한도를 확인하세요");
   if (j?.failStreakStopped) console.log("::warning title=LLM 판정::판정이 연달아 실패해 멈췄습니다(모델 id·요청 형식을 확인하세요)");
   else if (j?.failed) console.log(`::warning title=LLM 판정::판정 호출·저장 실패 ${j.failed}건 — 경고 목록의 사유를 확인하세요`);
@@ -299,7 +323,25 @@ function printResults(results) {
   }
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length}개 소스 중 ${results.length - failed.length}개 성공 · 신규 ${results.reduce((s, r) => s + r.inserted, 0)}건`);
-  if (failed.length) process.exitCode = 1;
+}
+
+/**
+ * 실행 요약(`$GITHUB_STEP_SUMMARY`)에 한 줄 — 실행 화면 첫 장에 뜬다. 로그를 열지 않고도 "돌았는데 아무것도 안 들어온" 실행을 본다.
+ * 로컬에서는 아무것도 하지 않는다.
+ */
+function summarize(label, value) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- **${label}** ${String(value).replace(/\s+/g, " ")}\n`);
+}
+
+/** 소스 실패의 종료 코드 — 사람이 고쳐야 하는 실패만 1이고, 일시 실패는 경고다(판정은 `splitFailures`) */
+function reportFailures(results, lastPublished) {
+  const { broken, passing } = splitFailures(results, { lastPublished, nowMs: Date.now() });
+  if (broken.length) process.exitCode = 1;
+  summarize("소스", `${results.filter((r) => r.ok).length}/${results.length} 성공 · 새 보도 ${results.reduce((s, r) => s + r.inserted, 0)}건${broken.length ? ` · **고쳐야 함** ${broken.map((b) => b.sourceId).join(", ")}` : ""}${passing.length ? ` · 일시 실패 ${passing.map((r) => r.sourceId).join(", ")}` : ""}`);
+  for (const r of results) for (const w of r.warnings) summarize(`⚠ ${r.sourceId}`, w);
+  for (const { sourceId, why } of broken) console.error(`✗ ${sourceId}: ${why}`);
+  // `::warning` — GitHub Actions 실행 요약에 주석으로 뜬다(로컬에서는 그냥 한 줄이다)
+  for (const r of passing) console.log(`::warning title=소스 일시 실패::${r.sourceId} — ${r.error}`);
 }
 
 /** 등록된 소스가 여전히 "그 사람 본인"인지, 미러가 출처를 밝히는지 확인한다 — 빈도가 높다고 좋은 소스가 아니다 */

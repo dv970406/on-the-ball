@@ -552,9 +552,10 @@ export const SOURCES = [
     defaultAttribution: "outlet",
     enabled: true,
     // `/feed`는 301로 `/feed/`에 넘어간다 — 새 주소로 적는다(같은 항목)
-    config: { url: "https://www.getfootballnewsfrance.com/feed/" },
-    measured: { note: "리그 1 영어 매체. 10건." },
-    retentionHours: 22.6,
+    // 한 쪽이 10건뿐이라 둘째 쪽까지 받는다 — 한 쪽만 받던 5주 동안 330건 중 26건이 실행 사이에 피드에서 밀려났다
+    config: { url: "https://www.getfootballnewsfrance.com/feed/", pages: 2 },
+    measured: { note: "리그 1 영어 매체. 한 쪽 10건 × 2쪽." },
+    retentionHours: 40,
   },
   {
     id: "rss:sempreinter",

@@ -5,9 +5,9 @@
  *   node scripts/test-transfer-sources.mjs
  */
 import { cleanByline, resolveAttribution } from "./lib/transfer/attribution.mjs";
-import { bylineOf, canonicalGuid, collectorUserAgent, createAdapter, parseTelegram, stripHtml } from "./lib/transfer/sources.mjs";
+import { SourceFetchError, bylineOf, canonicalGuid, collectorUserAgent, createAdapter, parseTelegram, stripHtml } from "./lib/transfer/sources.mjs";
 import { citedOutlet, itemExternalId, parseRoundupItems } from "./lib/transfer/roundup.mjs";
-import { sourceHost, syncSources } from "./lib/transfer/pipeline.mjs";
+import { sourceHost, splitFailures, syncSources } from "./lib/transfer/pipeline.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -144,6 +144,95 @@ check("가십 — 괄호를 되읽지 못한 항목만 칼럼 매체로 남는�
   };
   const results = await syncSources(null, defs, { runSource, concurrency: 4, perHost: 2 });
   check("동시성 — 모든 소스를 한 번씩 돌리고, 전체·호스트별 상한을 넘지 않는다", results.length === defs.length && new Set(results.map((r) => r.sourceId)).size === defs.length && peak <= 4 && peak >= 3 && peakHost === 2, JSON.stringify({ peak, peakHost, n: results.length }));
+}
+
+// ── 일시 실패 — 실행 끝에 한 번 다시 받고, 같은 피드가 이어서 실패할 때만 빨강으로 끝낸다 ──
+{
+  const item = (n) => `<item><title>Story number ${n} about a transfer</title><link>https://x.test/${n}</link><guid>g${n}</guid><pubDate>Sat, 19 Dec 2026 10:00:00 +0000</pubDate></item>`;
+  const feed = (...ns) => new Response(`<rss><channel>${ns.map(item).join("")}</channel></rss>`);
+  const withFetch = async (fake, run) => {
+    const real = globalThis.fetch;
+    globalThis.fetch = fake;
+    try {
+      return await run();
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  const def = (id, url) => ({ id, kind: "rss", config: { url }, defaultAttribution: "outlet" });
+  const defs = [...["a", "b", "c"].map((id) => def(id, `https://news.google.com/rss/${id}`)), ...["blocked", "down", "cut", "fine"].map((id) => def(id, `https://${id}.test/feed`))];
+  const hits = {};
+  const starts = [];
+  let live = 0;
+  let peak = 0;
+  const results = await withFetch(async (u) => {
+    const url = String(u);
+    hits[url] = (hits[url] ?? 0) + 1;
+    const google = url.includes("google");
+    if (google) {
+      live += 1;
+      peak = Math.max(peak, live);
+      starts.push(Date.now());
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    if (google) live -= 1;
+    if (url.endsWith("/b") && hits[url] === 1) return new Response("", { status: 429 });
+    if (url.includes("blocked")) return new Response("", { status: 403 });
+    if (url.includes("down")) return new Response("", { status: 503 });
+    if (url.includes("cut") && hits[url] === 1) throw new TypeError("fetch failed");
+    return feed(1);
+  }, () => syncSources(null, defs, { dryRun: true, retryDelayMs: 10, hostPace: { "news.google.com": { perHost: 1, gapMs: 60 } } }));
+  const by = Object.fromEntries(results.map((r) => [r.sourceId, r]));
+  check("재시도 — 한 번 실패한 피드(429·연결 끊김)는 끝에서 다시 받아 성공한다", results.length === defs.length && by.b.ok && by.cut.ok);
+  check("재시도 — 거부(403)는 다시 받지 않고, 계속 실패한 피드는 일시 실패로 표시한다", by.blocked.transient === false && hits["https://blocked.test/feed"] === 1 && by.down.transient === true && hits["https://down.test/feed"] === 2 && hits["https://fine.test/feed"] === 1);
+  check("간격 — 구글 뉴스는 한 번에 하나씩, 요청 사이를 띄운다", peak === 1 && starts[1] - starts[0] >= 60);
+
+  const paged = def("p", "https://p.test/feed/");
+  paged.config.pages = 2;
+  const seen = [];
+  const two = await withFetch(async (u) => (seen.push(String(u)), String(u).includes("paged=2") ? feed(2, 3) : feed(1, 2)), () => createAdapter(paged)(null));
+  check("여러 쪽 — 다음 쪽까지 받고 겹친 글은 하나다", two.items.map((i) => i.url.at(-1)).join() === "1,2,3" && seen.join(" ") === "https://p.test/feed/ https://p.test/feed/?paged=2");
+  const half = await withFetch(async (u) => (String(u).includes("paged=2") ? new Response("", { status: 500 }) : feed(1, 2)), () => createAdapter(paged)(null));
+  check("여러 쪽 — 둘째 쪽 실패는 경고다(첫 쪽은 저장한다)", half.items.length === 2 && half.warnings.length === 1);
+  const thrown = await withFetch(async () => new Response("", { status: 500 }), () => createAdapter(paged)(null)).catch((e) => e);
+  check("여러 쪽 — 첫 쪽 실패는 일시 실패로 던진다", thrown instanceof SourceFetchError && thrown.transient === true);
+
+  // 200으로 온 깨진 응답 — 파서의 예외를 그대로 던지면 일시 실패로 세지 못해 종료 코드가 1이 된다
+  const failsWith = (body, d) => withFetch(async () => new Response(body), () => createAdapter(d)(null)).catch((e) => e);
+  const broken = [await failsWith("<rss><channel><item><title>a</title", def("x", "https://x.test/feed")), await failsWith("<rss><channel><item><title>a</title><description>this is a long desc", def("x", "https://x.test/feed")), await failsWith("<html>blocked</html>", { id: "bsky:x", kind: "bluesky", config: { handle: "x.test" } })];
+  check("깨진 응답 — 읽지 못한 피드·JSON은 일시 실패다", broken.every((e) => e instanceof SourceFetchError && e.transient === true), broken.map((e) => String(e?.message)).join(" | "));
+
+  const nowMs = Date.parse("2026-12-20T00:00:00Z");
+  const fine = Array.from({ length: 9 }, (_, i) => ({ sourceId: `ok${i}`, ok: true }));
+  const bad = (sourceId, transient = true) => ({ sourceId, ok: false, transient, error: "e" });
+  const split = (failed, last = {}) => {
+    const r = splitFailures([...fine, ...failed], { lastPublished: new Map(Object.entries(last)), nowMs });
+    return [r.broken.length, r.passing.length].join();
+  };
+  check("종료 코드 — 한 피드의 일시 실패는 경고로 넘긴다", split([bad("gnews:a")]) === "0,1" && split([bad("gnews:a")], { "gnews:a": "2026-12-08T00:00:00Z" }) === "0,1" && split([]) === "0,0");
+  check("종료 코드 — ⚠ 거부·오래 끊긴 매체·여러 피드의 동시 실패는 실패다", split([bad("rss:a", false)]) === "1,0" && split([bad("rss:a")], { "rss:a": "2026-12-16T00:00:00Z" }) === "1,0" && split([1, 2, 3].map((i) => bad(`rss:${i}`))) === "3,0");
+}
+
+// ── 선수 채우기 — 단계도 선수도 못 읽은 글에 확인된 선수의 전체 이름이 있으면 판정자에게 보낸다 ──
+{
+  const texts = [
+    "Andrea Cambiaso wants a fresh start: Juventus open to a sale in January",
+    "Andrea Cambiaso scored twice for Juventus on Saturday",
+    "Andrea Cambiaso wants a fresh start: Elfsborg open to a sale in January",
+    "Endrick announces he wants to leave Real Madrid. His desire for January, priority to Milan",
+    "Antony Robinson is a target for Real Madrid, says his agent",
+  ];
+  const feed = `<rss><channel>${texts.map((t, i) => `<item><title>${t}</title><link>https://x.test/${i}</link><guid>k${i}</guid><pubDate>Sat, 19 Dec 2026 10:00:00 +0000</pubDate></item>`).join("")}</channel></rss>`;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(feed);
+  try {
+    const def = { id: "rss:test", kind: "rss", tier: 2, config: { url: "https://f.test/feed" }, defaultAttribution: "outlet" };
+    const run = async (verified) => (await syncSources(null, [def], { dryRun: true, nowMs: Date.parse("2026-12-20T00:00:00Z"), verified }))[0].preview.map((r) => r.players.join("/"));
+    const [on, off] = [await run(new Set(["andrea cambiaso"])), await run(undefined)];
+    check("선수 채우기 — 5대 리그 구단 · 이적 낱말 · 확인된 이름이 모두 있을 때만(한 이름 선수는 이름이 홀로 설 때만)", on.join() === "Andrea Cambiaso,,,Endrick," && off.join() === ",,,,", JSON.stringify({ on, off }));
+  } finally {
+    globalThis.fetch = real;
+  }
 }
 
 // ── 정기 수집 스크립트 — 최상위 실행 줄보다 아래에 상수를 선언하지 않는다 ──

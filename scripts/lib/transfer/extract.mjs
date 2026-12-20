@@ -380,9 +380,11 @@ const PLAYER_ANCHORS = [
 /**
  * 이름 뒤에 붙어 오는 잡음 단어들 — **둘째 토큰부터** 잘라낸다(첫 토큰이면 "Will Hughes"가 통째로 사라진다).
  * 타이틀 케이스 헤드라인의 동사("… Agree Deal", "… Completes Move")도 여기서 끊는다.
+ * ⚠ 낱말의 끝을 `\b`로 보지 않는다 — JS의 `\b`는 `u` 플래그가 있어도 ASCII만 낱말로 쳐서 "Inácio"가 "In"에서 끊겼다
+ *   ("Gonçalo Inácio"가 이름이 아니게 돼 이나시우의 보도가 "선수 미특정"으로 지워졌다).
  */
 const TRAILING_NOISE =
-  /\s+(?:From|To|For|And|The|Is|Has|Will|After|On|In|At|With|As|Amid|Ahead|Despite|Over|Before|Following|Until|While|Deal|Move|Fee|Permanent|Loan|Contract|Terms|Medical|Talks|Bid|Offer|Here|Done|Agreed|Confirmed|Official|Update|Exclusive|Live|Agrees?|Completes?|Completed|Joins?|Joined|Signs?|Signed|Seals?|Nears?|Closes?|Arrives?|Undergoes|Submits?|Makes?|Opens?|Reach(?:es)?|Eyes?|Wants?|Targets?|Set|Race|Plot|Plots|Lodge|Lodges|Launch|Launches|Rejects?|Accepts?|By)\b.*$/u;
+  /\s+(?:From|To|For|And|The|Is|Has|Will|After|On|In|At|With|As|Amid|Ahead|Despite|Over|Before|Following|Until|While|Deal|Move|Fee|Permanent|Loan|Contract|Terms|Medical|Talks|Bid|Offer|Here|Done|Agreed|Confirmed|Official|Update|Exclusive|Live|Agrees?|Completes?|Completed|Joins?|Joined|Signs?|Signed|Seals?|Nears?|Closes?|Arrives?|Undergoes|Submits?|Makes?|Opens?|Reach(?:es)?|Eyes?|Wants?|Targets?|Set|Race|Plot|Plots|Lodge|Lodges|Launch|Launches|Rejects?|Accepts?|By)(?![\p{L}\p{M}\p{N}_]).*$/u;
 
 /**
  * 선수가 아닌데 대문자로 쓰이는 낱말 — 이름 앞머리에서 걷어 내고, 이것만으로 된 후보는 버린다.
@@ -484,8 +486,13 @@ function isKnownMononym(name) {
 /** 사람 사전의 여러 토큰 이름(정규형 키) — `knownPlayersIn`이 쓴다 */
 let fullNames;
 const NAME_RUN = new RegExp(NAME, "gu");
-/** 글에 나온 사람 사전 선수의 전체 이름(원문 표기) — 이름 덩어리의 연속한 2~4토큰이 사전 키와 같으면 그 선수다 */
-function knownPlayersIn(text) {
+/**
+ * 글에 나온 아는 선수의 전체 이름(원문 표기) — 이름 덩어리의 연속한 2~4토큰이 사람 사전의 키와 같으면 그 선수다.
+ * @param {Set<string>} [verified] 위키데이터로 확인된 선수의 키(이름 캐시 — `verifiedPlayerKeys`). 한 토큰 키는 보지 않는다.
+ *   이것을 주면 전체 이름이 하나도 없는 글에서 **한 이름으로 불리는 선수**(사람 사전의 한 토큰 키 — 엔드릭·히샤를리송)도 찾는다. 앞뒤로
+ *   이름일 수 있는 대문자 낱말이 붙어 있으면("Antony Robinson") 다른 사람일 수 있어 받지 않는다
+ */
+export function knownPlayersIn(text, verified) {
   if (!fullNames) {
     isKnownMononym("");
     fullNames = new Set(dictKeys.filter((k) => k.includes(" ")));
@@ -495,10 +502,17 @@ function knownPlayersIn(text) {
     const tokens = m[1].split(/\s+/u);
     for (let i = 0; i < tokens.length; i += 1) {
       for (let n = 2; i + n <= tokens.length; n += 1) {
-        const sub = tokens.slice(i, i + n).join(" ").replace(/['’]s$/u, "");
-        if (fullNames.has(normalizePlayer(sub))) out.add(sub);
+        const sub = tokens.slice(i, i + n).join(" ").replace(/['’]s?$/u, "");
+        const key = normalizePlayer(sub);
+        if (fullNames.has(key) || (key.includes(" ") && verified?.has(key))) out.add(sub);
       }
     }
+  }
+  if (!verified || out.size) return [...out];
+  for (const m of text.matchAll(NAME_RUN)) {
+    const tokens = m[1].split(/\s+/u);
+    const [before, after] = [(i) => i === 0 || isVocab(tokens[i - 1]) || /['’]s?$/u.test(tokens[i - 1]), (i) => i === tokens.length - 1 || /['’]s?$/u.test(tokens[i]) || isVocab(tokens[i + 1]) || ` ${tokens[i + 1]}`.replace(TRAILING_NOISE, "") === ""];
+    for (const [i, t] of tokens.entries()) if (isKnownMononym(t.replace(/['’]s?$/u, "")) && before(i) && after(i)) out.add(t.replace(/['’]s?$/u, ""));
   }
   return [...out];
 }

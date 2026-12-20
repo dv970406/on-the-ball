@@ -7,10 +7,12 @@
  */
 import { clampCp, isoOrNull, readAll, str, upsertRows } from "../sync-db.mjs";
 import { resolveAttribution, clusterKey } from "./attribution.mjs";
-import { extractTransfer } from "./extract.mjs";
+import { clubDisplay } from "./club-display.mjs";
+import { TRANSFER_VOCAB } from "./derive-deals.mjs";
+import { extractTransfer, knownPlayersIn } from "./extract.mjs";
 import { MAX_ITEM_AGE_DAYS, findSource } from "./registry.mjs";
 import { itemExternalId, parseRoundupItems } from "./roundup.mjs";
-import { collectorUserAgent, createAdapter } from "./sources.mjs";
+import { SourceFetchError, collectorUserAgent, createAdapter } from "./sources.mjs";
 import { ITEM_MARK, isRoundup } from "./story.mjs";
 import { DAY_MS } from "./util.mjs";
 
@@ -138,10 +140,13 @@ function normalizeItem(item) {
  * 추출 컬럼 — 수집과 재처리가 **같은 함수**로 만든다.
  * ⚠ 둘이 각자 조립하면 재처리한 행과 새로 들어온 행의 판정이 갈린다.
  */
-function derive(def, item) {
+function derive(def, item, verified) {
   const att = resolveAttribution(def, item);
   if (!att) return null;
   const ex = extractTransfer(item.text);
+  // 단계도 선수도 못 읽은 글은 파생이 읽지도 않는다(`loadRows`) — 5대 리그 구단과 이적 낱말이 있고 **확인된 선수의 전체 이름**이 있으면
+  // 선수를 채워 판정자에게 보낸다(`isSoftCandidate`). 여기서 채운 이름은 묻는 문을 열 뿐이다 — 선수·단계는 판정자가 다시 읽는다
+  if (verified && ex.stage === "unknown" && !ex.players.length && TRANSFER_VOCAB.test(item.text) && ex.clubs.some((c) => clubDisplay(c).league)) ex.players = knownPlayersIn(item.text, verified);
   // ⚠ 0.005m 미만("€0m")은 numeric(6,2)에서 0이 되어 `fee_amount > 0` CHECK에 걸리고 **행 전체가**
   //   거부된다 — 이적료만 비우면 될 일이다. 추출기는 원본과 같은 값을 내도록 그대로 둔다.
   const hasFee = ex.feeAmount != null && ex.feeAmount >= 0.005 && ex.feeText != null && ex.feeCurrency != null;
@@ -163,7 +168,7 @@ function derive(def, item) {
 /**
  * 어댑터 항목 → 행. 저장할 수 없는 항목이면 사유 문자열을 돌려준다.
  */
-function toRow(def, raw, { floorMs, nowMs }) {
+function toRow(def, raw, { floorMs, nowMs, verified }) {
   const item = normalizeItem(raw);
   const publishedAt = isoOrNull(item.publishedAt);
   if (!publishedAt) return "날짜";
@@ -174,7 +179,7 @@ function toRow(def, raw, { floorMs, nowMs }) {
   if (!hasVisibleText(item.text)) return "빈 본문";
   if (!str(item.externalId)) return "키";
 
-  const derived = derive(def, item);
+  const derived = derive(def, item, verified);
   if (!derived) return "저자 미상";
 
   return {
@@ -198,7 +203,7 @@ async function syncSource(supabase, def, opts = {}) {
   const nowMs = opts.nowMs ?? Date.now();
   const floorMs = nowMs - MAX_ITEM_AGE_DAYS * DAY_MS;
   const started = Date.now();
-  const result = { sourceId: def.id, ok: false, fetched: 0, rows: 0, inserted: 0, skipped: {}, warnings: [], error: null, ms: 0 };
+  const result = { sourceId: def.id, ok: false, fetched: 0, rows: 0, inserted: 0, skipped: {}, warnings: [], error: null, transient: false, ms: 0 };
 
   try {
     /*
@@ -217,7 +222,7 @@ async function syncSource(supabase, def, opts = {}) {
 
     const rows = [];
     for (const item of items) {
-      const r = toRow(def, item, { floorMs, nowMs });
+      const r = toRow(def, item, { floorMs, nowMs, verified: opts.verified });
       if (typeof r === "string") result.skipped[r] = (result.skipped[r] ?? 0) + 1;
       else rows.push(r);
     }
@@ -258,6 +263,7 @@ async function syncSource(supabase, def, opts = {}) {
     result.ok = true;
   } catch (e) {
     result.error = e instanceof Error ? e.message : String(e);
+    result.transient = e instanceof SourceFetchError && e.transient;
   }
   result.ms = Date.now() - started;
   return result;
@@ -267,6 +273,54 @@ async function syncSource(supabase, def, opts = {}) {
 export const SOURCE_CONCURRENCY = 6;
 /** 같은 호스트의 동시 실행 수 — Bluesky 계정들은 전부 한 API 호스트(`public.api.bsky.app`)이고 레이트리밋을 알 수 없다 */
 export const SOURCE_PER_HOST = 2;
+/**
+ * 호스트별 예외 — 구글 뉴스는 한 번에 하나씩, 요청 사이를 띄운다. 검색 피드 여섯을 둘씩 쉼 없이 부르면 일부만 429를 받았다
+ * (같은 실행의 다른 구글 요청은 성공했다 — 주소 차단이 아니라 순간 제한이다).
+ */
+export const HOST_PACE = { "news.google.com": { perHost: 1, gapMs: 1_500 } };
+/** 일시 실패한 소스를 실행 끝에 다시 받기 전에 쉬는 시간 — 순간 제한·서버 오류가 풀릴 틈이다 */
+export const SOURCE_RETRY_DELAY_MS = 15_000;
+
+/** 소스가 한꺼번에 이만큼 실패하면 우리 쪽(네트워크·러너) 문제다 — 일시 실패라도 실패로 끝낸다 */
+const FAILED_SHARE_MAX = 0.25;
+/**
+ * 일시 실패한 소스의 마지막 글이 이보다 오래됐으면 "일시"가 아니다 — 매체 피드는 날마다 글이 나오고(실측 최장 공백 36시간), 기자 계정·구글
+ * 검색 피드는 글 자체가 뜸하다(최장 18일). 이것이 없으면 500만 주는 죽은 피드가 경고로만 남는다.
+ */
+const STALE_FEED_MS = 3 * DAY_MS;
+const STALE_QUIET_MS = 21 * DAY_MS;
+
+/**
+ * 실패한 소스를 사람이 고쳐야 하는 것(`broken` — 실행을 실패로 끝낸다)과 지나가는 것(`passing` — 경고)으로 가른다.
+ * 차단(403)·없는 주소(404)·저장 실패는 고쳐야 한다. 429·5xx·시간 초과는 다음 실행이 같은 피드를 다시 읽는다 — 저절로 낫는 실패로 실행이
+ * 매주 빨개지면 고쳐야 할 실패가 그 속에 묻힌다.
+ * @param {Map<string, string>} lastPublished 소스 → 마지막으로 저장된 글의 게시 시각(모르는 소스는 넣지 않는다)
+ */
+export function splitFailures(results, { lastPublished, nowMs }) {
+  const failed = results.filter((r) => !r.ok);
+  const outage = failed.length / Math.max(1, results.length) >= FAILED_SHARE_MAX;
+  const broken = [];
+  const passing = [];
+  for (const r of failed) {
+    const last = lastPublished.get(r.sourceId);
+    const staleMs = r.sourceId.startsWith("rss:") ? STALE_FEED_MS : STALE_QUIET_MS;
+    if (!r.transient) broken.push({ sourceId: r.sourceId, why: r.error });
+    else if (outage) broken.push({ sourceId: r.sourceId, why: `${r.error} (소스 ${results.length}개 중 ${failed.length}개가 함께 실패)` });
+    else if (last && nowMs - Date.parse(last) > staleMs) broken.push({ sourceId: r.sourceId, why: `${r.error} (마지막 글 ${last} — 일시 실패가 아니다)` });
+    else passing.push(r);
+  }
+  return { broken, passing };
+}
+
+/** 소스마다 마지막으로 저장된 글의 게시 시각. 조회가 실패한 소스는 뺀다 — 종료 코드 판정이 수집을 죽이지 않는다 */
+export async function lastPublishedAt(supabase, sourceIds) {
+  const out = new Map();
+  for (const id of sourceIds) {
+    const { data } = await supabase.from(TABLE).select("published_at").eq("source_id", id).order("published_at", { ascending: false }).limit(1);
+    if (data?.[0]) out.set(id, data[0].published_at);
+  }
+  return out;
+}
 
 /** 소스가 부르는 호스트 — 같은 호스트끼리 동시성을 나눠 쓴다 */
 export function sourceHost(def) {
@@ -284,15 +338,33 @@ export function sourceHost(def) {
  * ⚠ 같은 호스트에 요청을 몰지 않는다(상대 서버 배려 · 알 수 없는 레이트리밋). 호스트가 다른 매체 RSS는 함께 돌려 실행 시간을 줄인다.
  */
 export async function syncSources(supabase, defs, opts = {}) {
+  const results = await runQueue(supabase, defs, opts);
+  /*
+   * 일시 실패(429·5xx·시간 초과)만 끝에서 한 번 더 받는다 — 소스 하나씩, 호스트 간격 그대로. 피드는 다음 실행까지 남아 있지만
+   * 실행 간격이 벌어진 날에는 그 한 번이 유실이 되고, 한 소스의 순간 제한이 실행 전체를 실패로 보이게 한다.
+   * ⚠ 차단(403)·없는 주소(404)·저장 실패는 다시 하지 않는다 — 같은 답이 온다.
+   */
+  const failed = new Set(results.filter((r) => !r.ok && r.transient).map((r) => r.sourceId));
+  if (!failed.size) return results;
+  await sleep(opts.retryDelayMs ?? SOURCE_RETRY_DELAY_MS);
+  const again = await runQueue(supabase, defs.filter((d) => failed.has(d.id)), { ...opts, concurrency: 1 });
+  const byId = new Map(again.map((r) => [r.sourceId, r.ok ? { ...r, warnings: [...r.warnings, "첫 요청은 일시 실패 — 다시 받아 성공했다"] } : r]));
+  return results.map((r) => byId.get(r.sourceId) ?? r);
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function runQueue(supabase, defs, opts) {
   const queue = [...defs];
   const results = [];
   const limit = Math.max(1, opts.concurrency ?? SOURCE_CONCURRENCY);
   const perHost = Math.max(1, opts.perHost ?? SOURCE_PER_HOST);
+  const pace = opts.hostPace ?? HOST_PACE;
   const busy = new Map();
   const running = new Set();
   while (queue.length || running.size) {
     while (running.size < limit) {
-      const i = queue.findIndex((d) => (busy.get(sourceHost(d)) ?? 0) < perHost);
+      const i = queue.findIndex((d) => (busy.get(sourceHost(d)) ?? 0) < (pace[sourceHost(d)]?.perHost ?? perHost));
       if (i < 0) break;
       const [def] = queue.splice(i, 1);
       const host = sourceHost(def);
@@ -300,6 +372,9 @@ export async function syncSources(supabase, defs, opts = {}) {
       const task = (opts.runSource ?? syncSource)(supabase, def, opts)
         .then((r) => {
           results.push(r);
+          // 간격이 있는 호스트는 그 시간만큼 자리를 붙들어 둔다 — 같은 호스트의 다음 소스가 남았을 때만
+          const gapMs = pace[host]?.gapMs;
+          return gapMs && queue.some((d) => sourceHost(d) === host) ? sleep(gapMs) : undefined;
         })
         .finally(() => {
           busy.set(host, busy.get(host) - 1);
@@ -354,7 +429,7 @@ export async function reprocessAll(supabase, opts = {}) {
       }
       // ⚠ `externalId`를 함께 준다 — 가십 항목 행(`#item-`)의 귀속은 본문 끝의 인용 매체라, 빠뜨리면 재처리가
       //   항목 행을 전부 칼럼 매체(`outlet`)로 되돌린다(`attribution.mjs`).
-      const derived = derive(def, { externalId: row.external_id, authorHandle: row.author_handle, provenanceUrl: row.provenance_url, text: row.body });
+      const derived = derive(def, { externalId: row.external_id, authorHandle: row.author_handle, provenanceUrl: row.provenance_url, text: row.body }, opts.verified);
       /*
        * ⚠ 규칙이 좁아져 귀속을 잃은 행은 **지우지 않지만 실패로 알린다.** 그 행은 옛 저자 표기를
        *   단 채 공개 상태로 남아 "확증 못 한 항목은 행이 없다"는 불변식을 깬다 — 지우는 것은
@@ -450,7 +525,7 @@ export async function expandRoundups(supabase, opts = {}) {
       const r = toRow(
         def,
         { externalId: itemExternalId(col.external_id, text), url: col.url, provenanceUrl: col.provenance_url, authorHandle: col.author_handle, text, publishedAt: col.published_at },
-        { floorMs, nowMs },
+        { floorMs, nowMs, verified: opts.verified },
       );
       if (typeof r !== "string") itemRows.push(r);
     }

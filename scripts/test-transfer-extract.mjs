@@ -158,6 +158,8 @@ const PLAYER_CASES = [
   { players: ["Morgan Gibbs-White", "Nico Williams"], text: "Spurs target Morgan Gibbs-White in January. Arsenal's top target Nico Williams." },
   { players: ["Marc Guiu"], text: "Marc Guiu's move to Sunderland is done." },
   { players: ["Marc Guiu"], text: "Waiting for Marc Guiu's signing." },
+  // 이름 뒤 잡음 낱말은 낱말째일 때만 끊는다 — "Inácio"가 "In"에서 잘렸다(JS의 \b는 ASCII만 낱말로 친다)
+  { players: ["Gonçalo Inácio"], text: "Manchester United agree deal to sign Gonçalo Inácio from Sporting CP." },
   { players: ["David Alaba"], text: "David Alaba arrives for medical tests and contract signing next at Udinese." },
   { players: ["Michail Antonio"], text: "Watford confirm Michail Antonio has joined." },
   // BBC의 비분리 하이픈(U+2011) — 이름이 "Morgan Gibbs"에서 잘리지 않는다
@@ -391,10 +393,9 @@ for (const [wrong, right] of Object.entries(glossary.corrections ?? {})) {
   }
 }
 
-// reporters.json — outlets는 registry.mjs의 label과 양방향으로 같아야 한다(소스를 더하거나 빼면 여기도 고친다)
+// reporters.json — 화면이 번들에 싣는 파일이라 화면이 읽는 칸만 둔다(설명은 reporters.md)
 const reporters = readJson("./lib/transfer/reporters.json");
-for (const s of SOURCES) if (reporters.outlets[s.id] !== s.label) bad(`reporters.json outlets["${s.id}"]가 registry label("${s.label}")과 다르다`);
-for (const id of Object.keys(reporters.outlets)) if (!SOURCES.some((s) => s.id === id)) bad(`reporters.json outlets["${id}"]는 registry에 없는 소스다`);
+for (const key of Object.keys(reporters)) if (!["journalists", "sources", "credibility", "bylines", "cited"].includes(key)) bad(`reporters.json "${key}": 화면이 읽지 않는 칸이다`);
 for (const id of Object.keys(reporters.sources)) if (!SOURCES.some((s) => s.id === id)) bad(`reporters.json sources["${id}"]는 registry에 없는 소스다`);
 for (const [k, v] of [...Object.entries(reporters.journalists), ...Object.entries(reporters.sources)]) {
   if (typeof v !== "string" || !v.trim()) bad(`reporters.json "${k}": 표기가 비었다`);

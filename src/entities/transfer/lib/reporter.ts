@@ -30,7 +30,7 @@ const CITED: Record<string, CitedOutlet> = reporters.cited;
 /**
  * 인용 매체 표기 → `cited` 키. 칼럼이 같은 신문을 "TeamTalk"·"Teamtalk"·"The Sun"·"Sun"으로 달리 적으므로
  * 소문자로 접고 앞의 "the"와 영숫자 아닌 글자를 걷는다. **이 규칙은 여기 하나뿐이다** — JSON 키가 이미
- * 접힌 형태라 파이프라인 쪽에 짝이 없다(`reporters.json`의 주석).
+ * 접힌 형태라 파이프라인 쪽에 짝이 없다(`reporters.md`).
  */
 function citedKey(outlet: string): string {
   return outlet
@@ -60,7 +60,7 @@ function citedTailVariants(outlet: string): string[] {
 
 /**
  * 보도 주체 — 기자의 한국어 전체 이름("벤 제이콥스") 또는 매체명("BBC"). Google News 소스는 그 기자의 보도를 모은
- * 피드라 보도 주체가 기자다(재인용 매체가 아니다 — JSON 주석). 가십 칼럼의 항목(`cited`)은 **칼럼이 인용한 신문**이다 —
+ * 피드라 보도 주체가 기자다(재인용 매체가 아니다 — `reporters.md`). 가십 칼럼의 항목(`cited`)은 **칼럼이 인용한 신문**이다 —
  * 등재되지 않은 신문은 칼럼이 적은 표기 그대로("Open Goal podcast").
  */
 export function reporterName(report: Pick<TransferReport, "sourceId" | "attribution" | "attributedTo">): string {

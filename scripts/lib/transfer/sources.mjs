@@ -43,10 +43,44 @@ export function collectorUserAgent(url) {
  */
 const FETCH_TIMEOUT_MS = 20_000;
 
+/**
+ * 소스를 못 받은 실패 — `transient`면 다시 받으면 될 수 있는 실패(429 · 408 · 5xx · 시간 초과 · 연결 실패)다.
+ * 차단·없는 주소(403·404 등)는 다시 받아도 같으므로 `transient`가 아니다. 재시도와 종료 코드(`syncSources`·정기 실행)가 이 값으로 갈린다.
+ */
+export class SourceFetchError extends Error {
+  constructor(message, { transient = false, cause } = {}) {
+    super(message, { cause });
+    this.name = "SourceFetchError";
+    this.transient = transient;
+  }
+}
+
 async function getText(url, label) {
-  const res = await fetch(url, { headers: { "User-Agent": collectorUserAgent(url) }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  if (!res.ok) throw new Error(`${label} ${res.status} ${res.statusText}`);
-  return res.text();
+  let res;
+  let body;
+  try {
+    res = await fetch(url, { headers: { "User-Agent": collectorUserAgent(url) }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (res.ok) body = await res.text(); // 본문을 받다 끊기는 것도 연결 실패다
+  } catch (e) {
+    throw new SourceFetchError(`${label} ${e instanceof Error ? e.message : String(e)}`, { transient: true, cause: e });
+  }
+  if (!res.ok) {
+    throw new SourceFetchError(`${label} ${res.status} ${res.statusText}`, { transient: res.status === 429 || res.status === 408 || res.status >= 500 });
+  }
+  return body;
+}
+
+/** 피드의 끝 — 뒤에 붙는 주석(캐시 플러그인의 생성 시각)은 허용한다 */
+const FEED_END = /<\/(?:rss|feed|rdf:RDF)>\s*(?:<!--[\s\S]*?-->\s*)*$/u;
+
+/** 받은 글을 읽는다 — 읽지 못하면(중간에 잘린 피드, 200으로 온 차단 화면) 다음 요청에 풀릴 수 있는 일시 실패다 */
+function parseBody(body, label, parse) {
+  try {
+    return parse(body);
+  } catch (e) {
+    const head = clampCp(body.replace(/\s+/g, " ").trim(), 120);
+    throw new SourceFetchError(`${label} 응답을 읽지 못했다(${body.length}B: ${head}) — ${e instanceof Error ? e.message : String(e)}`, { transient: true, cause: e });
+  }
 }
 
 export function createAdapter(def) {
@@ -72,8 +106,8 @@ const BSKY_API = "https://public.api.bsky.app/xrpc";
 
 async function bskyApi(path, params) {
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
-  const body = await getText(`${BSKY_API}/${path}?${qs}`, `bluesky ${path}`);
-  return JSON.parse(body);
+  const label = `bluesky ${path}`;
+  return parseBody(await getText(`${BSKY_API}/${path}?${qs}`, label), label, JSON.parse);
 }
 
 /** at://did/app.bsky.feed.post/<rkey> → https://bsky.app/profile/<handle>/post/<rkey> */
@@ -211,23 +245,36 @@ async function fetchTelegram(cfg, since) {
   const seen = new Map();
   let before;
   let badDates = 0;
-  const maxPages = since ? 8 : 3;
+  // 한 쪽이 20건 안팎이다. 8쪽(160건)이면 이적 창의 긴 공백에 앞쪽 글이 커서 밖으로 밀려 영영 빠진다 — 저장된 글에 닿으면 멈추므로 평소 왕복은 그대로다
+  const maxPages = since ? 30 : 3;
+  let reachedSince = !since;
 
   for (let page = 0; page < maxPages; page++) {
     const parsed = parseTelegram(await telegramPage(cfg.channel, before));
     const msgs = parsed.msgs;
     badDates += parsed.badDates;
-    if (!msgs.length) break;
+    if (!msgs.length) {
+      reachedSince = true; // 채널의 첫 글까지 읽었다
+      break;
+    }
     for (const m of msgs) seen.set(m.id, m);
 
     const oldest = msgs[0];
-    if (since && new Date(oldest.publishedAt) <= since) break;
+    if (since && new Date(oldest.publishedAt) <= since) {
+      reachedSince = true;
+      break;
+    }
     if (before !== undefined && oldest.id >= before) {
       warnings.push("페이지네이션이 진행되지 않아 중단했다");
       break;
     }
     before = oldest.id;
   }
+
+  // 공개 채널 화면은 늘 최근 글을 준다 — 하나도 못 읽었으면 화면 구조가 바뀌었거나 비공개가 된 것이다
+  if (!seen.size) throw new SourceFetchError(`텔레그램 ${cfg.channel} 메시지를 찾지 못했다 — 화면 구조 변경 또는 비공개일 수 있다`);
+  // 커서는 저장한 가장 최신 글이라, 여기서 못 읽은 글은 다음 실행도 읽지 않는다
+  if (!reachedSince) warnings.push(`저장된 글까지 거슬러 가지 못했다(${seen.size}건까지 읽음) — 그 사이 글이 빠졌다`);
 
   const items = [];
   for (const m of [...seen.values()].sort((a, b) => b.id - a.id)) {
@@ -406,10 +453,45 @@ export function canonicalGuid(guid) {
   return String(guid).replace(/#\d+$/u, "");
 }
 
+/** 워드프레스 피드의 n쪽 주소 — 첫 쪽은 원래 주소 그대로다 */
+function feedPageUrl(url, page) {
+  if (page <= 1) return url;
+  const u = new URL(url);
+  u.searchParams.set("paged", String(page));
+  return u.href;
+}
+
+/**
+ * 피드 한 벌 — `config.pages`가 2 이상이면 과거 쪽까지 이어 받는다(워드프레스 `?paged=N`). 한 쪽에 10건만 싣는 매체는 실행 간격이
+ * 벌어지면 기사가 피드에서 밀려나 영영 저장되지 않는다(Get French Football News — 5주 330건 중 26건).
+ * ⚠ 둘째 쪽부터의 실패는 경고다 — 첫 쪽에서 받은 새 기사까지 버리지 않는다.
+ */
 async function fetchRss(def, since) {
+  const pages = Math.max(1, def.config.pages ?? 1);
+  const first = await fetchRssPage(def, since, def.config.url);
+  const byId = new Map(first.items.map((i) => [i.externalId, i]));
+  const warnings = [...first.warnings];
+  for (let page = 2; page <= pages && first.items.length; page += 1) {
+    try {
+      const more = await fetchRssPage(def, since, feedPageUrl(def.config.url, page));
+      // 쪽을 넘기는 사이 새 글이 올라오면 같은 글이 두 쪽에 걸친다
+      for (const i of more.items) if (!byId.has(i.externalId)) byId.set(i.externalId, i);
+      warnings.push(...more.warnings);
+    } catch (e) {
+      warnings.push(`${page}쪽을 받지 못했다: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { items: [...byId.values()], warnings };
+}
+
+async function fetchRssPage(def, since, pageUrl) {
   const warnings = [];
-  const body = await getText(def.config.url, `rss ${def.id}`);
-  const doc = xml.parse(body);
+  const body = await getText(pageUrl, `rss ${def.id}`);
+  const doc = parseBody(body, `rss ${def.id}`, (text) => {
+    // 글자 중간에서 잘린 피드는 파서가 오류 없이 앞부분만 돌려준다 — 닫는 태그로 온전한지 본다
+    if (!FEED_END.test(text)) throw new Error("피드가 닫히지 않았다");
+    return xml.parse(text);
+  });
   const entries = [
     ...asArray(doc?.rss?.channel?.item),
     ...asArray(doc?.feed?.entry),
@@ -419,7 +501,11 @@ async function fetchRss(def, since) {
     // ⚠ 응답 앞부분을 함께 남긴다 — 로컬에선 멀쩡한 피드가 GitHub 러너(데이터센터 IP)에서만 0건이었다.
     //   피드 구조 변경인지, 봇 차단 페이지(200 + HTML)인지는 응답을 봐야 가를 수 있다.
     const head = clampCp(body.replace(/\s+/g, " ").trim(), 120);
-    warnings.push(`항목을 찾지 못했다 — 피드 구조 변경 또는 차단일 수 있다(${body.length}B: ${head})`);
+    const message = `항목을 찾지 못했다 — 피드 구조 변경 또는 차단일 수 있다(${body.length}B: ${head})`;
+    // ⚠ 피드가 아닌 응답(봇 확인 페이지 — 200 + HTML)은 실패다. "OK 0건"으로 두면 막힌 소스가 성공으로 세어진다. 다음 요청에 풀리기도 해 일시
+    //   실패로 치고(실행 끝에 다시 받는다), 오래가면 `splitFailures`가 고쳐야 할 실패로 올린다. 검색 결과가 없는 빈 피드는 피드라서 경고로 남는다.
+    if (!doc?.rss && !doc?.feed && !doc?.["rdf:RDF"]) throw new SourceFetchError(`rss ${def.id} ${message}`, { transient: true });
+    warnings.push(message);
   }
 
   const items = [];
