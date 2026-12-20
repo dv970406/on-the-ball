@@ -32,7 +32,7 @@ export function useLinkIdentity() {
 
   const mutation = useMutation({
     mutationFn: async (provider: OAuthProvider) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { error } = await supabase.auth.linkIdentity({
         provider,
         options: { redirectTo: `${window.location.origin}${ROUTES.profile}` },
@@ -75,7 +75,7 @@ export function useUnlinkIdentity() {
 
   const mutation = useMutation({
     mutationFn: async (identity: UserIdentity) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { error } = await supabase.auth.unlinkIdentity(identity);
       if (error) {
         console.error("[auth] 연결 해제 실패:", error);

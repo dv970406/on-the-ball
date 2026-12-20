@@ -6,9 +6,9 @@ import { createSupabaseServerClient, hasSessionCookie } from "@/shared/api/supab
 import { createSupabaseAnonClient } from "@/shared/api/supabase-anon";
 import { clamp } from "@/shared/lib/text";
 // ⚠ 배럴이 아니라 직접 경로 — 조립·매퍼·판정은 "use client"가 없어 서버에서 쓸 수 있다.
-//   딜 목록은 보드와 **같은 조립·같은 키**다(보드 ↔ 구단 화면이 캐시를 함께 쓴다 — `useClubBoard` 주석).
-import { buildClubListQuery, buildDealListQuery } from "@/entities/transfer/api/list-query";
-import { buildClubList, buildDealListItem } from "@/entities/transfer/api/mappers";
+//   딜은 보드 범위 안에서 **이 구단이 걸린 것만** 받는다(`buildClubDealsQuery` — 훅과 같은 조립·같은 키).
+import { buildClubDealsQuery, buildClubListQuery, buildFollowedClubsQuery } from "@/entities/transfer/api/list-query";
+import { buildClubList, buildDealListItem, buildFollowedClubs } from "@/entities/transfer/api/mappers";
 import { parseTransferClub } from "@/entities/transfer/lib/league";
 import { splitClubDeals } from "@/entities/transfer/lib/club-deals";
 import { playerName } from "@/entities/transfer/lib/player-name";
@@ -22,7 +22,7 @@ type ClubHead =
       /** 5대 리그 구단 전부 — `unknown`(구단 조회 실패)이면 없다(클라이언트가 받는다) */
       clubs?: TransferClub[];
       club?: TransferClub;
-      /** 보드 범위 안 딜 전부(보드와 같은 목록) — 실패하면 undefined(클라이언트 조회로 폴백한다) */
+      /** 보드 범위 안에서 이 구단이 걸린 딜 — 실패하면 undefined(클라이언트 조회로 폴백한다) */
       deals?: TransferDealListItem[];
       /** ⚠ 딜 목록의 쿼리 키가 userId로 스코프된다 — 그 값도 함께 내려야 캐시에 닿는다 */
       userId: string | undefined;
@@ -39,7 +39,7 @@ type ClubHead =
  *
  * 조회 셋을 **병렬로** 보낸다(서로의 결과를 쓰지 않는다):
  * - 구단 표 — **항상 익명 클라이언트다**(공개이고 "나"와 무관하다 — 구단 목록 화면과 같다). 존재 판정(404)이 여기서 나온다.
- * - 딜 목록 — 보드와 같은 갈림이다: 세션이 없으면 익명(Data Cache), 있으면 쿠키 클라이언트(관심 임베딩이 "내 행만"). 사유는
+ * - 이 구단의 딜 — 보드와 같은 갈림이다: 세션이 없으면 익명(Data Cache), 있으면 쿠키 클라이언트(관심 임베딩이 "내 행만"). 사유는
  *   `app/transfers/page.tsx`의 `fetchTransferBoard` 주석이다.
  * - 사용자 확인 — 세션이 있을 때만 `getClaims()`(GoTrue 왕복 없음).
  * ⚠ 구단 조회 실패(`unknown`)와 없는 구단(`missing`)을 가른다 — 일시 장애로 멀쩡한 구단을 404로 단정하지 않는다.
@@ -58,7 +58,7 @@ const fetchClubHead = cache(async (code: string): Promise<ClubHead> => {
 
     const [clubsResult, dealsResult, auth] = await Promise.all([
       buildClubListQuery(anon),
-      buildDealListQuery(supabase, scopeStartIso),
+      buildClubDealsQuery(supabase, scopeStartIso, code),
       signedIn ? supabase.auth.getClaims() : null,
     ]);
     const userId = auth?.data?.claims.sub;

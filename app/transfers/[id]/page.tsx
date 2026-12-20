@@ -6,6 +6,7 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import { parsePostId } from "@/shared/lib/post-id";
 import { NOT_FOUND_METADATA, ROUTES } from "@/shared/config";
 import { createSupabaseServerClient, hasSessionCookie } from "@/shared/api/supabase-server";
+import { createSupabaseAnonClient } from "@/shared/api/supabase-anon";
 // ⚠ 배럴이 아니라 직접 경로 — 조립·매퍼·단계 라벨은 "use client"가 없어 서버에서 쓸 수 있다.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
@@ -73,13 +74,14 @@ type DealHead =
  * 같은 구단의 다른 딜. 구단은 출발과 행선지(없으면 가장 유력한 관심 구단)다.
  *
  * ⚠ **딜 조회 뒤에 직렬로 간다** — 딜의 구단을 알아야 물을 수 있다. 같은 리전의 DB 왕복 하나라 첫 바이트에 더해지는 것은 작다.
- * ⚠ 딜과 **같은 쿠키 클라이언트**다 — 카드가 관심 표시(`isWatched`, "내 행만" 임베딩)를 그리므로 로그인 사용자에게 익명 응답을
+ * ⚠ 딜과 **같은 클라이언트**다 — 카드가 관심 표시(`isWatched`, "내 행만" 임베딩)를 그리므로 로그인 사용자에게 익명 응답을
  *   주면 담은 딜의 표시가 빠진다.
  * ⚠ 실패해도 본문은 그대로 내보낸다(곁다리) — `undefined`로 접는다.
  */
 async function fetchRelatedDeals(
   supabase: SupabaseClient<Database>,
   deal: TransferDeal,
+  nowMs: number,
 ): Promise<TransferDealListItem[] | undefined> {
   const codes = [deal.fromClub?.code, (deal.toClub ?? deal.suitors[0])?.code].filter((c): c is string => !!c);
   if (codes.length === 0) return [];
@@ -88,7 +90,7 @@ async function fetchRelatedDeals(
     console.error("[transfers/[id]] 관련 딜 조회 실패:", error);
     return undefined;
   }
-  return data.map(buildDealListItem);
+  return data.map((row) => buildDealListItem(row, nowMs));
 }
 
 /**
@@ -99,6 +101,7 @@ async function fetchRelatedDeals(
 async function fetchDealWithRelated(
   supabase: SupabaseClient<Database>,
   dealId: number,
+  nowMs: number,
 ): Promise<{ state: "unknown" | "missing" } | { state: "found"; deal: TransferDeal; related: TransferDealListItem[] | undefined }> {
   const { data, error } = await buildDealQuery(supabase, dealId);
   if (error) {
@@ -107,21 +110,23 @@ async function fetchDealWithRelated(
   }
   if (!data) return { state: "missing" };
   const deal = buildDeal(data);
-  return { state: "found", deal, related: await fetchRelatedDeals(supabase, deal) };
+  return { state: "found", deal, related: await fetchRelatedDeals(supabase, deal, nowMs) };
 }
 
 /**
  * ⚠ `cache()`로 감싼다 — `generateMetadata`와 `Page`가 같은 데이터를 쓰므로 감싸지 않으면
  *   조회가 **요청당 2번** 나간다.
  *
- * ⚠ **쿠키 클라이언트다.** `transfer_deal_watch(user_id)` 임베딩이 "내 행만"이라 응답이
- *   사용자별이다 → 익명 Data Cache 갈림(`hasSessionCookie()`)을 두지 않는다. 대가로 이 라우트는
- *   동적(`ƒ`)이다.
+ * ⚠ **세션이 없으면 익명 클라이언트다**(보드와 같은 갈림 — 사유는 `app/transfers/page.tsx`의 `fetchTransferBoard`). 비로그인에게는
+ *   "내 행만" 임베딩(관심·내 표)이 늘 비어 응답이 모두 같다 → Data Cache를 탄다. 공유 링크가 한 번에 열리는 화면이라 같은 조회
+ *   여섯 개가 사람 수만큼 DB로 가지 않게 한다. 세션이 있으면 쿠키 클라이언트가 매번 조회한다.
+ * ⚠ 라우트는 여전히 동적(`ƒ`)이다 — 쿠키를 읽는다(`hasSessionCookie`).
  */
 const fetchDealHead = cache(async (dealId: number): Promise<DealHead> => {
   const nowMs = Date.now();
   try {
-    const [supabase, signedIn] = await Promise.all([createSupabaseServerClient(), hasSessionCookie()]);
+    const signedIn = await hasSessionCookie();
+    const supabase = signedIn ? await createSupabaseServerClient() : createSupabaseAnonClient();
     if (!supabase) return { state: "unknown" };
 
     // 서로의 결과를 쓰는 조회가 없다 → **전부 병렬로** 보낸다. 직렬이면 왕복이 쌓인다.
@@ -129,7 +134,7 @@ const fetchDealHead = cache(async (dealId: number): Promise<DealHead> => {
     // ⚠ 조립은 `buildDealQuery`·`buildReportsQuery`가 단독으로 소유한다 — 클라이언트 훅과 같은
     //   select·정렬이어야 하이드레이션 직후 타임라인이 재배열되지 않는다.
     const [
-      { data: auth },
+      auth,
       head,
       reportsResult,
       commentsResult,
@@ -137,8 +142,8 @@ const fetchDealHead = cache(async (dealId: number): Promise<DealHead> => {
       myPredictionsResult,
     ] = await Promise.all([
       // `getClaims()` — 서명 키로 토큰을 로컬 검증한다(GoTrue 왕복 없음 — `proxy.ts` 주석)
-      supabase.auth.getClaims(),
-      fetchDealWithRelated(supabase, dealId),
+      signedIn ? supabase.auth.getClaims() : null,
+      fetchDealWithRelated(supabase, dealId, nowMs),
       buildReportsQuery(supabase, dealId),
       // ⚠ 조립·자르기·뒤집기는 클라이언트 훅과 같은 함수다 — 갈리면 하이드레이션 직후 목록이 흔들린다
       buildCommentListQuery(supabase, dealId),
@@ -167,7 +172,7 @@ const fetchDealHead = cache(async (dealId: number): Promise<DealHead> => {
       related,
       comments,
       prediction,
-      userId: auth?.claims.sub,
+      userId: auth?.data?.claims.sub,
       nowMs,
     };
   } catch (e) {

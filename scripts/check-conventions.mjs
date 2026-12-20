@@ -76,10 +76,6 @@ const DEEP_IMPORT_ALLOWED_ENTITY_SUFFIX = ["model/types", "api/mappers"];
  */
 const DOCUMENTED_UNUSED = new Map([
   // 호출부 없이 남길 export가 생기면 [이름, 사유]로 여기 적는다.
-  [
-    "getBrowserSupabase",
-    "세션 훅(`use-session-sync`·`use-server-session-check`)이 **동적 import**(`import(\"@/shared/api\")`)로만 쓴다 — 초기 JS에서 supabase-js를 빼기 위해서다. 이 검사는 정적 import만 센다",
-  ],
 ]);
 
 /**

@@ -89,7 +89,7 @@ export function useVoteComment(dealId: number) {
     mutationKey: commentKeys.voteMutation(dealId),
     scope: { id: `comment-vote:${dealId}` },
     mutationFn: async ({ commentId, userId, current, next }) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       // 누른 뒤 로그아웃·계정 전환이 끼면 다른 사람 명의로 보내지 않는다(RLS도 막지만 문구가 뭉개진다)
       // ⚠ 세션은 **실행하는 순간에** 읽는다 — 줄 선 뮤테이션은 만들 때의 클로저를 들고 있어 렌더 때 구독한 값으로는 전환을 보지 못한다
       const user = useSessionStore.getState().user;

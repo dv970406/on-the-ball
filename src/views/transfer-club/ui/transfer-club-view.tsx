@@ -10,7 +10,6 @@ import {
   DealRow,
   DealTable,
   DealTableHead,
-  TRANSFER_DEAL_LIMIT,
   type TransferClub,
   type TransferDealListItem,
   TransferCrest,
@@ -22,7 +21,7 @@ interface TransferClubViewProps {
   code: string;
   /** 서버가 익명으로 받은 5대 리그 구단 — 실패하면 `undefined`(클라이언트가 받는다) */
   initialClubs?: TransferClub[];
-  /** 서버 프리페치(보드와 같은 목록) — 실패하면 `undefined` */
+  /** 서버 프리페치(이 구단이 걸린 딜) — 실패하면 `undefined` */
   initialDeals?: TransferDealListItem[];
   /** ⚠ 딜 목록의 쿼리 키가 userId로 스코프된다 — 서버가 본 사용자를 함께 내려야 캐시에 닿는다 */
   initialUserId?: string;
@@ -181,16 +180,6 @@ export function TransferClubView({
                     );
                   })}
                 </DealTable>
-              )}
-
-              {/*
-                잘림 안내 — 이 화면은 보드 목록(상한 `TRANSFER_DEAL_LIMIT`)에서 고른다. 상한에 닿으면 이 구단의 오래된 딜이 빠졌을 수
-                있다 — 조용히 자르지 않는다(`reuse.md`)
-              */}
-              {deals.truncated && (
-                <p className="px-5 pt-4 text-center text-[12px] text-ink-mute-2">
-                  이번 창의 최근 딜 {formatCount(TRANSFER_DEAL_LIMIT)}건 안에서 모았어요. 오래된 딜은 빠졌을 수 있어요.
-                </p>
               )}
 
               {/*

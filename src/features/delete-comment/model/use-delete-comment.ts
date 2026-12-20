@@ -21,7 +21,7 @@ export function useDeleteComment(dealId: number) {
 
   return useMutation<void, Error, number>({
     mutationFn: async (commentId) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { data, error } = await supabase
         .from("transfer_deal_comment")
         .delete()

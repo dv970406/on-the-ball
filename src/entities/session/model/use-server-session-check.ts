@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { getBrowserSupabase } from "@/shared/api";
 import { useSessionStore } from "./session-store";
 
 /**
@@ -35,17 +36,15 @@ export function useServerSessionCheck() {
     if (!userId) return;
 
     let cancelled = false;
-    // supabase-js는 동적으로 불러온다 — 사유는 `use-session-sync.ts`(초기 JS에서 뺀다)
-    Promise.all([import("@/shared/api"), import("@supabase/supabase-js")])
-      .then(([{ getBrowserSupabase }, { isAuthApiError }]) => {
-        if (cancelled) return;
-        const supabase = getBrowserSupabase();
-        if (!supabase) return;
+    getBrowserSupabase()
+      .then((supabase) => {
+        if (cancelled || !supabase) return;
 
         return supabase.auth.getUser().then(({ error }) => {
           if (cancelled || !error) return;
+          // ⚠ `isAuthApiError`를 import하지 않고 이름으로 본다 — 값으로 import하면 supabase-js가 첫 JS에 실린다(`supabase-browser.ts`)
           const rejectedByServer =
-            isAuthApiError(error) && (error.status === 401 || error.status === 403);
+            error.name === "AuthApiError" && (error.status === 401 || error.status === 403);
           if (!rejectedByServer) return;
           console.error("[auth] 서버가 세션을 거부했습니다 — 로컬 세션을 정리합니다:", error);
           supabase.auth.signOut({ scope: "local" });

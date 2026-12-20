@@ -1,11 +1,10 @@
-import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { env, isSupabaseConfigured } from "@/shared/config";
 import type { Database } from "@/types/database.types";
 
 // SupabaseClient에 Database를 붙여야 .from("transfer_deal_watch").insert({...})의
 // 테이블명·컬럼명·인자가 컴파일 타임에 검증된다.
-let client: SupabaseClient<Database> | null = null;
+let client: Promise<SupabaseClient<Database>> | null = null;
 
 /**
  * 브라우저용 Supabase 클라이언트 (싱글턴).
@@ -17,11 +16,21 @@ let client: SupabaseClient<Database> | null = null;
  *   proxy.ts의 토큰 리프레시와 SSR이 같은 쿠키를 읽어야 하므로,
  *   localStorage에 저장하는 @supabase/supabase-js의 createClient로 바꾸지 않는다.
  *
+ * ⚠ **라이브러리를 동적으로 불러온다**(그래서 이 함수가 Promise를 돌려준다). supabase-js는 gzip 약 61KB로 첫 JS의 5분의 1인데,
+ *   첫 화면은 서버가 데이터를 실어 보내므로 하이드레이션에 필요하지 않다. 정적으로 import하면 쿼리 훅을 쓰는 모든 화면이 그
+ *   무게를 다 받은 뒤에야 눌린다. 세션 복원(`useSessionSync`)이 하이드레이션 직후 곧바로 부르므로 청크는 늘 한 번만 받는다.
+ * ⚠ 청크를 받지 못했으면 다음 호출이 다시 받는다 — 실패한 Promise를 쥐고 있으면 그 문서에서는 영영 조회할 수 없다.
+ *
  * env 미설정이면 null을 반환한다 — 호출부에서 가드.
  */
-export function getBrowserSupabase(): SupabaseClient<Database> | null {
+export async function getBrowserSupabase(): Promise<SupabaseClient<Database> | null> {
   if (!isSupabaseConfigured()) return null;
-  client ??= createBrowserClient<Database>(env.supabaseUrl, env.supabaseAnonKey);
+  client ??= import("@supabase/ssr")
+    .then(({ createBrowserClient }) => createBrowserClient<Database>(env.supabaseUrl, env.supabaseAnonKey))
+    .catch((e) => {
+      client = null;
+      throw e;
+    });
   return client;
 }
 
@@ -29,8 +38,12 @@ export function getBrowserSupabase(): SupabaseClient<Database> | null {
  * 클라이언트가 반드시 있어야 하는 자리(쿼리 훅·뮤테이션 훅)용.
  * 모든 호출부가 똑같은 null 가드를 반복하는 대신 여기서 한 번에 한국어 에러로 바꾼다.
  */
-export function requireBrowserSupabase(): SupabaseClient<Database> {
-  const supabase = getBrowserSupabase();
+export async function requireBrowserSupabase(): Promise<SupabaseClient<Database>> {
+  const supabase = await getBrowserSupabase().catch((e) => {
+    // 청크를 받지 못했다(오프라인·배포로 바뀐 파일) — 브라우저의 영어 문구를 화면에 흘리지 않는다
+    console.error("[supabase] 클라이언트 로드 실패:", e);
+    throw new Error("연결이 원활하지 않아요. 잠시 후 다시 시도해 주세요.");
+  });
   if (!supabase) {
     throw new Error("서비스 설정이 완료되지 않았어요. 잠시 후 다시 시도해 주세요.");
   }

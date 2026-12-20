@@ -72,7 +72,7 @@ export function useWriteComment(dealId: number) {
 
   return useMutation<void, Error, WriteCommentInput>({
     mutationFn: async ({ content, parentId }) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       if (!user) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
 
       const { error } = await supabase

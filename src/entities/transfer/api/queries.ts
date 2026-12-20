@@ -14,6 +14,7 @@ import type {
 } from "../model/types";
 import { transferKeys } from "./keys";
 import {
+  buildClubDealsQuery,
   buildClubListQuery,
   buildDealListQuery,
   buildDealQuery,
@@ -46,6 +47,8 @@ interface PrefetchFreshness {
 interface UseTransferDealListQueryArgs extends PrefetchFreshness {
   userId: string | undefined;
   scopeStartIso: string;
+  /** 구단 화면이면 그 구단 — 그 구단이 걸린 딜만 받는다(`buildClubDealsQuery`). 없으면 보드의 목록 전부다 */
+  clubCode?: string;
   enabled?: boolean;
   /** 서버 프리페치 — ⚠ 서버가 **같은 사용자**로 그린 것만 넣는다(`useTransferBoard`) */
   initialData?: TransferDealListItem[];
@@ -69,6 +72,7 @@ interface UseTransferDealListQueryArgs extends PrefetchFreshness {
 function useTransferDealListQuery({
   userId,
   scopeStartIso,
+  clubCode,
   enabled = true,
   initialData,
   initialDataUpdatedAt,
@@ -77,17 +81,24 @@ function useTransferDealListQuery({
   return useQuery<TransferDealListItem[], Error>({
     initialData,
     initialDataUpdatedAt,
-    queryKey: transferKeys.list(userId, scopeStartIso),
+    queryKey:
+      clubCode === undefined
+        ? transferKeys.list(userId, scopeStartIso)
+        : transferKeys.clubDeals(userId, scopeStartIso, clubCode),
     placeholderData: placeholderData ?? keepPreviousData,
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
-      // ⚠ 조립은 `buildDealListQuery`가 단독으로 소유한다 — SSR 페이지가 같은 함수를 부른다
-      const { data, error } = await buildDealListQuery(supabase, scopeStartIso);
+      const supabase = await requireBrowserSupabase();
+      // ⚠ 조립은 `list-query.ts`의 두 함수가 단독으로 소유한다 — SSR 페이지가 같은 함수를 부른다
+      const { data, error } =
+        clubCode === undefined
+          ? await buildDealListQuery(supabase, scopeStartIso)
+          : await buildClubDealsQuery(supabase, scopeStartIso, clubCode);
       if (error) {
         console.error("[transfer] 딜 목록 조회 실패:", error);
         throw new Error(toDbErrorMessage(error));
       }
-      return (data ?? []).map(buildDealListItem);
+      const nowMs = Date.now();
+      return (data ?? []).map((row) => buildDealListItem(row, nowMs));
     },
     enabled,
   });
@@ -96,6 +107,8 @@ function useTransferDealListQuery({
 interface UseSeededDealListQueryArgs {
   userId: string | undefined;
   scopeStartIso: string;
+  /** 구단 화면이면 그 구단(`useTransferDealListQuery`) */
+  clubCode?: string;
   /** 세션 복원이 끝났는가 — 프리페치가 없으면 끝난 뒤에 연다 */
   sessionRestored: boolean;
   /** 서버가 본 사용자와 지금 사용자가 같은가(`useQueryScope`) */
@@ -105,13 +118,21 @@ interface UseSeededDealListQueryArgs {
 }
 
 /**
- * 서버 프리페치로 시드한 딜 목록 — 보드와 구단 화면이 같은 키를 쓰므로 시드 규칙도 하나다.
+ * 서버 프리페치로 시드한 딜 목록 — 보드(전부)와 구단 화면(그 구단만)이 키는 달라도 시드 규칙은 하나다.
  *
- * ⚠ 서버가 다른 사용자로 읽은 목록은 캐시에 넣지 않고 관심 표시를 지운 사본을 자리 표시로만 쓴다 — 넣으면 옛 사용자의 관심 표시가 새 키에 앉아
- *   **두 화면이 함께** 오염된다(`nextjs.md` 서버 프리페치 절).
+ * ⚠ 서버가 다른 사용자로 읽은 목록은 캐시에 넣지 않고 관심 표시를 지운 사본을 자리 표시로만 쓴다 — 넣으면 옛 사용자의 관심 표시가 새 키에
+ *   앉는다(`nextjs.md` 서버 프리페치 절).
  * ⚠ 프리페치가 있으면 복원을 기다리지 않는다 — 기다리면 서버가 그린 HTML을 스켈레톤이 덮는다.
  */
-export function useSeededDealListQuery({ userId, scopeStartIso, sessionRestored, ownsPrefetch, initialDeals, initialDataUpdatedAt }: UseSeededDealListQueryArgs) {
+export function useSeededDealListQuery({
+  userId,
+  scopeStartIso,
+  clubCode,
+  sessionRestored,
+  ownsPrefetch,
+  initialDeals,
+  initialDataUpdatedAt,
+}: UseSeededDealListQueryArgs) {
   const placeholderData = useMemo(
     () => (!ownsPrefetch && initialDeals ? withoutWatches(initialDeals) : undefined),
     [ownsPrefetch, initialDeals],
@@ -119,6 +140,7 @@ export function useSeededDealListQuery({ userId, scopeStartIso, sessionRestored,
   return useTransferDealListQuery({
     userId,
     scopeStartIso,
+    clubCode,
     enabled: initialDeals !== undefined || sessionRestored,
     initialData: ownsPrefetch ? initialDeals : undefined,
     initialDataUpdatedAt,
@@ -153,7 +175,7 @@ export function useTransferDealQuery({
     initialDataUpdatedAt,
     queryKey: transferKeys.detail(dealId, userId),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { data, error } = await buildDealQuery(supabase, dealId);
       if (error) {
         console.error("[transfer] 딜 조회 실패:", error);
@@ -186,7 +208,7 @@ export function useTransferReportsQuery({
     initialDataUpdatedAt,
     queryKey: transferKeys.reports(dealId),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { data, error } = await buildReportsQuery(supabase, dealId);
       if (error) {
         console.error("[transfer] 보도 타임라인 조회 실패:", error);
@@ -221,7 +243,7 @@ export function useTransferClubListQuery({
     initialDataUpdatedAt,
     queryKey: transferKeys.clubs(),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { data, error } = await buildClubListQuery(supabase);
       if (error) {
         console.error("[transfer] 구단 목록 조회 실패:", error);
@@ -262,7 +284,7 @@ export function useFollowedClubsQuery({
     queryFn: async () => {
       // ⚠ `!`를 쓰지 않는다 — 아래 `enabled`와 떨어져 있어 한쪽만 고치면 조용히 깨진다
       if (!userId) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { data, error } = await buildFollowedClubsQuery(supabase);
       if (error) {
         console.error("[transfer] 응원 구단 조회 실패:", error);
@@ -292,7 +314,7 @@ export function useTransferDayQuery({ dateKey, initialData, initialDataUpdatedAt
     queryKey: transferKeys.day(dateKey),
     queryFn: async () => {
       if (!day) throw new Error("날짜를 읽지 못했어요.");
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       try {
         // 미래 보도를 거르는 기준 — queryFn 안에서 읽는다(키에 싣지 않는다)
         return await queryTransferDay(supabase, day, Date.now());
@@ -321,7 +343,7 @@ export function useTransferDayListQuery({ startKey, initialData, initialDataUpda
     initialDataUpdatedAt,
     queryKey: transferKeys.days(startKey),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       try {
         return await queryDaySummaries(supabase, startKey, Date.now());
       } catch (e) {

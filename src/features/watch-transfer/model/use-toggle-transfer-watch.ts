@@ -58,7 +58,7 @@ export function useToggleTransferWatch() {
   // 결과값은 "행이 실제로 바뀌었는가"다 — 이미 담긴 딜을 또 담은 요청(23505 흡수)은 성공이지만 바뀐 것이 없다
   return useMutation<boolean, Error, ToggleWatchVariables, WatchSnapshot>({
     mutationFn: async ({ dealId, watched }) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       if (!user) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
 
       if (watched) {

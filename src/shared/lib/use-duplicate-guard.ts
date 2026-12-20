@@ -38,8 +38,7 @@ interface DuplicateGuard {
  * (실측: 실패 후 글 등록 3회 클릭 → 요청 1건, 새로고침이 유일한 탈출구).
  *
  * query-core는 구독자 통지를 `setTimeout(0)`에 싣는다(`notifyManager`). 그래서 뮤테이션이
- * **매크로태스크 없이 마이크로태스크만으로 실패**하면(동기 `throw` — `requireBrowserSupabase()`나
- * `if (!user) throw`) 첫 리렌더가 이미 `isPending: false`라 deps가 `false → false`가 되어
+ * **매크로태스크 없이 마이크로태스크만으로 실패**하면(동기 `throw` — `if (!user) throw` 같은 앞머리 검사) 첫 리렌더가 이미 `isPending: false`라 deps가 `false → false`가 되어
  * **해제 effect가 한 번도 실행되지 않는다.** boolean은 "아직 시작 전"과 "이미 끝남"을
  * 구분하지 못한다.
  *

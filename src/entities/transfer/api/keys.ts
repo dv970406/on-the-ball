@@ -21,6 +21,9 @@ export const transferKeys = {
   lists: () => [...transferKeys.all, "list"] as const,
   list: (userId: string | undefined, scopeStartIso: string) =>
     [...transferKeys.lists(), userScope(userId), scopeStartIso] as const,
+  /** 구단 하나의 딜 — `lists()` 아래라 관심 토글의 낙관적 갱신·무효화가 보드 목록과 함께 닿는다(담은 값의 모양이 같다) */
+  clubDeals: (userId: string | undefined, scopeStartIso: string, clubCode: string) =>
+    [...transferKeys.list(userId, scopeStartIso), "club", clubCode] as const,
   details: () => [...transferKeys.all, "detail"] as const,
   /** 한 딜의 상세 — 사용자 스코프와 무관하게(무효화 prefix) */
   detailAll: (id: number) => [...transferKeys.details(), id] as const,

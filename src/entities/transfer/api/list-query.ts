@@ -5,6 +5,7 @@ import { DAY_MS, type KstDay, kstDateKey, parseKstDateKey } from "@/shared/lib/d
 import { DEAD_STAGES } from "../lib/stage";
 import type { TransferDay, TransferDaySummary } from "../model/types";
 import {
+  CLUB_DEAL_SELECT,
   CLUB_LIST_SELECT,
   DAY_REPORT_SELECT,
   DAY_STAMP_SELECT,
@@ -54,6 +55,32 @@ export function buildDealListQuery(supabase: SupabaseClient<Database>, scopeStar
     .gte("latest_reported_at", scopeStartIso)
     .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`)
     .order("settled_at", { ascending: false, nullsFirst: false })
+    .order("latest_reported_at", { ascending: false })
+    .order("published_at", { ascending: false, referencedTable: "latest" })
+    .limit(1, { referencedTable: "latest" })
+    .limit(TRANSFER_DEAL_LIMIT);
+}
+
+/**
+ * 구단 하나의 딜 — 보드와 같은 범위에서 **그 구단이 걸린 딜만**(출발 · 행선지 · 관심 구단 · 지금 임대로 뛰는 구단) 받는다.
+ *
+ * 보드 목록을 통째로 받아 화면이 고르면 그 구단과 무관한 딜 수백 건이 HTML에 함께 실린다(구단 화면 전송량의 대부분이었다).
+ * ⚠ 걸리는 자리는 화면의 판정(`clubDealSide`)과 **같아야 한다** — 조건이 좁으면 화면에서 딜이 조용히 빠진다.
+ * ⚠ 관심 구단은 자식 행이라 임베딩으로 묻는다: `mine`은 그 구단의 관심 행만 담고, `mine`이 있는 딜을 OR로 통과시킨다. 화면이 그리는
+ *   관심 구단(`suitors`)은 따로 임베딩해 거르지 않는다 — 한 임베딩에 조건을 걸면 나머지 관심 구단이 화면에서 사라진다.
+ * ⚠ 구단 코드를 `.or()` 문자열에 싣는다 — `parseTransferClub`을 지난 값만 넘긴다(필터 문법을 깨는 글자가 없다).
+ */
+export function buildClubDealsQuery(supabase: SupabaseClient<Database>, scopeStartIso: string, clubCode: string) {
+  return supabase
+    .from("transfer_deal")
+    .select(CLUB_DEAL_SELECT)
+    .gte("latest_reported_at", scopeStartIso)
+    .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`)
+    .not("stage", "in", `(${DEAD_STAGES.join(",")})`)
+    .eq("mine.club_code", clubCode)
+    .or(
+      `from_club_code.eq.${clubCode},to_club_code.eq.${clubCode},loan_club_code.eq.${clubCode},mine.not.is.null`,
+    )
     .order("latest_reported_at", { ascending: false })
     .order("published_at", { ascending: false, referencedTable: "latest" })
     .limit(1, { referencedTable: "latest" })

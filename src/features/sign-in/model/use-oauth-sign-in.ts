@@ -27,7 +27,7 @@ export function useOAuthSignIn(next: string | null) {
 
   const mutation = useMutation({
     mutationFn: async (provider: OAuthProvider) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {

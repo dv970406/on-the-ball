@@ -81,15 +81,16 @@ export const config = {
   //   돌려준다(실측: 75~252B, 서버 조회는 돌지 않는다). 그런데 proxy는 그대로 타서
   //   **로그인 사용자에게 링크당 세션 확인이 하나씩**(만료가 가까우면 refresh 왕복까지) 붙는다 — 목록 화면에는 딜 행
   //   링크가 수십 개다. 프리페치에서 세션을 갱신하지 못해도 실제 이동이 곧바로 갱신한다.
-  // ⚠ **매니페스트와 애드센스 판매자 목록도 제외한다**(`manifest.webmanifest`·`ads.txt`). 브라우저·광고 크롤러가 스스로
-  //   받아 가는 정적 응답이고 사용자와 무관하다 — proxy를 타면 로그인 사용자의 세션 확인만 하나 더 붙는다.
+  // ⚠ **사용자와 무관한 응답도 제외한다** — 매니페스트 · 애드센스 판매자 목록 · 로봇/사이트맵 · 딜 공유 카드 이미지. 브라우저·크롤러·
+  //   공유 플랫폼이 스스로 받아 가는 것이라 세션이 걸릴 일이 없는데, proxy를 타면 함수 하나를 더 깨우고 로그인 사용자에게는
+  //   세션 확인이 하나 더 붙는다. 공유 카드는 확장자가 없어(`/transfers/<id>/opengraph-image`) 아래 이미지 규칙에 걸리지 않는다.
   // ⚠ 헤더 이름은 Next 내부 상수다(`next/dist/client/components/app-router-headers.js`의
   //   `NEXT_ROUTER_PREFETCH_HEADER = 'next-router-prefetch'`). 버전이 올라 이름이 바뀌면
   //   제외가 조용히 무효가 되는데, 그때의 대가는 예전 동작(왕복이 도로 붙는다)이라 안전한 방향이다.
   matcher: [
     {
       source:
-        "/((?!api/|api$|_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|ads\\.txt$|.*\\.(?:svg|png|jpg|jpeg|gif|ico|woff2?)$).*)",
+        "/((?!api/|api$|_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|ads\\.txt$|robots\\.txt$|sitemap\\.xml$|transfers/\\d+/opengraph-image$|.*\\.(?:svg|png|jpg|jpeg|gif|ico|woff2?)$).*)",
       missing: [{ type: "header", key: "next-router-prefetch" }],
     },
   ],

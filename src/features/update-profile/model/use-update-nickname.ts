@@ -78,7 +78,7 @@ export function useUpdateNickname(userId: string | undefined) {
 
   return useMutation({
     mutationFn: async (nickname: string) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       if (!userId) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
 
       const { data, error } = await supabase

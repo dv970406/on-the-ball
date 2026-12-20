@@ -1,5 +1,3 @@
-import { AuthError } from "@supabase/supabase-js";
-
 /**
  * supabase 인증 에러 → 사용자에게 보여줄 한국어 문구.
  *
@@ -68,10 +66,13 @@ export function authErrorMessageFor(code: string | null | undefined): string | n
   return code && Object.hasOwn(AUTH_ERROR_MESSAGE, code) ? AUTH_ERROR_MESSAGE[code] : null;
 }
 
+/**
+ * ⚠ `instanceof AuthError`로 가르지 않는다 — 그 클래스를 import하는 순간 supabase-js가 첫 JS에 실린다(`supabase-browser.ts`).
+ *   위 표에 인증 코드만 있어 `code`만 봐도 판정이 같다(PostgREST·그 밖의 에러 코드는 표에 없어 일반 문구가 된다).
+ */
 export function toAuthErrorMessage(error: unknown): string {
-  if (error instanceof AuthError) {
-    const message = authErrorMessageFor(error.code);
-    if (message) return message;
-  }
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  const message = typeof code === "string" ? authErrorMessageFor(code) : null;
+  if (message) return message;
   return "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
 }

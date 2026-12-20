@@ -146,7 +146,7 @@ const fetchTransferBoard = cache(async (): Promise<TransferBoard> => {
     const follows = followsResult && prefetchedRows("[transfers] 응원 구단 조회", followsResult);
     const followedClubs = userId && follows ? buildFollowedClubs(follows) : undefined;
     return {
-      deals: prefetchedRows("[transfers] 보드 조회", dealsResult)?.map(buildDealListItem),
+      deals: prefetchedRows("[transfers] 보드 조회", dealsResult)?.map((row) => buildDealListItem(row, nowMs)),
       followedClubs,
       userId,
       nowMs,

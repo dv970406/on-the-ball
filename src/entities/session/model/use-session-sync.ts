@@ -2,9 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { getBrowserSupabase } from "@/shared/api";
 import { rememberAuthProvider } from "../lib/last-auth-provider";
 import { clearSignOutIntent } from "../lib/sign-out-intent";
 import { useSessionStore } from "./session-store";
+
+/** 클라이언트를 받지 못했을 때 다시 시도하는 간격 — 실패할 때마다 두 배, 상한까지 */
+const RETRY_MIN_MS = 2_000;
+const RETRY_MAX_MS = 30_000;
 
 /**
  * supabase 세션 ↔ zustand 스토어 동기화, 그리고 **유저가 바뀔 때의 캐시 리싱크**.
@@ -40,70 +45,72 @@ export function useSessionSync() {
   useEffect(() => {
     let cancelled = false;
     let subscription: { unsubscribe: () => void } | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    /**
-     * ⚠ supabase-js를 **동적으로** 불러온다. 이 훅은 루트 layout(`AppProviders`)에 실려 모든 라우트의
-     *   초기 JS에 들어가는데, 정적으로 import하면 supabase-js 전체(realtime 포함, gzip 약 69KB)가
-     *   404·에러 화면처럼 조회가 하나도 없는 라우트에서도 하이드레이션 **전에** 내려간다.
-     *   조회가 있는 라우트는 쿼리 훅이 같은 모듈을 정적으로 갖고 있어 이 import가 곧바로 풀린다(왕복이
-     *   늘지 않는다). 구독이 마이크로태스크 하나 늦어질 뿐이고, `onAuthStateChange`는 구독 즉시
-     *   INITIAL_SESSION을 내므로 놓치는 이벤트가 없다. 배럴 경로 그대로다(deep import 규칙).
-     */
-    import("@/shared/api")
-      .then(({ getBrowserSupabase }) => {
-        if (cancelled) return;
-        const supabase = getBrowserSupabase();
-        if (!supabase) {
-          // env 미설정 — loading에 갇히면 모든 화면이 영원히 스켈레톤이 된다. guest로 확정.
+    // 클라이언트(supabase-js)는 이 호출이 처음 내려받는다 — 하이드레이션 뒤라 첫 JS에 실리지 않는다(`supabase-browser.ts`).
+    // `onAuthStateChange`는 구독 즉시 INITIAL_SESSION을 내므로 늦게 구독해도 놓치는 이벤트가 없다.
+    const connect = (attempt: number) => {
+      getBrowserSupabase()
+        .then((supabase) => {
+          if (cancelled) return;
+          if (!supabase) {
+            // env 미설정 — loading에 갇히면 모든 화면이 영원히 스켈레톤이 된다. guest로 확정.
+            applySession(null);
+            return;
+          }
+
+          // ⚠ 콜백을 async로 만들지 않는다.
+          //   @supabase/auth-js 2.110에서 async 오버로드는 @deprecated이며,
+          //   TOKEN_REFRESHED 처리 중 중첩 리프레시가 나면 데드락된다.
+          //   콜백 안에서 supabase.auth.*를 다시 호출하는 것도 같은 이유로 금지.
+          ({
+            data: { subscription },
+          } = supabase.auth.onAuthStateChange((event, session) => {
+            applySession(session);
+
+            // 이번 세션이 어느 프로바이더로 섰는지 남긴다 — 로그인 화면의 "최근 사용" 배지가 읽는다.
+            // ⚠ **이벤트를 가리지 않는다.** 복원이 INITIAL_SESSION으로도(SIGNED_IN으로도) 오므로
+            //   어느 쪽이 먼저 오든 값이 채워지게 한다.
+            // ⚠ SIGNED_OUT은 session이 null이라 아무 일도 일어나지 않는다 — 로그아웃으로 지우면
+            //   정작 필요한 순간(다시 왔을 때)에 값이 없다.
+            rememberAuthProvider(session?.user.app_metadata.provider);
+
+            // 가드가 소비하지 못한 로그아웃 신호를 여기서 버린다 — 가드가 없는 화면(목록)에서
+            // 로그아웃하면 신호가 남고, 그대로 두면 다음 세션 만료가 "직접 로그아웃"으로 오인된다.
+            if (event === "SIGNED_IN") clearSignOutIntent();
+
+            // 로그인·로그아웃 시 개인화된 데이터(`isWatched`·댓글의 내 표·`나` 뱃지)를 전량 리싱크한다 —
+            // 단 **유저가 실제로 바뀐 경우에만**(이 ref의 주석). TOKEN_REFRESHED는 같은 유저라 제외된다 — 무효화하면
+            // 토큰 갱신마다 화면 전체가 리페치된다. 첫 INITIAL_SESSION도 기준만 세우고, 늦게 붙어 기준이 이미
+            // "비로그인"이면(아래 catch) 바뀐 것으로 센다.
+            // USER_UPDATED는 같은 유저라도 프로필 메타데이터가 바뀐 것이라 그대로 리싱크한다.
+            const prevUserId = cacheUserIdRef.current;
+            const nextUserId = session?.user.id ?? null;
+            cacheUserIdRef.current = nextUserId;
+            const userChanged = prevUserId !== undefined && prevUserId !== nextUserId;
+
+            if (event === "USER_UPDATED" || userChanged) {
+              setResyncNonce((n) => n + 1);
+            }
+          }));
+        })
+        .catch((e) => {
+          // 청크를 못 받았다(오프라인 등) — loading에 가두지 않고 우선 비로그인으로 그린 뒤, 붙을 때까지 다시 시도한다.
+          // ⚠ 한 번으로 끝내지 않는다 — 구독은 여기뿐이라 로그인한 사용자가 새로고침할 때까지 비로그인으로 남는다.
+          // ⚠ 기준을 "비로그인"으로 적어 둔다 — 그 사이의 조회가 쿠키 세션의 개인화 값을 비로그인 키에 앉혔을 수 있어,
+          //   늦게 온 첫 이벤트가 로그인이면 캐시를 리싱크해야 한다.
+          console.error("[auth] supabase 클라이언트 로드 실패:", e);
+          if (cancelled) return;
           applySession(null);
-          return;
-        }
-
-        // ⚠ 콜백을 async로 만들지 않는다.
-        //   @supabase/auth-js 2.110에서 async 오버로드는 @deprecated이며,
-        //   TOKEN_REFRESHED 처리 중 중첩 리프레시가 나면 데드락된다.
-        //   콜백 안에서 supabase.auth.*를 다시 호출하는 것도 같은 이유로 금지.
-        ({
-          data: { subscription },
-        } = supabase.auth.onAuthStateChange((event, session) => {
-      applySession(session);
-
-      // 이번 세션이 어느 프로바이더로 섰는지 남긴다 — 로그인 화면의 "최근 사용" 배지가 읽는다.
-      // ⚠ **이벤트를 가리지 않는다.** 복원이 INITIAL_SESSION으로도(SIGNED_IN으로도) 오므로
-      //   어느 쪽이 먼저 오든 값이 채워지게 한다.
-      // ⚠ SIGNED_OUT은 session이 null이라 아무 일도 일어나지 않는다 — 로그아웃으로 지우면
-      //   정작 필요한 순간(다시 왔을 때)에 값이 없다.
-      rememberAuthProvider(session?.user.app_metadata.provider);
-
-      // 가드가 소비하지 못한 로그아웃 신호를 여기서 버린다 — 가드가 없는 화면(목록)에서
-      // 로그아웃하면 신호가 남고, 그대로 두면 다음 세션 만료가 "직접 로그아웃"으로 오인된다.
-      if (event === "SIGNED_IN") clearSignOutIntent();
-
-      // 로그인·로그아웃 시 개인화된 데이터(`isWatched`·댓글의 내 표·`나` 뱃지)를 전량 리싱크한다 —
-      // 단 **유저가 실제로 바뀐 경우에만**(이 ref의 주석). TOKEN_REFRESHED·INITIAL_SESSION도
-      // 유저가 바뀐 게 아니므로 제외 — 무효화하면 토큰 갱신마다 화면 전체가 리페치된다.
-      // USER_UPDATED는 같은 유저라도 프로필 메타데이터가 바뀐 것이라 그대로 리싱크한다.
-      const prevUserId = cacheUserIdRef.current;
-      const nextUserId = session?.user.id ?? null;
-      cacheUserIdRef.current = nextUserId;
-      const userChanged = prevUserId !== undefined && prevUserId !== nextUserId;
-
-      if (
-        event === "USER_UPDATED" ||
-        ((event === "SIGNED_IN" || event === "SIGNED_OUT") && userChanged)
-      ) {
-        setResyncNonce((n) => n + 1);
-      }
-        }));
-      })
-      .catch((e) => {
-        // 청크를 못 받았다(오프라인 등) — env 미설정과 같은 취급. loading에 가두지 않는다
-        console.error("[auth] supabase 클라이언트 로드 실패:", e);
-        applySession(null);
-      });
+          cacheUserIdRef.current = null;
+          retryTimer = setTimeout(() => connect(attempt + 1), Math.min(RETRY_MAX_MS, RETRY_MIN_MS * 2 ** attempt));
+        });
+    };
+    connect(0);
 
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
       subscription?.unsubscribe();
     };
   }, [applySession]);

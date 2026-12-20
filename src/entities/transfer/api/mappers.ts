@@ -18,6 +18,7 @@ import type {
 import { TRANSFER_LEAGUES } from "../model/types";
 // ⚠ 직접 경로 — 이 파일은 서버가 import하는 서버 안전 파일이라 `"use client"`를 담은 배럴을 거치지 않는다
 import { kstDateKey } from "@/shared/lib/date-key";
+import { listShowsGist } from "../lib/rumors";
 
 /**
  * 상한·창 상수.
@@ -69,6 +70,9 @@ const DEAL_CLUB_EMBEDS = `from:transfer_club!from_club_code(${CLUB_COLUMNS}), to
  */
 export const DEAL_LIST_SELECT =
   `${DEAL_COLUMNS}, ${DEAL_CLUB_EMBEDS}, suitors:transfer_deal_suitor(position, club:transfer_club(${CLUB_COLUMNS})), transfer_deal_watch(user_id), latest:transfer_news!deal_id(${LATEST_REPORT_COLUMNS})` as const;
+
+/** 구단 화면의 딜 — 목록 select에 "그 구단이 관심 구단으로 걸렸는가"(`mine`)를 더한 것. 조건은 `buildClubDealsQuery`가 건다 */
+export const CLUB_DEAL_SELECT = `${DEAL_LIST_SELECT}, mine:transfer_deal_suitor(club_code)` as const;
 
 /**
  * 상세 select — 최신 보도 임베딩이 **없다.** 상세는 타임라인 전체를 따로 받으므로
@@ -313,12 +317,17 @@ interface DealListSelectRow extends DealSelectRow {
   latest: LatestReportSelectRow[] | null;
 }
 
-export function buildDealListItem(row: DealListSelectRow): TransferDealListItem {
+/**
+ * 목록의 딜 하나.
+ * ⚠ 최신 보도의 요지는 **목록이 그리는 딜에만** 싣는다(`listShowsGist`) — 그 판정이 시각을 봐서 `nowMs`를 받는다(서버는 요청 시각,
+ *   훅은 queryFn 안에서 읽은 시각). 그래서 `.map(buildDealListItem)`처럼 그대로 넘기지 않는다 — 둘째 인자로 배열의 순번이 들어간다.
+ */
+export function buildDealListItem(row: DealListSelectRow, nowMs: number): TransferDealListItem {
+  const deal = buildDeal(row);
   const latest = row.latest?.[0];
-  return {
-    ...buildDeal(row),
-    latestReport: latest ? buildLatestReport(latest) : null,
-  };
+  if (!latest) return { ...deal, latestReport: null };
+  const report = buildLatestReport(latest);
+  return { ...deal, latestReport: listShowsGist(deal, report, nowMs) ? report : { ...report, gist: null } };
 }
 
 /**

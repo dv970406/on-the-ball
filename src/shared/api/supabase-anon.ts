@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env, isSupabaseConfigured, SHARED_DATA_TTL_SECONDS } from "@/shared/config";
 import type { Database } from "@/types/database.types";
+import { SERVER_QUERY_TIMEOUT_MS, withoutQueryRetry } from "./server-timeout";
 
 /**
  * 익명 응답의 Data Cache 수명(초).
@@ -12,6 +13,20 @@ import type { Database } from "@/types/database.types";
  *   잡혀 세션 데이터가 샌다(`nextjs.md`의 "Router Cache는 열지 않는다").
  */
 export const ANON_REVALIDATE = SHARED_DATA_TTL_SECONDS;
+
+/**
+ * 캐시된 익명 응답의 **나이 상한**(초).
+ *
+ * `revalidate`는 나이 상한이 아니다 — Next는 수명이 지난 값을 **그대로 돌려주고** 갱신은 뒤에서 돌린다. 요청이 이어질 때는 30초쯤
+ * 늦는 것으로 그치지만, 한산한 시간의 첫 방문자·크롤러·공유 카드는 직전 요청 시점의 값(몇 시간 전 보드)을 받는다. 화면은 그 값을 방금
+ * 읽은 것으로 여기므로 다시 받지도 않는다.
+ * → 캐시 키에 이 길이의 시간 칸을 섞는다(`cacheWindow`). 칸이 바뀌면 키가 달라져 옛 값이 나올 수 없고, 그 칸의 첫 요청만 DB를 기다린다.
+ * ⚠ 줄일수록 그 기다림이 잦아진다 — 데이터는 많아야 매시 한 번 바뀌므로 분 단위면 충분하다.
+ */
+const ANON_MAX_AGE_SECONDS = 300;
+
+/** 지금이 속한 시간 칸 — 요청 헤더로 실어 Data Cache의 키만 가른다(Supabase는 모르는 헤더를 무시한다) */
+const cacheWindow = () => String(Math.floor(Date.now() / (ANON_MAX_AGE_SECONDS * 1000)));
 
 /**
  * 세션 없는 서버용 supabase 클라이언트 — **응답이 모든 익명 요청에 동일할 때만** 쓴다.
@@ -34,14 +49,20 @@ export const ANON_REVALIDATE = SHARED_DATA_TTL_SECONDS;
 export function createSupabaseAnonClient(): SupabaseClient<Database> | null {
   if (!isSupabaseConfigured()) return null;
 
-  return createClient<Database>(env.supabaseUrl, env.supabaseAnonKey, {
+  const client = createClient<Database>(env.supabaseUrl, env.supabaseAnonKey, {
     // 서버에는 저장소가 없다 — 세션을 만들지도 갱신하지도 않는다
     auth: { persistSession: false, autoRefreshToken: false },
+    db: { timeout: SERVER_QUERY_TIMEOUT_MS },
     global: {
       // Next가 패치한 전역 fetch가 `next.revalidate`를 읽어 Data Cache에 태운다.
-      // ⚠ 키는 URL·메서드·본문이다 — 요청마다 바뀌는 값(ms 시각)을 조회 조건에 실으면
+      // ⚠ 키는 URL·메서드·헤더·본문이다 — 요청마다 바뀌는 값(ms 시각)을 조회 조건에 실으면
       //   그 조회만 매번 미스가 되고 엔트리가 요청 수만큼 쌓인다(`nextjs.md`).
-      fetch: (input, init) => fetch(input, { ...init, next: { revalidate: ANON_REVALIDATE } }),
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        headers.set("x-cache-window", cacheWindow());
+        return fetch(input, { ...init, headers, next: { revalidate: ANON_REVALIDATE } });
+      },
     },
   });
+  return withoutQueryRetry(client);
 }

@@ -95,8 +95,9 @@ function staticEntries(transfers: Date | undefined, days: Date | undefined): Met
 }
 
 /**
- * 구단 화면 — 5대 리그 구단 전부. lastModified는 **그 화면에 실리는 딜**(보드 범위 안 · 결렬·부인이 아니고 · 그 구단이 출발·행선지·관심 구단·임대 구단)의
- * 최신 보도 시각이고, 그런 딜이 없으면 생략한다(요청 시각으로 채우지 않는다).
+ * 구단 화면 — 5대 리그 구단 중 **실리는 딜이 있는 구단만**. 딜이 없는 구단의 화면은 열리지만(404가 아니다) 본문이 빈 안내뿐이라
+ * 사이트맵으로 권하지 않는다 — 구단 목록의 앵커로는 여전히 닿고, 딜이 생기면 저절로 실린다. lastModified는 **그 화면에 실리는 딜**(보드 범위 안 · 결렬·부인이 아니고 · 그 구단이 출발·행선지·관심 구단·임대 구단)의
+ * 최신 보도 시각이다.
  * ⚠ 구단 화면이 범위를 `boardScopeStartMs`로 자른다 — 같은 기준으로 세야 화면과 lastmod가 같은 딜을 본다.
  */
 function clubEntries(codes: string[], deals: SitemapDealRow[], nowMs: number): MetadataRoute.Sitemap {
@@ -117,9 +118,9 @@ function clubEntries(codes: string[], deals: SitemapDealRow[], nowMs: number): M
     };
     return [{ slots, ms }];
   });
-  return codes.map((code) => {
+  return codes.flatMap((code) => {
     const latestMs = inScope.reduce((max, d) => (d.ms > max && clubDealSide(d.slots, code) !== null ? d.ms : max), -Infinity);
-    return withLastModified(absoluteUrl(ROUTES.transferClub(code)), Number.isFinite(latestMs) ? new Date(latestMs) : undefined);
+    return Number.isFinite(latestMs) ? [{ url: absoluteUrl(ROUTES.transferClub(code)), lastModified: new Date(latestMs) }] : [];
   });
 }
 

@@ -20,7 +20,7 @@ export function useSignOut() {
 
   return useMutation({
     mutationFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       // ⚠ **signOut을 부르기 전에** 찍는다 — SIGNED_OUT이 먼저 나가면 가드가 신호를 놓쳐
       //   로그인 필수 화면(`/profile`)에서 로그아웃한 사용자가 로그인 화면으로 되돌아간다.
       markSignOutIntent();

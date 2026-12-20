@@ -58,7 +58,7 @@ export function useToggleClubFollow() {
     scope: { id: "transfer-club-follow" },
 
     mutationFn: async ({ club, following, userId }) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       // ⚠ 세션은 **실행하는 순간에** 읽는다(렌더 때 구독한 값이 아니다) — 줄 서 있는 동안 로그아웃·계정 전환이
       //   일어났으면 옛 사용자의 요청을 새 세션으로 보내지 않는다. RLS도 그 요청을 거부하지만 문구가 "권한 없음"이 된다.
       const current = useSessionStore.getState().user;

@@ -61,7 +61,7 @@ export function usePredictDeal(dealId: number) {
     mutationKey: predictionKeys.predictMutation(dealId),
     scope: { id: `predict-deal:${dealId}` },
     mutationFn: async ({ userId, roundKey, current, next }) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       // ⚠ 세션은 **실행하는 순간에** 읽는다 — 줄 서 있는 동안 로그아웃·계정 전환이 끼면 다른 명의로 보내지 않는다
       const user = useSessionStore.getState().user;
       if (!user || user.id !== userId) throw new Error(SIGN_IN_REQUIRED_MESSAGE);

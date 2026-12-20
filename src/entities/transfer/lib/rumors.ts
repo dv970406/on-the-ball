@@ -1,9 +1,28 @@
-import { credibilityOf, isTopCredibility } from "./credibility";
+import { type CredibilityDeal, credibilityOf, isTopCredibility } from "./credibility";
 import { isDeadStage } from "./stage";
-import type { TransferDealListItem } from "../model/types";
+import type { TransferDeal, TransferDealListItem, TransferLatestReport } from "../model/types";
 
 /** "최근 3일 소식" 캐러셀의 창 */
 const RUMOR_CAROUSEL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** 목록을 받은 시각과 화면의 기준 시각이 벌어진 만큼의 여유 — 화면을 열어 둔 채 다시 받으면 화면 쪽 창이 더 과거에서 시작한다 */
+const GIST_MARGIN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 목록이 이 딜의 **보도 요지를 그리는가** — 결렬·부인 행의 한 줄과 "최근 3일 소식" 카드, 두 자리뿐이다. 나머지 딜의 요지는 싣지 않는다
+ * (`buildDealListItem`): 딜마다 붙는 요약·발췌가 목록 데이터의 절반이었는데 화면에는 열 건 남짓만 나온다.
+ * ⚠ 캐러셀 조건은 `pickRecentRumors`와 같은 판정이고 창만 하루 넉넉하다(`GIST_MARGIN_MS`) — 조건이 갈리면 카드의 요지가 빈다.
+ *   요지를 그리는 자리를 목록에 새로 만들면 여기부터 넓힌다(좁은 채로 두면 그 자리가 조용히 빈다).
+ */
+export function listShowsGist(
+  deal: Pick<TransferDeal, "stage"> & CredibilityDeal,
+  report: TransferLatestReport,
+  nowMs: number,
+): boolean {
+  if (isDeadStage(deal.stage)) return true;
+  const since = nowMs - RUMOR_CAROUSEL_WINDOW_MS - GIST_MARGIN_MS;
+  return new Date(report.publishedAt).getTime() >= since && isTopCredibility(credibilityOf(report, deal));
+}
 
 /**
  * "최근 3일 소식" 캐러셀에 실을 딜 — 최신 보도가 **믿을 만한 출처**(🎖️ 매체 · 🌕🌖 기자 — `isTopCredibility`)이고

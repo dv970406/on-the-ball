@@ -53,7 +53,7 @@ export function useCommentListQuery({
     placeholderData,
     queryKey: commentKeys.list(dealId, userId),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       // 요청을 보내는 시각 — 이 뒤에 커밋된 표는 응답에 빠져 있을 수 있다(`applyPendingVotes`)
       // ⚠ 단조 시계다 — 벽시계는 NTP 보정·수동 변경으로 뒤로 점프해 "조회 뒤 커밋" 판정이 뒤집힌다
       const startedAt = performance.now();

@@ -37,7 +37,7 @@ export function useUpdateAvatar(userId: string | undefined) {
 
   return useMutation({
     mutationFn: async (file: File) => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       if (!userId) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
 
       if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
@@ -122,7 +122,7 @@ export function useUpdateAvatar(userId: string | undefined) {
 
 /** 파일이 없어진 상태를 DB에 반영한다 — 여기서 또 실패해도 원래 에러를 덮지 않는다 */
 async function clearAvatarPath(
-  supabase: ReturnType<typeof requireBrowserSupabase>,
+  supabase: Awaited<ReturnType<typeof requireBrowserSupabase>>,
   userId: string,
 ) {
   const { error } = await supabase.from("profiles").update({ avatar_path: null }).eq("id", userId);

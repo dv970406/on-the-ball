@@ -18,7 +18,7 @@ export function useLinkedIdentitiesQuery(userId: string | undefined) {
   return useQuery({
     queryKey: identityKeys.detail(userId ?? ""),
     queryFn: async (): Promise<UserIdentity[]> => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { data, error } = await supabase.auth.getUserIdentities();
       if (error) {
         console.error("[auth] 연결된 계정 조회 실패:", error);

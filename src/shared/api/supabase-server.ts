@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { env, isSupabaseConfigured } from "@/shared/config";
 import type { Database } from "@/types/database.types";
+import { SERVER_QUERY_TIMEOUT_MS, withoutQueryRetry } from "./server-timeout";
 
 /**
  * 서버(generateMetadata·서버 컴포넌트)용 Supabase 클라이언트.
@@ -16,7 +17,8 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient<Datab
 
   const cookieStore = await cookies();
 
-  return createServerClient<Database>(env.supabaseUrl, env.supabaseAnonKey, {
+  const client = createServerClient<Database>(env.supabaseUrl, env.supabaseAnonKey, {
+    db: { timeout: SERVER_QUERY_TIMEOUT_MS },
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -32,6 +34,7 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient<Datab
       },
     },
   });
+  return withoutQueryRetry(client);
 }
 
 /**

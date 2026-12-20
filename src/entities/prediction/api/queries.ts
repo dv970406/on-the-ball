@@ -44,7 +44,7 @@ export function useDealPredictionQuery({
     placeholderData,
     queryKey: predictionKeys.deal(dealId, userId),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       // ⚠ 단조 시계 — 이 뒤에 커밋된 표는 응답에 빠져 있을 수 있다(`applyPendingPicks`)
       const startedAt = performance.now();
       const [tally, mine] = await Promise.all([
@@ -76,7 +76,7 @@ export function useRankingQuery({ initialData, initialDataUpdatedAt }: UseRankin
     initialDataUpdatedAt,
     queryKey: predictionKeys.ranking(),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       const { data, error } = await buildRankingQuery(supabase);
       if (error) {
         console.error("[prediction] 랭킹 조회 실패:", error);
@@ -110,7 +110,7 @@ export function useMyScoreQuery(
     initialDataUpdatedAt,
     queryKey: predictionKeys.score(userId ?? ""),
     queryFn: async () => {
-      const supabase = requireBrowserSupabase();
+      const supabase = await requireBrowserSupabase();
       // `enabled`가 막아 여기에는 늘 값이 있다 — 타입만 좁힌다
       const { data, error } = await buildScoreQuery(supabase, userId ?? "");
       if (error) {
