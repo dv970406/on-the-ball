@@ -2,10 +2,10 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireBrowserSupabase, toDbErrorMessage } from "@/shared/api";
-import type { DealPrediction, PredictionScore } from "../model/types";
+import type { DealPrediction, MyPredictionEntry, PredictionScore } from "../model/types";
 import { predictionKeys } from "./keys";
-import { buildMyPredictionsQuery, buildRankingQuery, buildScoreQuery, buildTallyQuery } from "./list-query";
-import { buildDealPrediction, buildPredictionScore } from "./mappers";
+import { buildMyPredictionListQuery, buildMyPredictionsQuery, buildRankingQuery, buildScoreQuery, buildTallyQuery } from "./list-query";
+import { buildDealPrediction, buildMyPredictionList, buildPredictionScore } from "./mappers";
 import { applyPendingPicks } from "./pending-picks";
 
 interface UseDealPredictionQueryArgs {
@@ -60,6 +60,26 @@ export function useDealPredictionQuery({
       return applyPendingPicks(buildDealPrediction(tally.data ?? [], mine.data ?? []), queryClient, dealId, userId, startedAt);
     },
     enabled: enabled && Number.isSafeInteger(dealId) && dealId > 0,
+  });
+}
+
+/**
+ * 내 예측 목록 — 최근에 고른 것부터.
+ * ⚠ `userId`는 쿼리 키를 가르고 조회를 연다 — 조건으로 쓰지 않는다(정책이 "내 행만"이다). 없으면 조회하지 않는다.
+ */
+export function useMyPredictionsQuery(userId: string | undefined) {
+  return useQuery<MyPredictionEntry[], Error>({
+    queryKey: predictionKeys.mine(userId ?? ""),
+    queryFn: async () => {
+      const supabase = await requireBrowserSupabase();
+      const { data, error } = await buildMyPredictionListQuery(supabase);
+      if (error) {
+        console.error("[prediction] 내 예측 목록 조회 실패:", error);
+        throw new Error(toDbErrorMessage(error));
+      }
+      return buildMyPredictionList(data ?? []);
+    },
+    enabled: Boolean(userId),
   });
 }
 

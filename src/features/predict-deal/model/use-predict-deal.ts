@@ -128,6 +128,8 @@ export function usePredictDeal(dealId: number) {
     },
 
     onSettled: () => {
+      // 프로필의 내 예측 목록 — 딜 화면에는 없어 낡았다고만 적히고, 저장이 끝나기 전에 프로필로 옮겨 갔으면 그 화면이 곧바로 다시 받는다
+      queryClient.invalidateQueries({ queryKey: predictionKeys.mineAll() });
       const scope = predictionKeys.dealAll(dealId);
       // ⚠ 이 콜백이 도는 동안 자기 자신은 아직 pending이다
       const last = queryClient.isMutating({ mutationKey: predictionKeys.predictMutation(dealId) }) === 1;

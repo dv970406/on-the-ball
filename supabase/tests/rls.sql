@@ -37,6 +37,11 @@ begin;
 -- ⚠ 시각을 비교하는 검사는 시드를 과거로 민다 — now()는 **트랜잭션 시작 시각**이라 한 트랜잭션
 --   안에서는 insert의 default now()와 트리거의 now()가 같은 값이 된다.
 
+-- ⚠ 두 계정의 관심·예측을 비우고 시작한다 — 검사가 "내 행 1개"를 세는데 로컬에서 앱을 써 보면 행이 남아 있어, 정책이 멀쩡한데도
+--   값이 어긋난다고 보고한다. 이 트랜잭션 안에서만 비고 끝의 rollback이 되돌린다.
+delete from public.transfer_deal_watch where user_id in (:'alice', :'bob');
+delete from public.transfer_deal_prediction where user_id in (:'alice', :'bob');
+
 \echo '=== 10. 회귀: 이메일이 어떤 형태든 가입이 죽지 않는다 ==='
 \echo '    닉네임은 이제 이메일에서 파생되지 않지만(랜덤 배정 — 섹션 23), 그렇다고'
 \echo '    이 검사가 무의미해지지 않는다: handle_new_user가 만든 값이 profiles의 어떤'

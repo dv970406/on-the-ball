@@ -13,6 +13,7 @@ export type PredictionTallyRow = Database["public"]["Tables"]["transfer_deal_pre
 export type PredictionScoreRow = Database["public"]["Tables"]["transfer_prediction_score"]["Row"];
 
 type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
+type DealRow = Database["public"]["Tables"]["transfer_deal"]["Row"];
 
 /** 한 회차의 집계 — 남의 표는 이것으로만 드러난다(표 행은 본인만 본다) */
 export interface PredictionTally {
@@ -36,6 +37,14 @@ interface MyPrediction {
 export interface DealPrediction {
   tallies: PredictionTally[];
   mine: MyPrediction[];
+}
+
+/** 내 예측 목록의 한 줄 — 어느 딜을 어느 회차에 어떻게 골랐는가와 그 딜의 **지금** 상태 */
+export interface MyPredictionEntry extends MyPrediction {
+  dealId: PredictionRow["deal_id"];
+  player: DealRow["player"];
+  playerKo: DealRow["player_ko"];
+  stage: DealRow["stage"];
 }
 
 /** 예측 랭킹의 한 줄 */

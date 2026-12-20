@@ -6,6 +6,7 @@ import { ROUTES } from "@/shared/config";
 import { formatCount } from "@/shared/lib";
 import { EmptyState, Icon, Skeleton, StaleBanner, buttonClassName } from "@/shared/ui";
 import { useMyScoreQuery } from "@/entities/prediction";
+import { MyPredictions } from "./my-predictions";
 import { ProfileSection } from "./profile-section";
 
 interface PredictionSummaryProps {
@@ -13,7 +14,7 @@ interface PredictionSummaryProps {
 }
 
 /**
- * 내 예측 — 예측 랭킹의 내 순위·점수·적중과 랭킹 화면의 진입점.
+ * 내 예측 — 예측 랭킹의 내 순위·점수·적중, 고른 예측 목록과 랭킹 화면의 진입점.
  *
  * 점수는 파생 스크립트가 매시 채점한다 — 채점된 표가 없으면 행이 없어 안내만 그린다. 예측은 딜 상세의 카드에서 한다.
  */
@@ -59,6 +60,8 @@ export function PredictionSummary({ userId }: PredictionSummaryProps) {
           ))}
         </dl>
       )}
+
+      <MyPredictions userId={userId} />
 
       <Link
         href={ROUTES.ranking}

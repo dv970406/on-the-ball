@@ -1,6 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { MY_PREDICTION_SELECT, type MyPredictionSelectRow, RANKING_LIMIT, SCORE_SELECT, TALLY_SELECT } from "./mappers";
+import {
+  MY_PREDICTION_LIMIT,
+  MY_PREDICTION_LIST_SELECT,
+  MY_PREDICTION_SELECT,
+  type MyPredictionSelectRow,
+  RANKING_LIMIT,
+  SCORE_SELECT,
+  TALLY_SELECT,
+} from "./mappers";
 
 /**
  * 예측 조회 조립의 **단일 소스** — 훅과 SSR 페이지가 같은 함수를 부른다.
@@ -21,6 +29,16 @@ export function buildTallyQuery(supabase: SupabaseClient<Database>, dealId: numb
 export function buildMyPredictionsQuery(supabase: SupabaseClient<Database>, dealId: number, signedIn: boolean) {
   if (!signedIn) return Promise.resolve({ data: [] as MyPredictionSelectRow[], error: null });
   return supabase.from("transfer_deal_prediction").select(MY_PREDICTION_SELECT).eq("deal_id", dealId);
+}
+
+/** 내 예측 전부 — 최근에 고른 것부터. ⚠ 유저 필터가 없다(SELECT 정책이 "내 행만") — 로그인한 사용자만 부른다 */
+export function buildMyPredictionListQuery(supabase: SupabaseClient<Database>) {
+  return supabase
+    .from("transfer_deal_prediction")
+    .select(MY_PREDICTION_LIST_SELECT)
+    .order("voted_at", { ascending: false })
+    .order("deal_id", { ascending: false })
+    .limit(MY_PREDICTION_LIMIT);
 }
 
 /**

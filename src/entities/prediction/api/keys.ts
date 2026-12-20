@@ -13,6 +13,9 @@ export const predictionKeys = {
   dealAll: (dealId: number) => [...predictionKeys.deals(), dealId] as const,
   deal: (dealId: number, userId: string | undefined) =>
     [...predictionKeys.dealAll(dealId), userScope(userId)] as const,
+  /** 내 예측 목록 전부(사용자 무관) — 예측을 고르거나 바꾸면 이 prefix로 무효화한다 */
+  mineAll: () => [...predictionKeys.all, "mine"] as const,
+  mine: (userId: string) => [...predictionKeys.mineAll(), userId] as const,
   ranking: () => [...predictionKeys.all, "ranking"] as const,
   /** 점수 전부 — 닉네임·아바타를 바꾸면 랭킹과 함께 무효화한다(`invalidateProfileConsumers`) */
   scores: () => [...predictionKeys.all, "score"] as const,
