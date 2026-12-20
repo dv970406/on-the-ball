@@ -160,7 +160,10 @@ function isCandidate(r, startMs) {
 }
 
 /** 이적을 말할 때 쓰는 낱말 — 단계 문형보다 넓다. 넓힌 후보(`isSoftCandidate`)를 고르는 데만 쓴다 */
-const TRANSFER_VOCAB = /\b(?:transfer|sign(?:s|ed|ing)?|loan|bid|deal|move|target|interest(?:ed)?|fee|join(?:s|ed|ing)?|swoop|linked|keen|want|eye|eyeing|monitor|offer|talks|agree|clause|free agent|exit|leave|leaving|depart|here we go|wants|offers|offered|targets|targeted|eyed|eyes|bids|bidding|pursuit|contacted|in contact|ma(?:k|d)e contact|shortlist|wishlist|asking price|sell|selling|sale|option to buy|recall(?:ing|ed)?|talk to other clubs|links|linking)\b|[£€]\d/iu;
+const TRANSFER_WORDS = "transfer|sign(s|ed|ing)?|loan|bid|deal|move|target|interest(ed)?|fee|join(s|ed|ing)?|swoop|linked|keen|want|eye|eyeing|monitor|offer|talks|agree|clause|free agent|exit|leave|leaving|depart|here we go|wants|offers|offered|targets|targeted|eyed|eyes|bids|bidding|pursuit|contacted|in contact|ma(k|d)e contact|shortlist|wishlist|asking price|sell|selling|sale|option to buy|recall(ing|ed)?|talk to other clubs|links|linking";
+export const TRANSFER_VOCAB = new RegExp(`\\b(?:${TRANSFER_WORDS})\\b|[£€]\\d`, "iu");
+/** 같은 낱말의 Postgres 정규식(`loadRows`의 `imatch`) — 낱말 경계를 JS `\b`와 같은 글자로 적는다(Postgres `\y`는 "é"를 글자로 보아 갈린다) */
+export const TRANSFER_VOCAB_PG = `(^|[^A-Za-z0-9_])(${TRANSFER_WORDS})($|[^A-Za-z0-9_])|[£€][0-9]`;
 
 /**
  * 넓힌 후보 — 규칙이 **단계를 못 읽었지만** 선수 이름을 잡았고 이적 낱말이 있는 보도. 단계 문형은 좁아서("would move for"·
@@ -171,6 +174,20 @@ const TRANSFER_VOCAB = /\b(?:transfer|sign(?:s|ed|ing)?|loan|bid|deal|move|targe
  */
 function isSoftCandidate(r, startMs) {
   return r.stage === "unknown" && Boolean(r.players?.length) && !isRoundup(r) && ts(r) >= startMs && TRANSFER_VOCAB.test(r.body);
+}
+
+/** 이름 전체가 긴 이름의 끝과 한 글자만 다른가(공백은 세지 않는다) — 짧은 이름(10자 미만)은 우연히 맞아 보지 않는다 */
+export function nearTail(name, full) {
+  const a = name.replaceAll(" ", "");
+  const b = full.replaceAll(" ", "");
+  if (a.length < 10) return false;
+  return [0, 1, -1].some((d) => {
+    const t = b.slice(-(a.length + d));
+    if (t.length !== a.length + d) return false;
+    let i = 0;
+    while (i < a.length && i < t.length && a[i] === t[i]) i += 1;
+    return d === 0 ? a.slice(i + 1) === t.slice(i + 1) : d === 1 ? a.slice(i) === t.slice(i + 1) : a.slice(i + 1) === t.slice(i);
+  });
 }
 
 /**
@@ -200,8 +217,8 @@ function groupByPlayer(rows, names) {
   const aliases = new Map();
   const merge = (from, into) => {
     // 흡수된 이름으로 난 판정도 그 선수의 판정이다 — 판정 키를 묶음 키로 옮긴 사본을 쓴다. 그대로 두면 "다른 선수의 판정"으로 읽혀 버려지고
-    // 같은 보도를 긴 이름으로 다시 묻는다
-    groups.get(into).push(...groups.get(from).map((r) => (r.verdict_player === from ? { ...r, verdict_player: into } : r)));
+    // 같은 보도를 다시 묻는다. 받는 묶음의 행도 본다 — 흡수되는 쪽이 묶음 키이던 때에 그 이름으로 물은 행이 있다
+    groups.set(into, [...groups.get(into), ...groups.get(from)].map((r) => (r.verdict_player === from ? { ...r, verdict_player: into } : r)));
     for (const c of clubSets.get(from)) clubSets.get(into).add(c);
     const absorbed = aliases.get(into) ?? aliases.set(into, new Set()).get(into);
     absorbed.add(from);
@@ -226,6 +243,17 @@ function groupByPlayer(rows, names) {
     if (owners.length !== 1) continue;
     merge(k, owners[0]);
   }
+  // 확인된 선수 이름의 오타·이어 쓰기("Viril van Dijk"·"Mohamed Simikan"·"Franck Zambo Anguissa")는 그 선수다 — 확인되지 않은 이름이라 따로 두면
+  // 관문에 막혀 보도가 버려지고, 아래 뒷부분 합치기에서 "Van Dijk"의 주인이 둘이 돼 멀쩡한 보도까지 갈 곳을 잃는다. 확인된 이름이 하나뿐이고
+  // 두 묶음이 같은 구단을 **실제로** 말할 때만 합친다(구단을 못 읽은 묶음은 합치지 않는다)
+  const isKnown = (k) => Boolean(names.playerId(k) ?? names.playerInfo(k));
+  const knownMulti = [...groups.keys()].filter((k) => tokens(k).length >= 2 && isKnown(k));
+  for (const k of [...groups.keys()]) {
+    if (tokens(k).length < 2 || isKnown(k)) continue;
+    const owners = knownMulti.filter((m) => nearTail(k, m) && [...clubSets.get(k)].some((c) => clubSets.get(m).has(c)));
+    if (owners.length !== 1) continue;
+    merge(k, owners[0]);
+  }
   // 여러 토큰 이름이 더 긴 이름의 **뒷부분**이면 같은 사람이다("Zambo Anguissa" ⊂ "André-Frank Zambo Anguissa", "Van Dijk" ⊂
   // "Virgil van Dijk") — 매체마다 이름을 줄여 써서 같은 선수의 딜이 둘로 갈렸다(재실행). 긴 이름이 하나뿐이고 구단이 겹칠 때만 합친다.
   // 색인: 뒷부분(두 토큰 이상) → 그 뒷부분으로 끝나는 더 긴 이름들
@@ -241,7 +269,9 @@ function groupByPlayer(rows, names) {
     if (tokens(k).length < 2 || !groups.has(k)) continue;
     const owners = (bySuffix.get(k) ?? []).filter((m) => m !== k && groups.has(m) && sharesClub(k, m));
     if (owners.length !== 1) continue;
-    merge(k, owners[0]);
+    // 짧은 쪽만 확인된 이름이면 그쪽이 묶음 키다 — 긴 쪽은 앞말이 딸려 온 이름("Benfica John Doe")이라 확인 관문에 막힌다
+    if (isKnown(k) && !isKnown(owners[0])) merge(owners[0], k);
+    else merge(k, owners[0]);
   }
   // 표기가 다른 같은 선수 — 위키데이터 항목이 같거나("Vinicius Jr"·"Vinicius Junior", "Oh Hyeongyu"·"Hyeongyu Oh"), 겹친 글자만 다르고 구단이
   // 겹치면("Jarell"·"Jarrell Quansah") 한 딜로 모은다. 위키데이터에서 확인된 이름이 묶음 키이고(오타가 키가 되면 확인 관문에 막힌다), 둘 다면 보도가
@@ -355,7 +385,7 @@ const FREE_AGENT_NOW = /\bfree agent\b(?!\s+(?:market|signing|list|deal)s?\b)/i;
  */
 const FREE_AGENT_LATER = /\b(?:becom(?:e|es|ing)|could|can|may|might|would|if|potential(?:ly)?)\b[^.,;]{0,40}\b(?:free agent|free transfer|on a free)\b|\b(?:free agent|free transfer|on a free)\b[^.,;]{0,40}\b(?:(?:in|this|next|at) (?:the )?(?:summer|january|june|year|season|end of)|in 20\d\d|when|once|looms)\b/iu;
 /** 판정 요약이 말하는 지금의 자유계약 — 원문 발췌가 선수 이름 없이 적은 자유계약을 채운다. 예정·가정, 남의 자유계약("자유계약 선수 영입을 노린다")은 뺀다 */
-const FREE_AGENT_KO = /자유계약\s?(?:신분|선수)(?:이\s?된|인|이던|였던|으로)|자유계약으로\s[^.]{0,20}(?:입단|합류|영입)/u;
+const FREE_AGENT_KO = /자유계약\s?(?:신분|선수)(?:이\s?된|인|이던|이었던|였던|으로)|자유계약으로\s[^.]{0,20}(?:입단|합류|영입)/u;
 const FREE_AGENT_KO_LATER = /여름|시즌|만료|예정|내년|되는|될|가능|수\s?있|20\d\d년[^.]{0,20}자유계약/u;
 /** 계약이 아직 남았다는 요약 — 최근 보도가 이렇게 말하면 자유계약이 아니다 */
 const CONTRACT_RUNS_KO = /계약[^.]{0,25}(?:만료(?!된(?!다)|됐|돼|되어|로)|끝나(?!서|며 떠난))/u;
@@ -452,7 +482,11 @@ function alignDestination(dir, items, stage, key) {
     for (const c of it.row.verdict_suitors ?? []) if (c !== dir.from) named.add(c);
   });
   if (!named.size) return { to: dir.to, lead: [] };
-  if (dir.to && (isDead(stage) || stage === "rumour" ? named : toVotes).has(dir.to)) return { to: dir.to, lead: [] };
+  // 협상 이상에서는 그 단계를 전한 보도의 **최다 표**(동률 포함)일 때만 지킨다 — 들어 있기만 하면 지켰더니 옛 협상 한 건의 구단이
+  // 최근 협상 여러 건의 구단을 이겼다(리샬리송 — 트라브존스포르 협상인데 행선지가 맨유였다)
+  const most = Math.max(0, ...toVotes.values());
+  const kept = isDead(stage) || stage === "rumour" ? named.has(dir.to) : toVotes.get(dir.to) === most;
+  if (dir.to && kept) return { to: dir.to, lead: [] };
   const top = topVote(toVotes);
   if (!dir.to && !top) return { to: null, lead: [] };
   // 표로는 행선지가 없던 딜(출발과 부딪혀 비운 자리 등)을 루머 보도로 새로 채우지 않는다
@@ -478,6 +512,17 @@ function barredClubs(items, key, { form, loanClub }) {
   if (loanClub && elsewhere && !["loan_convert", "loan_extend", "loan_recall"].includes(form)) barred.add(loanClub);
   return barred;
 }
+/**
+ * 낡은 협상 — 협상을 전한 보도가 모두 최신 보도보다 `RECENT_MS` 넘게 앞서면 그 협상은 지금의 단계가 아니다(루머로 센다). 한 달 전의 협상 한 건이
+ * 그 뒤 이어진 루머들의 단계·행선지를 쥐고 있었다(칼리뮈앙도 — 11월 프랑크푸르트 임대 협상이 12월 AC 밀란 이적설의 행선지였다).
+ */
+function coolStaleTalks(items) {
+  if (resolveStage(items) !== "talks") return items;
+  const newest = Math.max(...items.map((it) => ts(it.row)));
+  if (items.some((it) => it.stage === "talks" && ts(it.row) >= newest - RECENT_MS)) return items;
+  return items.map((it) => (it.stage === "talks" ? { ...it, stage: "rumour" } : it));
+}
+
 const withoutClubs = (items, barred) => (barred.size ? items.map((it) => (isDead(it.stage) ? it : { ...it, row: { ...it.row, verdict_to: barred.has(it.row.verdict_to) ? null : it.row.verdict_to, verdict_suitors: it.row.verdict_suitors?.filter((c) => !barred.has(c)) ?? it.row.verdict_suitors } })) : items);
 
 /**
@@ -828,15 +873,71 @@ export function clubRowsToWrite(derivedClubs, names = createNameBook()) {
  *   `nameNeeds`는 딜마다 선수 키·구단 정규명 — 이름 사전에서 빠진 것을 찾는 데 쓴다(저장하지 않는다).
  */
 /**
- * 판정이 읽은 구단 이름을 **지금의** 구단 사전으로 다시 맞춘다(`canonicalClubName`). 판정은 그날의 사전으로 정규화돼 저장되므로,
- * 별칭을 더해도 옛 행은 옛 이름("Hull")으로 남아 같은 구단이 두 코드로 갈린다 — 여기서 맞추면 다음 파생이 곧바로 바로잡는다
+ * 판정이 선수 이름을 바로잡은 행 — 규칙이 틀린 이름("Reims’ Yaya Fofana")으로 물었고 모델이 바른 이름으로 답했다(`parseJudgement`의 `misread`).
+ * 판정 키는 물은 이름 그대로 저장되므로 여기서 바른 이름으로 묶는다 — 안 그러면 딜이 틀린 이름으로 열리고, 바른 이름에 쌓인 한국어 표기를 찾지 못하고,
+ * 위키데이터 확인도 틀린 이름으로 간다. 저장된 값은 고치지 않는다(행은 사본이다).
+ * - 바른 이름으로 **다시 물은** 행은 판정 키가 바른 이름이고 추출된 이름만 틀린 채다 — 그 행도 묶는다. 빼면 틀린 이름의 묶음으로 돌아가 다시 묻는다.
+ * - 한 토큰 이름은 바로잡은 것이 아니라 줄여 쓴 것이다("Yaya Fofana"로 물은 "Fofana") — 묶음 키를 그대로 쓴다. 사람 사전에 있는 한 이름 선수
+ *   ("Old Trafford"로 물은 "Endrick")만 바로잡은 것으로 본다.
+ * - 추출된 이름이 물은 이름도 읽은 이름도 아니면(재추출로 다른 선수가 됐다) 건드리지 않는다 — 그 선수로 다시 물어야 한다.
+ */
+function renamedByVerdict(r, names) {
+  if (r.verdict !== "move" || !r.verdict_player || !r.verdict_player_name) return null;
+  const readKey = normalizePlayer(r.verdict_player_name);
+  const extracted = normalizePlayer(playersOf(r)[0] ?? "");
+  const askedKey = r.verdict_player === readKey ? extracted : r.verdict_player;
+  if (askedKey === readKey || tokens(askedKey).length < 2 || names.isVerifiedPlayer(askedKey)) return null;
+  if (tokens(readKey).length < 2 && (!names.playerInfo(readKey) || tokens(askedKey).includes(readKey))) return null;
+  // 다시 물은 행은 물은 이름이 남지 않는다 — 읽은 이름이 확인된 선수도, 추출된 이름의 일부도 아니면 재추출로 다른 선수가 된 행일 수 있다
+  if (r.verdict_player === readKey && !names.isVerifiedPlayer(readKey) && !tokens(readKey).every((t) => tokens(askedKey).includes(t))) return null;
+  if (extracted !== readKey && !tokens(extracted).every((t) => tokens(askedKey).includes(t))) return null;
+  // 묶음은 첫 이름으로 정한다(`groupByPlayer`)
+  return { players: [r.verdict_player_name, ...(r.players ?? []).slice(1)], verdict_player: readKey, renamed_from: askedKey };
+}
+
+/**
+ * 틀린 이름으로 저장된 딜을 바로잡은 선수의 묶음이 잇게 한다 — 묶음 키 → 이어받을 **딜 키**들. 잇지 않으면 딜이 새 id로 열리고 옛 딜은 보도가 끊겨
+ * 지워진다(관심은 cascade로 사라진다).
+ * - 근거는 둘이다: 바로잡힌 보도가 **지금 그 딜에 묶여 있다**(`deal_id`), 또는 저장된 딜의 **이름**이 이미 이 선수다(한 번 이어받은 뒤 바로잡힌 보도가
+ *   범위 밖으로 나가거나 다시 추출돼도 잇는다). ⚠ "그 이름으로 물었다"만으로는 잇지 않는다 — 물은 이름이 실제로 있는 다른 선수면 그 선수의 딜과
+ *   관심을 가져간다.
+ * - 한 틀린 키("old trafford")를 여러 선수가 물려받을 수 있다 — 가장 먼저 저장된 보도의 선수 하나만 잇는다(뒤에 오는 보도가 주인을 바꾸지 않게).
+ * - 그 이름으로 "이동" 판정을 받은 묶음이나 그 이름을 흡수한 다른 묶음이 있으면 잇지 않는다 — 두 딜이 한 키를 쓰게 된다. 판정 전인 보도만 있는
+ *   묶음은 키를 내준다(`gaveAway`) — 막아 두면 같은 틀린 이름의 새 보도 하나에 딜 id가 뒤집혔다가 판정 뒤에 돌아온다.
+ */
+function inheritedDeals(groups, aliases, stored) {
+  const taken = new Set([...aliases.values()].flatMap((keys) => [...keys].map(dealKey)));
+  const groupOf = new Map([...groups.keys()].map((k) => [dealKey(k), k]));
+  const free = (old) => !taken.has(old) && !groups.get(groupOf.get(old))?.some((r) => verdictOf(r, groupOf.get(old)) === "move");
+
+  const heirs = new Map();
+  for (const [key, rows] of groups) {
+    for (const r of rows.filter((x) => x.renamed_from && x.renamed_from !== key)) {
+      const old = dealKey(r.renamed_from);
+      const heir = heirs.get(old);
+      if (free(old) && stored.has(old) && stored.get(old).id === r.deal_id && (!heir || r.id < heir.id)) heirs.set(old, { key, id: r.id });
+    }
+  }
+  for (const [old, deal] of stored) {
+    const key = normalizePlayer(deal.player ?? "");
+    if (!heirs.has(old) && key && dealKey(key) !== old && groups.has(key) && free(old)) heirs.set(old, { key });
+  }
+
+  const out = new Map();
+  for (const [old, { key }] of heirs) (out.get(key) ?? out.set(key, []).get(key)).push(old);
+  return out;
+}
+
+/**
+ * 판정이 읽은 선수·구단 이름을 다시 맞춘 사본. 선수는 위(`renamedByVerdict`)다.
+ * 구단은 **지금의** 구단 사전으로 맞춘다(`canonicalClubName`). 판정은 그날의 사전으로 정규화돼 저장되므로, 별칭을 더해도 옛 행은 옛 이름("Hull")으로 남아 같은 구단이 두 코드로 갈린다 — 여기서 맞추면 다음 파생이 곧바로 바로잡는다
  * (원출력 재생 없이). 사전 밖 구단은 위키데이터 항목이 같은 이름을 하나로 모은다(`clubRepresentative`). 같은 구단으로 접힌 관심 구단은 하나만 남긴다. 행은 고치지 않고 사본을 돌려준다.
  */
-function withCanonicalVerdictClubs(r, names) {
+function withCanonicalVerdict(r, names) {
   const canon = (c) => (c ? names.clubRepresentative(canonicalClubName(c)) : c);
   const suitors = r.verdict_suitors ? [...new Set(r.verdict_suitors.map(canon))] : r.verdict_suitors;
   return {
-    ...r, verdict_from: canon(r.verdict_from), verdict_to: canon(r.verdict_to), verdict_suitors: suitors,
+    ...r, ...renamedByVerdict(r, names), verdict_from: canon(r.verdict_from), verdict_to: canon(r.verdict_to), verdict_suitors: suitors,
     verdict_loan_owner: canon(r.verdict_loan_owner ?? null), verdict_loan_club: canon(r.verdict_loan_club ?? null),
   };
 }
@@ -847,13 +948,16 @@ const PERMANENT_CUE = /\b(?:permanent(?:ly)?|outright|sell|sale|sold|buy|free tr
 const NOT_PERMANENT = /\b(?:option|obligation|clause)s?\s+to\s+(?:buy|make)\b|\bbuy(?:ing)?[- ](?:option|obligation|clause)\b|\bnot\s+(?:for|up for)\s+sale\b|완전\s?(?:이적|영입)\s?(?:옵션|조항|의무)/giu;
 const saysPermanent = (r) => ["fee", "bid", "release_clause"].includes(r.verdict_fee_kind) || PERMANENT_CUE.test(`${r.body} ${r.verdict_evidence ?? ""} ${r.summary_ko ?? ""}`.replace(NOT_PERMANENT, " "));
 
+/** 완전 이적이라 말하지 않는 "완전 이적" 판정의 표. 0으로 두면 바이아웃만 말한 완전 이적설이 임대설 한 건에 뒤집힌다(콴사) */
+const unsaidPermanentVote = (stage) => (stage === "rumour" ? 0.25 : 0.5);
+
 const namesClub = (items, club) => club != null && items.some((it) => it.row.verdict_to === club || (it.row.verdict_suitors ?? []).includes(club));
 
 /**
  * 딜의 형태 — **사건 보도**(문맥 보도 제외)의 판정 형태로 투표한다(최신 보도 2배, 동률이면 최신 보도의 형태). 형태를 읽은 판정이
  * 하나도 없으면 문맥 보도가 있을 때 임대(진행 중인 임대가 있다는 것은 임대가 성사됐다는 뜻이다), 아니면 null(모른다 — 화면은 표지를 그리지 않는다).
- * ⚠ 원문이 완전 이적이라고 말하지 않는 "완전 이적" 판정은 반 표다 — 형태를 말하지 않는 짧은 보도의 기본값이라, 원문 대조를 거친 임대 판정을 건수로
- *   덮었다(시마칸·키에사). 조기 복귀는 최신 보도여도 두 배로 세지 않는다(거취를 검토한다는 한 건이 제3구단 이적설의 형태를 뒤집었다). 최근 보도(`RECENT_MS`)만 센다.
+ * ⚠ 원문이 완전 이적이라고 말하지 않는 "완전 이적" 판정은 반 표, **루머면 반의반 표**이고 최신이어도 두 배로 세지 않는다 — 형태를 말하지 않는 짧은
+ *   보도의 기본값이라, 원문 대조를 거친 임대 판정을 건수로 덮었다(시마칸·키에사·기튼스). 조기 복귀는 최신 보도여도 두 배로 세지 않는다(거취를 검토한다는 한 건이 제3구단 이적설의 형태를 뒤집었다). 최근 보도(`RECENT_MS`)만 센다.
  * ⚠ 결과가 난 딜의 형태는 **결과를 전한 보도**가 정한다 — 영입 발표 한 달 뒤의 임대설이 "오피셜 · 임대"를 만들고 이적료를 지운다.
  * ⚠ 형태를 묻기 전의 옛 판정(null)은 표가 아니다 — 완전 이적으로 세면 임대를 다시 물은 보도가 옛 판정들에 묻힌다.
  */
@@ -867,7 +971,8 @@ function resolveForm(events, context, key) {
   const settled = SETTLED.has(resolveStage(events)) ? formed.filter((it) => SETTLED.has(it.stage)) : [];
   for (const it of settled.length ? settled : formed.filter((x) => ts(x.row) >= newest - RECENT_MS)) {
     const f = formOf(it.row, key);
-    votes.set(f, (votes.get(f) ?? 0) + (it === last && f !== "loan_recall" ? 2 : 1) * (f === "permanent" && !saysPermanent(it.row) ? 0.5 : 1));
+    const vote = f === "permanent" && !saysPermanent(it.row) ? unsaidPermanentVote(it.stage) : it === last && f !== "loan_recall" ? 2 : 1;
+    votes.set(f, (votes.get(f) ?? 0) + vote);
     latest.set(f, Math.max(latest.get(f) ?? 0, ts(it.row)));
     // 표가 같으면 더 나아간 단계를 전한 형태 — 합의를 전한 보도들이 뒤늦은 루머 한 건에 지지 않는다
     furthest.set(f, Math.max(furthest.get(f) ?? -1, RANK.indexOf(it.stage)));
@@ -886,7 +991,9 @@ function resolveForm(events, context, key) {
  * 오피셜)만이다. 아니면 `null`(사건이 하나다 — 전부 쓰고 형태는 투표).
  * ⚠ **결과가 난 이적 뒤의 루머는 새 사건이 아니다**(조기 복귀는 예외 — 돌아온 선수의 다음 행선지가 곧 소식이다). 영입 발표 뒤의 임대설 한
  *   건이 결과 시각을 지우면 그 창의 성사 예측이 불발로 뒤집힌다.
- * @returns {{ items: object[], form: string } | null}
+ * ⚠ 앞 구간에서 버리는 것은 단계·행선지·형태·금액이다 — 최근 보도가 말한 **관심 구단은 남긴다**(`prior`). 완전 이적 루머 뒤에 임대 협상
+ *   한 건이 나오면 이틀 전 보도의 관심 구단이 화면에서 통째로 사라졌다(자샤리·아이트누리·에이브러햄). 앞 구간이 결과가 났거나 결렬·부인이면 비운다.
+ * @returns {{ items: object[], form: string, prior: object[] } | null}
  */
 function currentEvent(events, key) {
   const formed = events.filter((it) => formOf(it.row, key)).sort((a, b) => ts(a.row) - ts(b.row));
@@ -906,11 +1013,13 @@ function currentEvent(events, key) {
   // 부인·결렬끼리는 전환이 아니다 — 부인된 이적설 뒤의 "1월 임대도 없다" 한 건이 앞 보도 열 건을 버려 딜이 통째로 사라졌다(이스테방)
   if (isDead(oldStage) && isDead(newStage)) return null;
   // 임대 보도 뒤의 완전 이적은 원문이 그렇게 말할 때만 전환이다 — 형태를 말하지 않는 짧은 보도의 기본값이 완전 이적이라, "옵션 포함 임대" 딜이 뒤집혔다.
-  // 다른 구단의 이적설이면 새 이야기라 막지 않는다
-  if (form === "permanent" && !isDead(oldStage) && !SETTLED.has(oldStage) && RANK.indexOf(newStage) <= RANK.indexOf(oldStage) && isLoanForm(formOf(lastOther.row, key)) && namesClub(after, lastOther.row.verdict_to) && !after.some((it) => saysPermanent(it.row))) return null;
+  // 다른 구단의 이적설이면 새 이야기라 막지 않는다. 새 구간의 **단계를 전한 보도**가 말해야 한다 — 곁다리 루머 한 건의 "sell"이 임대 협상을 완전 이적 협상으로 바꿨다(시마칸)
+  if (form === "permanent" && !isDead(oldStage) && !SETTLED.has(oldStage) && RANK.indexOf(newStage) <= RANK.indexOf(oldStage) && isLoanForm(formOf(lastOther.row, key)) && namesClub(after, lastOther.row.verdict_to) && !after.some((it) => it.stage === newStage && saysPermanent(it.row))) return null;
   const advanced = RANK.indexOf(newStage) > RANK.indexOf(oldStage) || (newStage === oldStage && newStage !== "rumour");
   const switched = after.filter((it) => formOf(it.row, key) === form).length >= 2 || advanced || isDead(oldStage) || SETTLED.has(oldStage);
-  return switched ? { items: after, form } : null;
+  if (!switched) return null;
+  const prior = isDead(oldStage) || SETTLED.has(oldStage) ? [] : before.filter((it) => !isDead(it.stage) && ts(it.row) >= lastTs - RECENT_MS);
+  return { items: after, form, prior };
 }
 
 /**
@@ -943,7 +1052,7 @@ export function deriveDeals(rows, opts) {
   const skip = (why) => { skipped[why] = (skipped[why] ?? 0) + 1; };
 
   // 같은 보도는 대표 한 행만 본다(나머지는 딜에 묶이지 않고 판정·요약 대상도 아니다)
-  const { reps, duplicates } = dedupeRows(rows.map((r) => withCanonicalVerdictClubs(r, names)));
+  const { reps, duplicates } = dedupeRows(rows.map((r) => withCanonicalVerdict(r, names)));
   if (duplicates) skipped["중복 보도"] = duplicates;
   const candidates = reps.filter((r) => {
     if (isCandidate(r, startMs) || isSoftCandidate(r, startMs)) return true;
@@ -982,6 +1091,8 @@ export function deriveDeals(rows, opts) {
   }
 
   const { groups: byPlayer, aliases } = groupByPlayer(named, names);
+  const inherited = inheritedDeals(byPlayer, aliases, existing instanceof Map ? existing : new Map());
+  const givenDeals = new Set([...inherited.values()].flat());
   for (const [key, grouped] of byPlayer) {
     /*
      * 딜 키 — 묶음 키의 것이 기본이다. ⚠ 묶음이 **다른 키를 흡수했고 그 키의 딜이 저장돼 있으면** 그 딜을 잇는다. 사전의 "Estevao" 딜에 "Estevao Willian" 보도가 한 건 들어오면 묶음 키가 긴 이름이 되는데, 그대로
@@ -989,10 +1100,12 @@ export function deriveDeals(rows, opts) {
      */
     const absorbed = [...(aliases.get(key) ?? [])].sort();
     // 저장된 딜이 여럿이면 댓글·예측이 달린 딜, 그다음 먼저 생긴 딜 — 보도 수로 고르면 실행마다 딜 id가 뒤집혀 공유 링크·댓글·예측이 갈린다
-    const ownKey = [key, ...absorbed]
-      .filter((k) => existing.has(dealKey(k)))
-      .sort((a, b) => Number(Boolean(storedDeal(dealKey(b))?.has_user_data)) - Number(Boolean(storedDeal(dealKey(a))?.has_user_data)) || (storedDeal(dealKey(a))?.id ?? 0) - (storedDeal(dealKey(b))?.id ?? 0))[0] ?? key;
-    const groupDealKey = dealKey(ownKey);
+    // ⚠ 이 묶음의 키로 저장된 딜을 바로잡힌 선수가 이어받았으면 그 딜은 이 묶음의 것이 아니다 — 저장된 딜이 없는 새 묶음으로 다룬다
+    const gaveAway = givenDeals.has(dealKey(key));
+    const heldDeals = [...new Set([...(gaveAway ? [] : [key]), ...absorbed].map(dealKey).concat(inherited.get(key) ?? []))].filter((k) => existing.has(k));
+    const groupDealKey = heldDeals
+      .toSorted((a, b) => Number(Boolean(storedDeal(b)?.has_user_data)) - Number(Boolean(storedDeal(a)?.has_user_data)) || (storedDeal(a)?.id ?? 0) - (storedDeal(b)?.id ?? 0))[0] ?? dealKey(key);
+    const isStored = heldDeals.length > 0;
     // LLM이 "이 선수의 이동이 아니다"라고 한 보도는 딜에서 뺀다 — 단계·이적료·방향에도 들어가지 않는다
     let group = grouped;
     if (opts.requireVerdict) {
@@ -1007,7 +1120,7 @@ export function deriveDeals(rows, opts) {
         const mentioned = mentionedClubs(memo.sentences(r));
         if (!mode || ![...mentioned].some(isTopLeague)) continue;
         groupedName ??= displayName(grouped, key);
-        judgeNeeds.push(judgeNeed(r, { playerKey: key, player: groupedName, clubs: [...mentioned], mode, tier: existing.has(groupDealKey) ? JUDGE_TIER.existing : JUDGE_TIER.newDeal }));
+        judgeNeeds.push(judgeNeed(r, { playerKey: key, player: groupedName, clubs: [...mentioned], mode, tier: isStored ? JUDGE_TIER.existing : JUDGE_TIER.newDeal }));
       }
       for (let i = group.length; i < grouped.length; i++) skip("이동 아님(LLM 판정)");
       if (!group.length) continue;
@@ -1084,8 +1197,12 @@ export function deriveDeals(rows, opts) {
     let loanOwner = latestJudged(allJudged, key, (r) => r.verdict_loan_owner);
     let loanClubName = latestJudged(allJudged, key, (r) => r.verdict_loan_club);
 
+    if (!contextOnly) items = coolStaleTalks(items);
     const resolved = frozen ? frozen.stage : contextOnly ? "official" : resolveStage(items);
     const barred = contextOnly || isDead(resolved) || SETTLED.has(resolved) ? new Set() : barredClubs(items, key, { form, loanClub: loanClubName });
+    // 관심 구단만 앞 구간의 최근 보도까지 본다(`currentEvent`의 `prior`) — 손을 뗀 구단도 그 보도까지 합쳐 다시 가른다
+    const pooled = segment ? [...segment.prior, ...items] : items;
+    const suitorItems = segment?.prior.length ? withoutClubs(pooled, barredClubs(pooled, key, { form, loanClub: loanClubName })) : withoutClubs(items, barred);
     items = withoutClubs(items, barred);
     const dir = resolveDirection(items, player, key, resolved);
     if (barred.has(dir.to)) dir.to = null;
@@ -1161,13 +1278,13 @@ export function deriveDeals(rows, opts) {
       continue;
     }
     // 행선지 밖의 관심 구단(정규명, 유력한 순) — 이름 조회 대상이고 관문·자식 행의 근거다
-    const ranked = rankSuitors(items, key);
+    const ranked = [...new Set([...rankSuitors(items, key), ...rankSuitors(suitorItems, key)])]; // 지금 구간의 구단이 앞
     // 결과가 난 딜의 상대는 행선지 하나다 — 옛 루머의 구단을 남기면 그 구단 화면의 "영입"에 다른 구단으로 간 선수가 실린다
-    const suitorCanonicals = SETTLED.has(resolved) && dir.to ? [] : [...new Set([...ranked.filter((c) => aligned.lead.includes(c)), ...ranked, ...lostDestinations(items, key, resolved)])].filter((c) => c !== dir.from && c !== dir.to);
+    const suitorCanonicals = SETTLED.has(resolved) && dir.to ? [] : [...new Set([...ranked.filter((c) => aligned.lead.includes(c)), ...ranked, ...lostDestinations(suitorItems, key, resolved)])].filter((c) => c !== dir.from && c !== dir.to);
     const stage = opts.requireVerdict && awaiting && stored ? holdStage(resolved, stored.stage) : resolved;
     // 딜 금액 후보 — 딜의 상대(행선지, 없으면 관심 구단 맨 앞)가 낸 지금의 금액만(`dealFee`). 직전 보도·범위도 이 후보로 센다.
     // 임대 계열 딜은 문맥 보도의 금액(조항 금액·임대료)도 후보다 — 진행 중 임대의 조항 금액은 문맥 보도가 말한다(가르나초의 £42.5m 의무)
-    const feeCtx = { judged: allJudged.some((it) => verdictOf(it.row, key) === "move"), target: dir.to ?? suitorCanonicals[0] ?? null, sellers: new Set([dir.from, loanOwner].filter(Boolean)) };
+    const feeCtx = { judged: allJudged.some((it) => verdictOf(it.row, key) === "move"), target: dir.to ?? suitorCanonicals[0] ?? null, sellers: new Set([dir.from, loanOwner].filter(Boolean)), stage };
     const feePool = (isLoanForm(form) && !contextOnly ? [...items, ...context] : items).sort((a, b) => ts(a.row) - ts(b.row) || a.row.id - b.row.id);
     const feeCandidates = feePool.map((it) => ({ ...it, fee: dealFee(it, feeCtx, memo) })).map((it) => (it.fee && !feeKindAllowed(form, it.fee.kind) ? { ...it, fee: null } : it));
     // 대표 금액 — 조항 금액이 있으면 임대료는 대표가 아니다(임대료는 계약 조건 줄의 `loan_fee_text`로 따로 그린다)
@@ -1193,7 +1310,7 @@ export function deriveDeals(rows, opts) {
      */
     // 이 딜의 보도 중 지금 물어야 할 것 — 아래 두 관문(미확인 선수 · 판정)이 함께 쓴다
     const askJudge = () => {
-      const tier = existing.has(groupDealKey) ? JUDGE_TIER.existing : JUDGE_TIER.newDeal;
+      const tier = isStored ? JUDGE_TIER.existing : JUDGE_TIER.newDeal;
       for (const it of reportedAll) {
         const mode = judgeMode(it.row, key, opts.nowMs, modeOpts);
         if (mode) judgeNeeds.push(judgeNeed(it.row, { playerKey: key, player, clubs: [...mentioned], mode, tier }));
@@ -1203,7 +1320,7 @@ export function deriveDeals(rows, opts) {
       // 확인되지 않은 선수도 판정은 받는다 — 완료·확정이거나 출처 두 곳이 이동이라 하면 연다(`canOpenUnverified`)
       // 이미 저장된 딜은 남긴다 — 판정이 없는 기존 딜을 남기는 규칙과 같은 정신이다. 같은 보도 접기(`foldEchoes`)로 출처 수가 줄어
       // 한 번 열린 딜이 다음 실행에 사라지면 보드·관심 목록에서 딜이 깜빡인다. 새 딜만 접은 뒤의 출처 수로 연다
-      const open = opts.requireVerdict && (existing.has(groupDealKey) || canOpenUnverified(items, key));
+      const open = opts.requireVerdict && (isStored || canOpenUnverified(items, key));
       if (!open) {
         if (opts.requireVerdict && tokens(key).length >= 2) askJudge();
         unverified.push({ player, stage });
@@ -1228,7 +1345,7 @@ export function deriveDeals(rows, opts) {
     if (opts.requireVerdict) {
       askJudge();
       const confirmed = items.some((it) => verdictOf(it.row, key) === "move");
-      if (!confirmed && !existing.has(groupDealKey)) {
+      if (!confirmed && !isStored) {
         unconfirmed.push(player);
         skip("판정 대기(LLM)");
         continue;
@@ -1236,7 +1353,7 @@ export function deriveDeals(rows, opts) {
     }
     // 문맥 보도만으로는 새 딜을 열지 않는다 — 진행 중인 임대의 설명은 소식이 아니다(판정자는 지울 수만 있다). 이미 있는 딜은 남긴다.
     // 판정을 기다리는 사건 보도가 있어도 같다 — 새 딜은 "이동" 판정을 받은 사건 보도가 있어야 연다
-    if (!events.length && !existing.has(groupDealKey)) {
+    if (!events.length && !isStored) {
       skip("진행 중 임대 문맥만");
       continue;
     }
@@ -1246,7 +1363,7 @@ export function deriveDeals(rows, opts) {
      * 지금의 관문(출발·행선지 중 하나가 5대 리그)을 그대로 쓴다.
      */
     // 이미 있는 딜은 지우지 않는다(관심이 cascade로 사라지고, 보도가 이어지면 새 id로 돌아온다)
-    if ((form === "loan" || form === "loan_extend") && !existing.has(groupDealKey) && ![dir.to, ...suitorCanonicals].some(isTopLeague)) {
+    if ((form === "loan" || form === "loan_extend") && !isStored && ![dir.to, ...suitorCanonicals].some(isTopLeague)) {
       skip("5대 리그 밖으로 가는 임대");
       continue;
     }
@@ -1314,7 +1431,7 @@ export function deriveDeals(rows, opts) {
       // 관심 구단 코드(유력한 순 — `rankSuitors`) — `transfer_deal` 컬럼이 아니라 자식 행(`transfer_deal_suitor`)으로 쓴다
       suitorCodes: suitorClubs.map((c) => c.code),
       // 이 딜로 모인 다른 이름의 저장된 딜 — 보도가 옮겨 와 지워지기 전에 관심을 이 딜로 옮긴다(`writeDeals`)
-      mergedKeys: [key, ...absorbed].map(dealKey).filter((k) => k !== groupDealKey && existing.has(k)),
+      mergedKeys: heldDeals.filter((k) => k !== groupDealKey),
     });
     for (const it of reported) assignments.set(it.row.id, groupDealKey);
   }

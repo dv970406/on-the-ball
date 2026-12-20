@@ -4,7 +4,7 @@
  * `DEAL_COLUMNS`는 파생이 만드는 딜 컬럼과, `loadRows`의 필터는 `isCandidate`·`isSoftCandidate`의 앞 조건과 함께 바뀐다.
  */
 import { readAll, upsertRows } from "../sync-db.mjs";
-import { MIN_RELEVANCE, clubRowsToWrite, createExtractMemo, deriveDeals, summarize } from "./derive-deals.mjs";
+import { MIN_RELEVANCE, TRANSFER_VOCAB_PG, clubRowsToWrite, createExtractMemo, deriveDeals, summarize } from "./derive-deals.mjs";
 import { JUDGE_MAX_PER_RUN } from "./judge-parse.mjs";
 import { replayJudgements } from "./judge.mjs";
 import { buildNameBook, loadNameCache, lookupAndCache, lookupCurrentClubs, missingNames, overlayNameRows, syncDictionaryNames } from "./names-ko.mjs";
@@ -26,7 +26,7 @@ const WATCHES = "transfer_deal_watch";
  * ⚠ **후보가 될 수 없는 행은 DB에서 거른다** — 범위 안 보도 대부분은 이적 단계가 없거나 관련성이 낮은 일반 기사인데,
  *   그것까지 본문째 매시간 받던 것을 줄인다. 거르는 조건은 `isCandidate`의 앞 두 조건(단계 · 관련성)과 **같아야**
  *   한다 — 이 필터를 통과하지 못한 행은 `isCandidate`도 통과하지 못하므로 파생 결과가 달라지지 않는다.
- *   넓힌 후보(`isSoftCandidate`)는 "단계 없음 + 선수 있음"까지만 DB에서 거르고 이적 낱말은 본문을 봐야 해서 `deriveDeals`가 본다.
+ *   넓힌 후보(`isSoftCandidate`)는 "단계 없음 + 선수 있음 + 이적 낱말"까지 DB에서 거른다 — 낱말 목록은 `TRANSFER_WORDS` 하나이고 `deriveDeals`가 같은 낱말로 다시 본다.
  *   선수·가십 모음 판정은 본문을 봐야 해서 지금처럼 `deriveDeals`가 한다.
  * ⚠ **이미 딜에 묶인 행(`deal_id`)은 후보가 아니어도 함께 읽는다** — 재처리로 단계를 잃은 행의 배정을 푸는
  *   판정(`writeDeals`의 해제)이 이 행들을 봐야 한다. 빼면 그 행이 옛 딜을 계속 가리킨다.
@@ -34,9 +34,12 @@ const WATCHES = "transfer_deal_watch";
  * ⚠ `attribution`·`attributed_to`는 판정 뒤 접기(`foldEchoes` — 같은 신문을 인용한 항목·원보도 우선)가 읽는다. 빠지면 테스트 픽스처에서만 돌고 운영에서는 조용히 꺼진다.
  */
 /** 파생이 저장된 딜에서 보는 값(`existingKeys`) — 운영 파생과 이름 정비(`names-todo`)가 같은 판단을 하게 한 곳에 둔다 */
-export const storedDealSnapshot = (d) => ({ stage: d.stage, settled_at: d.settled_at, form: d.form, loan_clause: d.loan_clause, to_club_code: d.to_club_code, id: d.id, has_user_data: Boolean(d.comments?.length || d.predictions?.length) });
+export const storedDealSnapshot = (d) => ({ stage: d.stage, settled_at: d.settled_at, form: d.form, loan_clause: d.loan_clause, to_club_code: d.to_club_code, id: d.id, player: d.player, has_user_data: Boolean(d.comments?.length || d.predictions?.length) });
 
-export const ROW_COLUMNS = `id, source_id, external_id, url, stage, players, clubs, body, published_at, relevance, deal_id, attribution, attributed_to, ${VERDICT_VALUE_COLUMNS.join(", ")}, verdict_at, verdict_model, verdict_prompt, verdict_input, verdict_article_chars, verdict_attempts, summary_ko`;
+export const ROW_COLUMNS = `id, source_id, external_id, url, stage, players, clubs, body, published_at, relevance, deal_id, attribution, attributed_to, ${VERDICT_VALUE_COLUMNS.join(", ")}, verdict_at, verdict_prompt, verdict_article_chars, verdict_attempts, summary_ko`;
+/** 재생(`--replay`)만 쓰는 컬럼 — 평소 파생은 보지 않는다 */
+const REPLAY_ONLY_COLUMNS = "verdict_raw, verdict_input";
+const ROW_KEYS = ROW_COLUMNS.split(", ");
 
 /**
  * @param {{ fullRaw?: boolean }} [opts] `fullRaw` — 원출력 값까지 읽는다(재생 `--replay`만 쓴다)
@@ -50,31 +53,30 @@ async function loadRows(supabase, startMs, { fullRaw = false } = {}) {
     let q = supabase
       .from(NEWS)
       .select(columns)
+      .stripNulls()
       .gte("published_at", new Date(startMs).toISOString())
-      .or(`deal_id.not.is.null,and(stage.neq.unknown,relevance.gte.${MIN_RELEVANCE}),and(stage.eq.unknown,players.neq.{})`);
+      .or(`deal_id.not.is.null,and(stage.neq.unknown,relevance.gte.${MIN_RELEVANCE}),and(stage.eq.unknown,players.neq.{},body.imatch."${TRANSFER_VOCAB_PG}")`);
     if (extra) q = extra(q);
     return q.gt("id", lastId).order("id").limit(limit);
   };
-  const rows = [];
-  let lastId = 0;
-  for (;;) {
-    const { data, error } = await page(fullRaw ? `${ROW_COLUMNS}, verdict_raw` : ROW_COLUMNS, null, lastId, 500);
-    if (error) throw new Error(`보도 행 조회 실패: ${error.message}`);
-    if (!data.length) break;
-    rows.push(...data);
-    lastId = data.at(-1).id;
-  }
-  if (fullRaw) return rows;
-  const withRaw = new Set();
-  lastId = 0;
-  for (;;) {
-    const { data, error } = await page("id", (q) => q.not("verdict_raw", "is", null), lastId, 1000);
-    if (error) throw new Error(`원출력 표지 조회 실패: ${error.message}`);
-    if (!data.length) break;
-    for (const r of data) withRaw.add(r.id);
-    lastId = data.at(-1).id;
-  }
-  for (const r of rows) r.has_raw = withRaw.has(r.id);
+  const readPages = async (columns, extra, label) => {
+    const out = [];
+    for (let lastId = 0; ; lastId = out.at(-1).id) {
+      const { data, error } = await page(columns, extra, lastId, 1000);
+      if (error) throw new Error(`${label} 조회 실패: ${error.message}`);
+      if (!data.length) return out;
+      out.push(...data);
+    }
+  };
+  // 값이 없는 컬럼은 전송에서 빠진다(`stripNulls`) — 받은 뒤 null로 되채워 읽는 쪽이 보던 모양을 지킨다
+  const refill = (r) => { for (const k of ROW_KEYS) r[k] ??= null; return r; };
+  if (fullRaw) return (await readPages(`${ROW_COLUMNS}, ${REPLAY_ONLY_COLUMNS}`, null, "보도 행")).map((r) => ({ verdict_raw: null, verdict_input: null, ...refill(r) }));
+  const [rows, raws] = await Promise.all([
+    readPages(ROW_COLUMNS, null, "보도 행"),
+    readPages("id", (q) => q.not("verdict_raw", "is", null), "원출력 표지"),
+  ]);
+  const withRaw = new Set(raws.map((r) => r.id));
+  for (const r of rows) refill(r).has_raw = withRaw.has(r.id);
   return rows;
 }
 
@@ -236,7 +238,8 @@ export async function writeDeals(supabase, derived, rows, opts = {}) {
     for (const d of data) idByKey.set(d.deal_key, d.id);
   }
 
-  // 관심 구단(자식 행) — 딜마다 저장된 집합과 대조해 바뀐 딜만 지우고 다시 넣는다(유력한 순 position)
+  // 관심 구단(자식 행) — 딜마다 저장된 집합과 대조해 바뀐 딜만 쓴다(유력한 순 position).
+  // ⚠ 새 집합을 먼저 넣고 빠진 구단만 지운다 — 먼저 지우면 넣기가 실패했을 때 다음 실행까지 관심 구단이 없는 딜로 보인다
   const dealIds = [...idByKey.values()];
   const storedSuitors = new Map();
   for (const ids of chunks(dealIds)) {
@@ -250,11 +253,14 @@ export async function writeDeals(supabase, derived, rows, opts = {}) {
     const want = deal.suitorCodes.map((club_code, position) => ({ deal_id: id, club_code, position }));
     const have = (storedSuitors.get(id) ?? []).sort((a, b) => a.position - b.position);
     if (JSON.stringify(have.map((r) => [r.club_code, r.position])) === JSON.stringify(want.map((r) => [r.club_code, r.position]))) continue;
-    const { error: delErr } = await supabase.from(SUITORS).delete().eq("deal_id", id);
-    if (delErr) { stats.failed++; log.error(`✗ 관심 구단 정리 실패(${deal.player}): ${delErr.message}`); continue; }
     if (want.length) {
-      const { error: insErr } = await supabase.from(SUITORS).insert(want);
-      if (insErr) { stats.failed++; log.error(`✗ 관심 구단 저장 실패(${deal.player}): ${insErr.message}`); continue; }
+      const { error: upErr } = await supabase.from(SUITORS).upsert(want, { onConflict: "deal_id,club_code" });
+      if (upErr) { stats.failed++; log.error(`✗ 관심 구단 저장 실패(${deal.player}): ${upErr.message}`); continue; }
+    }
+    const gone = have.map((r) => r.club_code).filter((code) => !deal.suitorCodes.includes(code));
+    if (gone.length) {
+      const { error: delErr } = await supabase.from(SUITORS).delete().eq("deal_id", id).in("club_code", gone);
+      if (delErr) { stats.failed++; log.error(`✗ 관심 구단 정리 실패(${deal.player}): ${delErr.message}`); continue; }
     }
     stats.suitors += 1;
   }

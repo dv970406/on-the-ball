@@ -16,25 +16,28 @@ export const RANK = ["rumour", "talks", "offer", "agreement", "personal_terms", 
 export const DEAD = ["collapsed", "denied"];
 export const isDead = (stage) => DEAD.includes(stage);
 
-/** 여러 선수를 한데 모은 가십 칼럼 — 한 선수의 이야기로 읽으면 남의 구단·금액이 섞인다 */
 /**
  * 재계약·첫 프로 계약 — 같은 구단에 남는 계약이라 이적이 아니다. 소속·행선지를 못 읽었는데 이 표현이 있으면
  * 이적 기사로 보지 않는다. ⚠ "renewed their interest"는 관심을 다시 보인 것이지 재계약이 아니다.
  */
-export const RENEWAL = /\b(?:new (?:long-term |long term |multi-year |improved |bumper )?(?:deal|contract)|contract extension|extends?|extension|renew(?:s|ed|al)?(?!\s+(?:[\w'’]+\s+){0,2}(?:interest|pursuit|bid|approach|move|push|efforts?|attempts?|contacts?)\b)|stay(?:s)? at|(?:first )?professional (?:contract|deal)|first senior (?:deal|contract))\b/i;
+export const RENEWAL = /\b(?:new (?:long-term |long term |multi-year |improved |bumper )?(?:deal|contract)|contract extension|extends?|extension|renew(?:s|ed|al)?(?!\s+(?:[\w'’]+\s+){0,2}(?:interest|links?|pursuit|bid|approach|move|push|efforts?|attempts?|contacts?)\b)|stay(?:s)? at|(?:first )?professional (?:contract|deal)|first senior (?:deal|contract))\b/i;
 
 /** 가십 칼럼에서 나눈 항목 행의 표지 — 칼럼 external_id 뒤에 붙는다(`roundup.mjs`) */
 export const ITEM_MARK = "#item-";
 /** 가십 칼럼에서 나눈 항목 행인가 — 한 문단 = 한 이적설이라 가십 모음이 아니다 */
 export const isRoundupItem = (r) => typeof r.external_id === "string" && r.external_id.includes(ITEM_MARK);
 
+/** 로마노의 영상 안내 글 — 여러 선수의 낚시성 제목을 이어 붙인 것이라 사실이 없다("BID DE BRUYNE! ENDRICK: BIDS SOON!") */
+const VIDEO_NOTICE = /New YouTube Video Uploaded/;
+
 /**
- * 가십 칼럼 — BBC 이적 가십(제목에 "gossip")과 스카이 신문 요약("Papers: …").
+ * 여러 선수를 한데 모은 글 — 한 선수의 이야기로 읽으면 남의 구단·금액이 섞인다. BBC 이적 가십(제목에 "gossip") · 스카이 신문
+ * 요약("Papers: …") · 로마노의 영상 안내(`VIDEO_NOTICE`).
  * ⚠ 칼럼에서 나눈 항목 행은 칼럼과 같은 소스지만 가십 모음이 아니다(`isRoundupItem`).
  */
 export const isRoundup = (r) =>
   !isRoundupItem(r) &&
-  (r.source_id === "rss:bbc-gossip" || /\bgossip\b/i.test(r.body.split("\n")[0]) || (r.source_id === "rss:sky-transfers" && /^Papers:/u.test(r.body)) || REVIEW_LIST.test(r.body.split("\n")[0]));
+  (r.source_id === "rss:bbc-gossip" || /\bgossip\b/i.test(r.body.split("\n")[0]) || (r.source_id === "rss:sky-transfers" && /^Papers:/u.test(r.body)) || REVIEW_LIST.test(r.body.split("\n")[0]) || VIDEO_NOTICE.test(r.body));
 
 /**
  * 지난 창의 영입을 정리·평가하는 목록 기사("Ten of the best-value deals from this summer's window") — 여러 선수의 끝난 이적을

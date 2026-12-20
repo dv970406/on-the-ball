@@ -227,6 +227,19 @@ function isPastFee(r, fee, sentences) {
   if (r.summary_ko) for (const clause of r.summary_ko.split(CLAUSE_KO)) if (pastCueOnAmountKo(clause, fee)) return true;
   return false;
 }
+/**
+ * 아직 넣지 않은 제안 — 금액이 적힌 절이 앞으로의 제안을 말하고("set aside the money for a possible £18m bid" · "ready to make an
+ * investment of over €30m" · "with a £150m offer to tempt") 제안이 있었다는 말이 없다. 그 금액을 "제안액"으로 그리면 있지도 않은
+ * 제안이 있었던 것처럼 읽힌다.
+ */
+const PLANNED_BID = /\b(?:possible|potential|prepar(?:e|es|ed|ing)|ready\s+to|set\s+aside|plan(?:s|ning)?|consider(?:s|ing)?|weigh(?:s|ing)\s+up|willing|could|might|(?<!\b(?:in|last|since|until)\s)may|will|would|intend(?:s|ing)?|set\s+to|to\s+tempt)\b/iu;
+const MADE_BID = /\b(?:reject(?:s|ed|ing)?|turn(?:s|ed|ing)?\s+down|knock(?:s|ed)?\s+back|rebuff(?:s|ed)?|refus(?:e|es|ed)|submitted|tabled|lodged|launched|sent|made|had|saw|offered|put\s+forward|dismissed|received|accepted)\b/iu;
+function isPlannedBid(fee, sentences) {
+  if (fee.kind !== "bid") return false;
+  const same = (m) => m.currency === fee.currency && sameAmount(m.amount, fee.amount);
+  const clauses = sentences.flatMap((s) => s.split(CLAUSE_EN)).filter((c) => moneyMentions(c).some(same));
+  return clauses.some((c) => PLANNED_BID.test(c)) && !clauses.some((c) => MADE_BID.test(c));
+}
 /** "… offer from Roma" — 제안한 쪽이 문장에 적혀 있으면 그 구단만 낸 구단이다(뒤에 나열된 관심 구단은 내지 않았다) */
 const OFFER_FROM = /\b(?:offer|bid|proposal|approach)s?\s+from\s+([^,.;]{2,60})/iu;
 /** 그 금액을 낸 구단 — 금액 문장에 나온 구단(출발 구단 빼고). 없으면 그 보도 판정의 행선지 · 관심 구단이 하나뿐이면 그 구단 */
@@ -241,7 +254,9 @@ function feePayers(r, sentences, sellers, memo) {
 }
 /**
  * 딜 금액 후보로 쓸 수 있는 금액만 남긴다(위 절의 1~3). 판정이 없는 딜(규칙만으로 열린 옛 딜)은 지금처럼 규칙 금액을 쓴다.
- * @param {{ judged: boolean, target: string | null, sellers: Set<string> }} ctx target = 딜의 상대(행선지, 없으면 관심 구단 맨 앞)
+ * 루머 딜의 아직 넣지 않은 제안은 성격을 평가액으로 바꾼다(`isPlannedBid` — 지시문의 valuation이 "예상액"을 함께 담는다). 제안 이상의
+ * 딜은 그대로 둔다 — 실제로 낸 제안과 같은 금액을 뒤 보도가 "준비된 제안"이라 다시 말한다(엔드릭 €80m).
+ * @param {{ judged: boolean, target: string | null, sellers: Set<string>, stage?: string }} ctx target = 딜의 상대(행선지, 없으면 관심 구단 맨 앞)
  */
 export function dealFee(it, ctx, memo) {
   const fee = it.fee;
@@ -257,5 +272,6 @@ export function dealFee(it, ctx, memo) {
     // 조항 금액은 그 임대의 것이다 — 다른 구단이 지금 임대로 쓰는 선수면 그 구단과 맺은 조항이다
     if (fee.kind === "buy_clause" && it.row.verdict_loan_club && it.row.verdict_loan_club !== ctx.target) return null;
   }
+  if (ctx.stage === "rumour" && isPlannedBid(fee, sentences)) return { ...fee, kind: "valuation" };
   return fee;
 }

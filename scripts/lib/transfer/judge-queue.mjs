@@ -34,7 +34,7 @@ export function retryDelayMs(attempts) {
  * - 판정 불가(판정 없음) → `retryDelayMs(verdict_attempts)`가 지나면 전체. 실패할수록 간격이 늘어난다.
  * - 옛 형식의 "이동"(원출력 없음 — 시점·금액을 읽기 전의 것) → 한 번 다시 묻는다. 그 시도가 실패하면(`verdict_attempts` > 0 —
  *   옛 판정은 남고 원출력은 여전히 없다) 실패 간격을 따른다. 판정은 새 답이 올 때까지 그대로 쓴다.
- * - 이월된 행(판정 시각 없이 `verdict_attempts`만 — 일시 실패)은 곧바로 전체. 단 `CARRIED_DAILY_ATTEMPTS`번 이상 이월됐으면 하루 한 번.
+ * - 이월된 행(판정 시각 없이 `verdict_attempts`만 — 일시 실패)은 곧바로 전체. 단 `CARRIED_DAILY_ATTEMPTS`번 이상 이월됐으면 하루 중 여섯 시간짜리 칸 하나에만.
  * - 매체 RSS인데 기사 본문 없이 난 판정(`verdict_article_chars === 0`) → 실패 간격마다 `"article"`. 최대 `ARTICLE_RETRY_MAX`회,
  *   게시 뒤 `ARTICLE_RETRY_WINDOW_MS` 안에서만(발췌만 보고 난 판정이 영구히 남지 않게, 그러나 끝없이 묻지도 않게).
  *   `judge.mjs`는 본문을 다시 받아 보고 **또 못 받으면 API를 부르지 않는다**(시도 기록만 남기고 옛 판정을 지킨다) — 본문 없이 같은 글을
@@ -70,18 +70,19 @@ export const mentionsLoan = (r) => LOAN_CUE.test(r.body ?? "") || /임대/u.test
 /** 이월된 행 — 앞 실행에서 일시 실패로 판정을 못 받았다(판정 시각 없이 `verdict_attempts`만 있다) */
 const isCarried = (r) => !r.verdict_at && (Number(r.verdict_attempts) || 0) > 0;
 /**
- * 이월이 이만큼 거듭되면 하루에 한 번만 묻는다. 일시 실패(레이트 리밋·장애)는 누락 없이 다시 검사해야 해서 포기하지 않지만, 판정 시각이
+ * 이월이 이만큼 거듭되면 하루 중 여섯 시간짜리 칸 하나에만 묻는다(`carriedSlotDue` — 그 안의 실행마다 한 번). 일시 실패(레이트 리밋·장애)는 누락 없이 다시 검사해야 해서 포기하지 않지만, 판정 시각이
  * 없어 재시도 간격(`retryDelayMs`)이 걸리지 않으므로 그대로 두면 같은 행이 매시 대기열 앞줄을 차지한다(계속 실패하는 행이면 영영).
  * 6회 = 매시 실행으로 여섯 시간 — 일시 장애가 풀리기에 충분한 시간이다.
  */
 export const CARRIED_DAILY_ATTEMPTS = 6;
 /**
- * 하루 한 번의 그 시간 — 시각 컬럼 없이 결정적으로 고른다(UTC 시 % 24 === 행 id % 24). 행마다 시간이 흩어져 한 시간에 몰리지 않는다.
- * 실행이 그 시간을 건너뛰면(Actions 지연) 다음 날로 밀린다 — 간격이 하루 더 늘 뿐 행을 잃지는 않는다.
+ * 그 행의 칸 —시각 컬럼 없이 결정적으로 고른다(하루를 여섯 시간씩 넷으로 나눈 칸 === 행 id % 4).
+ * ⚠ 한 시간짜리 칸으로 두지 않는다 — Actions가 매시 예약을 하루 서너 번만 돌려, 어떤 시각의 칸은 보름 동안 한 번도 실행을 만나지
+ *   못했다(실측). 실행이 그 칸을 건너뛰면 다음 날로 밀린다.
  */
 function carriedSlotDue(r, nowMs) {
-  const hour = Math.floor(nowMs / HOUR_MS) % 24;
-  return hour === (((Number(r.id) || 0) % 24) + 24) % 24;
+  const slot = Math.floor(nowMs / (6 * HOUR_MS)) % 4;
+  return slot === (((Number(r.id) || 0) % 4) + 4) % 4;
 }
 
 /** 물을 때 함께 넘기는 그 행의 기존 판정(`judge.mjs`가 새 답이 실패하면 옛 판정을 지키는 데 쓴다) */
@@ -105,7 +106,7 @@ export function judgeNeed(r, { playerKey, player, clubs, mode, tier }) {
   const layer = RULE_SETTLED.has(r.stage) ? JUDGE_TIER.settled : tier;
   // 이월된 행(앞 실행에서 일시 실패로 판정을 못 받았다 — 판정 시각 없이 `verdict_attempts`만 있다)은 같은 층에서 먼저 묻는다.
   // 같은 층의 새 보도보다 뒤에 서면 대기열이 길 때 계속 밀려 판정 없이 남는다
-  // ⚠ 하루 한 번으로 늦춘 행(`CARRIED_DAILY_ATTEMPTS`)은 앞당기지 않는다 — 거듭 실패하는 행이 그 시간의 앞줄을 먹지 않게
+  // ⚠ 하루 한 칸으로 늦춘 행(`CARRIED_DAILY_ATTEMPTS`)은 앞당기지 않는다 — 거듭 실패하는 행이 그 시간의 앞줄을 먹지 않게
   const carried = isCarried(r) && (Number(r.verdict_attempts) || 0) < CARRIED_DAILY_ATTEMPTS;
   // 요약만·본문 재시도는 이미 판정이 있는 행이라 새 판정보다 급하지 않다 — 기존 딜 층 아래로 내린다
   const floor = mode === "summary" || mode === "article" ? JUDGE_TIER.existing : layer;
