@@ -561,7 +561,9 @@ const DOC_PATH_EXT = /\.(ts|tsx|mjs|md|sql|sh|css|json)$/;
 const DOC_PATH_SKIP = /[*?\s]|YYYY|^node_modules\//;
 
 /** 문서가 예시로만 쓰는 가상 경로. 실물이 없어도 되는 사유를 적는다(양방향 검사). */
-const DOC_PATH_EXEMPT = new Map([]);
+const DOC_PATH_EXEMPT = new Map([
+  ["supabase/.temp/project-ref", "supabase CLI가 로컬에 만드는 파일(gitignore) — 새로 받은 저장소(CI)에는 없다"],
+]);
 
 /** 저장소 전체 파일 목록 — 문서의 생략형을 접미사로 맞추기 위해 필요하다. */
 function walkAll(dir, out = []) {

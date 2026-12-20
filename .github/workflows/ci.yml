@@ -1,0 +1,59 @@
+# 코드 검사 — push마다 타입 · 린트 · 규약 · 이적 파이프라인 회귀를 돌린다.
+#
+# ⚠ 막지 않고 알린다: main에 직접 커밋하는 저장소라 배포(Vercel)와 나란히 돈다. 정기 수집은 이 결과와 무관하게 main을 그대로
+#   체크아웃하므로, 빨강이 뜨면 다음 수집 전에 되돌린다.
+# ⚠ 시크릿을 쓰지 않는다 — 테스트의 DB·LLM·fetch는 전부 가짜다. `next build`는 Vercel이 돌린다.
+name: 코드 검사
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+# 잇단 push는 마지막 것만 본다
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4 # 버전은 package.json의 packageManager를 따른다
+
+      # 수집 워크플로와 같은 Node로 파이프라인 테스트를 돈다(운영에서 도는 버전)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # ⚠ 수집과 달리 `--no-optional`을 붙이지 않는다 — ESLint의 모듈 해석기와 `next typegen`(SWC)이 플랫폼별 네이티브 바이너리를 쓴다
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # 한 단계가 실패해도 나머지를 마저 돌린다 — 고칠 것을 한 번에 본다
+      - name: 파이프라인 회귀
+        run: pnpm test:transfer
+
+      - name: 규약
+        if: ${{ !cancelled() }}
+        run: pnpm check:conventions
+
+      # `PageProps` 같은 전역 타입은 생성물이라 새로 받은 저장소에는 없다 — typegen이 먼저다
+      - name: 타입
+        if: ${{ !cancelled() }}
+        run: pnpm exec next typegen && pnpm exec tsc --noEmit
+
+      - name: 린트
+        if: ${{ !cancelled() }}
+        run: pnpm lint --max-warnings 0
