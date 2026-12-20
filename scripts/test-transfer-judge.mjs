@@ -200,7 +200,51 @@ const BODY = "Udinese have reached a verbal agreement with David Alaba! Austrian
     check("제목뿐 — 본문에 성이 나오면 그대로 이동", parseJudgement(j, `${LIVE}\n\n[기사 본문]\nArsenal want Alexander-Arnold.`, { ...opt, article: "Arsenal want Alexander-Arnold." }).kind === "move");
     check("제목뿐 — 기사 본문을 받지 않는 글(SNS·가십 항목)은 보지 않는다", parseJudgement(j, LIVE, opt).kind === "move");
   }
-  check("요약 이름 — 영문 이름과 모델의 제 표기를 사전 표기로, 영문으로 남은 구단을 한국어로", localizeSummary("맨유의 JJ Gabriel과 JJ 개브리얼을 Sporting CP가 원한다.", { player: "JJ Gabriel", playerKoByModel: "JJ 개브리얼", ko: "JJ 가브리엘", rawClubs: ["Sporting CP"], clubKo: () => "스포르팅 CP" }) === "맨유의 JJ 가브리엘과 JJ 가브리엘을 스포르팅 CP가 원한다.");
+  {
+    // 확인된 선수만 아는 사전 — 성만 나온 글·틀린 이름으로 물은 글
+    const known = new Set(["tyrick mitchell", "estevao willian"]);
+    const names = { ...book, isVerifiedPlayer: (k) => known.has(k) };
+    const read = (over, text, opt = {}) => parseJudgement(J({ move: true, stage: "rumour", to: "Chelsea", summary_ko: "요약.", ...over }), text, { ...NO_FIX, names, ...opt });
+    const MITCHELL = "Chelsea are keen on Crystal Palace left-back Mitchell.";
+    check("이름 대조 — 성만 나온 글에 모델이 확인된 선수의 전체 이름을 적으면 받는다", read({ player: "Tyrick Mitchell", evidence: MITCHELL }, MITCHELL).player === "Tyrick Mitchell");
+    check("이름 대조 — ⚠ 확인되지 않은 전체 이름은 받지 않는다", read({ player: "Marlon Mitchell", evidence: MITCHELL }, MITCHELL).kind === "not_move");
+    const YAYA = "Chelsea are keen on Reims' Yaya Fofana.";
+    check("틀린 이름으로 물은 글 — 물은 이름이 미확인이면 모델이 읽은 이름을 따른다", read({ player: "Yaya Fofana", evidence: YAYA }, YAYA, { player: "Reims’ Yaya Fofana" }).player === "Yaya Fofana");
+    check("틀린 이름으로 물은 글 — ⚠ 확인된 선수로 물었으면 그대로다", read({ player: "Yaya Fofana", evidence: YAYA }, YAYA, { player: "Tyrick Mitchell" }).player === "Tyrick Mitchell");
+    const OPTION = "Chelsea want Yaya Fofana until June with an option to buy.";
+    check("임대 낱말 — 붙임표 없는 option to buy도 임대다", read({ player: "Yaya Fofana", form: "loan", evidence: OPTION }, OPTION).form === "loan");
+  }
+  check("요약 이름 — 영문 이름과 모델의 제 표기를 사전 표기로, 영문으로 남은 구단을 한국어로", localizeSummary("맨유의 JJ Gabriel과 JJ 개브리얼을 Sporting CP가 원한다.", { player: "JJ Gabriel", playerKoByModel: "JJ 개브리얼", ko: "JJ 가브리엘", rawClubs: ["Sporting CP"], clubKo: (raw) => (raw === "Sporting CP" ? "스포르팅 CP" : null) }) === "맨유의 JJ 가브리엘과 JJ 가브리엘을 스포르팅 CP가 원한다.");
+  {
+    const club = { Chelsea: "첼시", PSV: "PSV 에인트호번" };
+    const loc = (s, rawClubs) => localizeSummary(s, { player: null, playerKoByModel: null, ko: null, rawClubs, clubKo: (raw) => club[raw] ?? null, personKo: (n) => (n === "Alex Scott" ? "알렉스 스콧" : null) });
+    check("요약 이름 — 같은 구단이 한국어와 영문으로 함께 남으면 영문도 바꾼다", loc("Chelsea 소속 에스테방을 두고 첼시가 거부했다.", ["Chelsea"]) === "첼시 소속 에스테방을 두고 첼시가 거부했다.");
+    check("요약 이름 — ⚠ 영문을 품은 한국어 이름이 이미 있으면 겹쳐 바꾸지 않는다", loc("PSV 에인트호번이 원한다.", ["PSV"]) === "PSV 에인트호번이 원한다.");
+    check("요약 이름 — 괄호로 병기한 영문을 바꾸면 되풀이를 걷는다", loc("첼시(Chelsea)가 원한다.", ["Chelsea"]) === "첼시가 원한다.");
+    check("요약 이름 — 보도의 선수가 아닌 사람도 사전에 있는 전체 이름이면 바꾼다", loc("첼시는 Alex Scott을 본다.", []) === "첼시는 알렉스 스콧을 본다.");
+  }
+  {
+    const sum = (s, fixes = {}) => judgeSummary(s, fixes).text;
+    check("교정표 — 바꾼 낱말 뒤의 조사를 맞춘다", sum("인터 밀란이 원한다. 인터 밀란과 협상한다.", { "인터 밀란": "인테르" }) === "인테르가 원한다. 인테르와 협상한다.");
+    check("교정표 — ⚠ 이미 새 표기인 자리는 겹쳐 바꾸지 않는다", sum("트렌트가 원한다.", { 트렌: "트렌트" }) === "트렌트가 원한다.");
+    check("메타 — 앞 절의 사실은 남기고 정보 부재 절만 걷는다", sum("첼시가 원한다. 그는 한 경기만 출전했고 구체적인 행선지나 금액은 나오지 않았다.") === "첼시가 원한다. 그는 한 경기만 출전했다." && sum("첼시가 원한다. 아직 제안 단계는 아니며 금액은 나오지 않았다.") === "첼시가 원한다. 아직 제안 단계는 아니다." && sum("첼시가 원한다. 처우가 거론되지만 구체적인 금액은 나오지 않았다.") === "첼시가 원한다. 처우가 거론된다.");
+    check("메타 — 제목만 봤다는 문장과 출처뿐인 문장을 걷는다", sum("첼시가 원한다. 제목만 있어 구체적인 이적료나 조건은 확인되지 않는다.") === "첼시가 원한다." && sum("첼시가 원한다. 영국 매체 The Sun의 보도이며 금액은 나오지 않았다.") === "첼시가 원한다.");
+    check("메타 — ⚠ 비공개 이적료(보도가 말한 사실)는 남긴다", sum("첼시가 영입했고 이적료는 공개되지 않았다.") === "첼시가 영입했고 이적료는 공개되지 않았다.");
+    check("금액 — 통화 낱말을 기호로 접는다(범위 포함)", sum("80m euro 바이아웃과 12m-15m euros가 거론된다.") === "€80m 바이아웃과 €12m-15m가 거론된다." && sum("€80m euros다.") === "€80m euros다.");
+    check("구단 — 이름 뒤의 법인 약어를 걷고 조사를 맞춘다", sum("셀틱 FC가 클뤼프 브뤼허 KV와 CR 플라멩구를 본다.") === "셀틱이 클뤼프 브뤼허와 플라멩구를 본다.");
+    check("금액 — 범위의 million과 한글 통화 낱말도 접는다", sum("평가액은 £90-100million이다. €60-70 million에도 팔지 않는다.") === "평가액은 £90-100m이다. €60-70m에도 팔지 않는다." && sum("제안액은 40m 유로(£33m)였다.") === "제안액은 €40m(£33m)였다." && sum("€25m 유로다.") === "€25m 유로다.");
+    check("금액 — \"£350,000만\"(뿐)이 35억으로 읽히지 않게 접는다", sum("해외로 가면 £350,000만 받게 된다.") === "해외로 가면 £350k만 받게 된다." && sum("이적료는 £350,000다.") === "이적료는 £350,000다.");
+    check("금액 — ⚠ 한 자리 천만(\"£6,000만\" = 60m)은 접지 않는다", sum("이적료는 £6,000만 수준이다.") === "이적료는 £6,000만 수준이다.");
+    check("메타 — 마지막 이음말에서 끊는다(앞의 사실 두 개를 남긴다)", sum("리버풀이 원한다. 첼시가 관심을 보이고 맨유도 주시했지만 구체적인 금액은 나오지 않았다.") === "리버풀이 원한다. 첼시가 관심을 보이고 맨유도 주시했다.");
+    check("메타 — 형용사 어간은 '-하다'로 맺는다", sum("리버풀이 원한다. 첼시행이 유력하지만 금액은 나오지 않았다.") === "리버풀이 원한다. 첼시행이 유력하다." && sum("리버풀이 원한다. 제안 단계는 아니고 관심 수준이며 금액은 언급되지 않았다.") === "리버풀이 원한다. 제안 단계는 아니고 관심 수준이다.");
+    check("메타 — ⚠ 이음말만 남는 문장은 걷고, 동사 어간은 '-한다'로 맺는다", sum("첼시가 관심을 보이고 있다. 하지만 이적료는 알려지지 않았다.") === "첼시가 관심을 보이고 있다." && sum("첼시가 원한다. 영입 의지가 강하지만 이적료는 알려지지 않았다.") === "첼시가 원한다. 영입 의지가 강하다." && sum("첼시가 원한다. 수비를 보강하며 금액은 나오지 않았다.") === "첼시가 원한다. 수비를 보강한다." && !/불구한다/.test(sum("첼시가 원한다. 거절에도 불구하고 이적료는 알려지지 않았다.")));
+    check("금액·구단 — ⚠ 두 자리 '€15,000만'은 접지 않고, '1. FC'는 통째로 걷는다", /€15,000만/.test(sum("이적료는 €15,000만 이상이다.")) && sum("존 도가 1. FC 쾰른으로 이적한다.") === "존 도가 쾰른으로 이적한다.");
+    check("한자 — 代表·發은 버리지 않고 한글로 바꾼다(그 밖의 한자는 버린다)", sum("독일 U-21 代표팀 소속이다.") === "독일 U-21 대표팀 소속이다." && sum("여름 토리노發 이적이 무산됐다.") === "여름 토리노발 이적이 무산됐다." && judgeSummary("첼시가 選手를 원한다.", {}).text === undefined);
+    check("메타 — 문장 첫머리의 금액 부재 절만 걷고 뒤의 사실은 남긴다", sum("첼시가 원한다. 금액은 언급되지 않았고 아스날도 주시하고 있다.") === "첼시가 원한다. 아스날도 주시하고 있다." && sum("다음 행선지는 공식적으로 언급되지 않았고 새 에이전시가 정해졌다.") === "다음 행선지는 공식적으로 언급되지 않았고 새 에이전시가 정해졌다.");
+    check("구단 — 조사가 겹쳐도 앞 조사를 맞춘다(셀틱 FC와의 → 셀틱과의)", sum("셀틱 FC와의 협상이 이어진다.") === "셀틱과의 협상이 이어진다.");
+    check("구단 — FF도 법인 약어다", sum("말뫼 FF는 붙잡길 원한다.") === "말뫼는 붙잡길 원한다.");
+    check("구단 — ⚠ 걷으면 다른 구단이 되는 이름은 둔다", sum("파리 FC 소속 선수와 스포르팅 CP를 본다.") === "파리 FC 소속 선수와 스포르팅 CP를 본다.");
+  }
   check("요약 이름 — ⚠ 이미 한국어 이름이 적힌 구단은 다시 바꾸지 않는다(PSV 에인트호번 에인트호번)", localizeSummary("PSV 에인트호번 소속 미드필더", { player: "X Y", playerKoByModel: null, ko: null, rawClubs: ["PSV"], clubKo: () => "PSV 에인트호번" }) === "PSV 에인트호번 소속 미드필더");
   check("요약 이름 — 영문 성만 남은 자리도 사전 표기의 성으로(Gakpo는 → 각포는)", localizeSummary("리버풀이 Cody Gakpo를 원한다. Gakpo는 남는다.", { player: "Cody Gakpo", playerKoByModel: null, ko: "코디 각포" }) === "리버풀이 코디 각포를 원한다. 각포는 남는다.");
   check("요약 이름 — ⚠ 성은 라틴 낱말 경계에서만, 3자 미만 성은 바꾸지 않는다", localizeSummary("Gakposon과 Gakpo", { player: "Cody Gakpo", ko: "코디 각포" }) === "Gakposon과 각포" && localizeSummary("Sá와 Lu가", { player: "José Sá", ko: "주제 사" }) === "Sá와 Lu가");
@@ -517,6 +561,8 @@ const N = (o) => JSON.stringify({ evidence_ids: [], timing: "current", player: n
     { id: 5, playerKey: "david alaba", player: "David Alaba", body: "Case five. " + BODY },
     // 매체 RSS인데 본문을 못 받음 — 본문 글자 수 0
     { id: 6, playerKey: "david alaba", player: "David Alaba", body: "Case six. " + BODY, source_id: "rss:bbc", url: "https://blocked.test/x" },
+    // 요약만 다시 받기 — 판정이 이름을 바로잡은 행(키는 틀린 이름 그대로)도 같은 선수다
+    { id: 7, playerKey: "udinese david alaba", player: "Udinese David Alaba", body: "Case three. " + BODY, mode: "summary", prev: { ...prevMove, verdict_player: "udinese david alaba", verdict_player_name: "David Alaba" }, summary_ko: null },
   ];
   const client = {
     messages: {
@@ -537,6 +583,7 @@ const N = (o) => JSON.stringify({ evidence_ids: [], timing: "current", player: n
   check("옛 판정 지키기 — 같은 선수의 판정이 있으면 판정 불가가 지우지 않는다(시각·실패 횟수만)", eq(Object.keys(w(1)).sort(), ["id", "verdict_at", "verdict_attempts"]) && w(1).verdict_attempts === 3 && r.kept >= 1, JSON.stringify(w(1)));
   check("옛 판정 지키기 — ⚠ 다른 선수의 판정은 지킬 판정이 아니다(비운다)", w(2).verdict === null && w(2).summary_ko === null && w(2).verdict_attempts === 3);
   check("요약만 — 판정 컬럼·원출력은 건드리지 않고 요약·시각만 쓴다(요약 하나 때문에 단계가 흔들리지 않는다)", eq(Object.keys(w(3)).sort(), ["id", "summary_ko", "verdict_at", "verdict_attempts"]) && w(3).summary_ko === "다비드 알라바가 우디네세로 간다." && w(3).verdict_attempts === 0, JSON.stringify(w(3)));
+  check("요약만 — 판정이 이름을 바로잡은 행도 요약을 받고, 이름은 읽은 선수의 표기다", w(7).summary_ko === "다비드 알라바가 우디네세로 간다." && w(7).verdict_attempts === 0, JSON.stringify(w(7)));
   check("요약만 — 요약을 못 받으면 요약은 그대로 두고 실패 횟수만 +1", eq(Object.keys(w(4)).sort(), ["id", "verdict_at", "verdict_attempts"]) && w(4).verdict_attempts === 1 && r.warnings.some((x) => x.includes("#4 요약 재시도 실패")));
   check("출력 잘림 — 형식 깨짐이 아니라 출력 상한으로 알리고 원출력을 남기지 않는다", w(5).verdict === null && w(5).verdict_raw === null && r.truncated === 1 && r.warnings.some((x) => x.includes("#5") && x.includes("출력 상한")) && !r.warnings.some((x) => x.includes("#5") && x.includes("JSON")));
   check("출처 — 모델은 설정의 모델, 지시문 지문은 그 설정 기준", w(6).verdict_model === "claude-sonnet-5-5" && w(6).verdict_prompt === judgeFingerprint(sys, JUDGE_CONFIGS["s55-adaptive"]) && w(6).verdict_prompt !== judgeFingerprint(sys, JUDGE_CONFIGS["s5-off"]));
@@ -637,6 +684,26 @@ const N = (o) => JSON.stringify({ evidence_ids: [], timing: "current", player: n
   let fetched = 0;
   const r2 = await replayJudgements(db2, [row(3, { verdict_article_chars: 0 })], { names, corrections: {}, lookup: noLookup, fetchImpl: async () => { fetched += 1; return { ok: true, status: 200, text: async () => "<html><body><article><p>지금은 받아지는 본문이다.</p></article></body></html>" }; } });
   check("재생 — 본문 없이 판정한 행은 지금 본문이 받아져도 받지 않고 재생한다", fetched === 0 && eq(db2.writes.map((w) => w.id), [3]) && r2.inputChanged === 0, JSON.stringify([fetched, db2.writes.map((w) => w.id), r2.inputChanged]));
+}
+
+{
+  // 본문을 다시 못 받거나 원문이 고쳐진 행 — 판정은 두고 요약의 표기·조사만 고친다
+  const db = fakeDb();
+  const names = createNameBook({ players: { "david alaba": { ko: "다비드 알라바" } } });
+  const raw = N({ evidence_ids: [1], move: true, player: "David Alaba", stage: "agreement", to: "Udinese", summary_ko: "인터 밀란이 David Alaba를 원한다." });
+  const row = (id, extra) => ({ id, body: BODY, source_id: "rss:bbc", url: `https://example.com/${id}`, verdict: "move", verdict_at: "2026-09-30T00:00:00.000Z", verdict_player: "david alaba", verdict_player_name: "David Alaba", verdict_suitors: [], verdict_raw: raw, verdict_input: "0000000000000000", verdict_article_chars: 1800, summary_ko: "인테르이 다비드 알라바를 원한다.", ...extra });
+  const r = await replayJudgements(db, [row(1, {}), row(2, { source_id: "tg:romano", url: null }), row(3, { summary_ko: "인테르가 다비드 알라바를 원한다." }), row(4, { verdict: "not_move", summary_ko: null })], { names, corrections: { "인터 밀란": "인테르" }, lookup: noLookup, fetchImpl: async () => ({ ok: false, status: 403, text: async () => "" }) });
+  check("요약만 재생 — 본문을 못 받은 행·원문이 달라진 행도 요약만 고친다(판정 컬럼은 쓰지 않는다)", eq(db.writes.map((w) => w.id), [1, 2]) && db.writes.every((w) => w.summary_ko === "인테르가 다비드 알라바를 원한다." && !("verdict" in w) && !("verdict_at" in w)) && r.summaryOnly === 2 && r.changed === 0, JSON.stringify(db.writes));
+}
+
+{
+  // 틀린 키("italy under")에 모델이 읽은 이름이 저장된 행 — 다시 재생해도 같은 요약이고, 틀린 키에 한국어 이름을 쌓지 않는다
+  const db = fakeDb();
+  const names = createNameBook({ players: { "david alaba": { ko: "다비드 알라바" } } });
+  const print = sourceFingerprint(prepareJudgeInput({ body: BODY }).numbered.text);
+  const raw = N({ evidence_ids: [1], move: true, player: "David Alaba", player_ko: "데이비드 알라바", stage: "agreement", to: "Udinese", summary_ko: "David Alaba가 Udinese와 합의했다." });
+  const r = await replayJudgements(db, [{ id: 1, body: BODY, source_id: "tg:romano", url: null, verdict: "move", verdict_at: "2026-09-30T00:00:00.000Z", verdict_player: "italy under", verdict_player_name: "David Alaba", verdict_suitors: [], verdict_raw: raw, verdict_input: print, summary_ko: null }], { names, corrections: {}, lookup: noLookup });
+  check("재생 — 키만 틀린 행도 모델이 읽은 선수의 표기로 요약을 맞추고 틀린 키에 이름을 쌓지 않는다", db.writes.find((w) => w.id === 1)?.summary_ko === "다비드 알라바가 우디네세와 합의했다." && !r.namesWritten, JSON.stringify([db.writes, r.namesWritten]));
 }
 
 // ── 일시 실패(시간 초과·연결·서버 오류)는 빠짐없이 다시 묻는다 ───────────────────────

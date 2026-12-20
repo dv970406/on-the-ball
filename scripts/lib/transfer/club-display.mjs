@@ -59,9 +59,17 @@ export function presetClubs() {
   return Object.keys(load().presets).filter((k) => !k.startsWith("_"));
 }
 
-/** 구단 형태를 나타내는 법인 약어 — 한국어 구단명의 앞뒤에 남은 것(위키데이터 레이블 "헐 시티 AFC"·"베식타시 JK"·"SK 슈투름 그라츠") */
-const LEADING_FORM = /^(?:1\.\s*)?(?:A?FC|CF|SC|AC|SSC|FK|NK|SK|VfL|VfB|RB)\s+/u;
-const TRAILING_FORM = /\s+(?:A?FC|CF|SC|AC|SSC|FK|NK|SK|JK|BK|SAD|S\.A\.D\.|SpA|S\.p\.A\.)$/u;
+/**
+ * 구단 형태를 나타내는 법인 약어 — 한국어 구단명의 앞뒤에 남은 것(위키데이터 레이블 "헐 시티 AFC"·"클뤼프 브뤼허 KV"·"GNK 디나모 자그레브").
+ * ⚠ `CP`(스포르팅 CP)·`PSV`·`USL`은 넣지 않는다 — 한국에서 그 약어째 부르는 이름이다.
+ */
+const LEADING_FORM_SRC = "A?FC|CF|SC|AC|SSC|FK|NK|SK|VfL|VfB|RB|GNK|HNK|CR|SE|GD|US|BK|IFK|RSC";
+const TRAILING_FORM_SRC = String.raw`A?FC|CF|SC|AC|SSC|FK|NK|SK|JK|BK|IF|FF|FR|EC|KV|KSV|SAD|S\.A\.D\.|SpA|S\.p\.A\.`;
+const LEADING_FORM = new RegExp(String.raw`^(?:1\.\s*)?(?:${LEADING_FORM_SRC})\s+`, "u");
+const TRAILING_FORM = new RegExp(String.raw`\s+(?:${TRAILING_FORM_SRC})$`, "u");
+
+/** 약어를 걷으면 다른 구단이 되는 이름 — 로스앤젤레스 FC(LAFC ↔ LA 갤럭시) · 알아흘리 SC(이집트 ↔ 사우디 알아흘리) · 파리 FC(↔ 파리 생제르맹) */
+export const KEEPS_FORM = /^(?:로스앤젤레스 FC|알아흘리 SC|파리 FC)$/u;
 
 /**
  * 한국어 구단명의 짧은 이름 — 요약 문장에 들어갈 이름이다("헐 시티 AFC" → "헐 시티", "베식타시 JK" → "베식타시").
@@ -75,6 +83,7 @@ export function shortKoClubName(koName) {
   const name = koName.trim();
   const preset = presetShortByKoName().get(name);
   if (preset) return preset;
+  if (KEEPS_FORM.test(name)) return name;
   let short = name;
   for (let prev = null; prev !== short; ) {
     prev = short;

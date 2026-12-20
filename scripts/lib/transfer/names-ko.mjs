@@ -16,7 +16,7 @@
  *   나오는 것은 딜의 선수·구단뿐이다.
  */
 import { clampCp, readRange } from "../sync-db.mjs";
-import { clubDisplay } from "./club-display.mjs";
+import { KEEPS_FORM, clubDisplay } from "./club-display.mjs";
 export { shortKoClubName } from "./club-display.mjs";
 import { detectClubs, isKnownClub } from "./clubs.mjs";
 import { DAY_MS, escapeRe, readJson as readJsonFile } from "./util.mjs";
@@ -44,7 +44,7 @@ export const loadPlayerDictionary = () => withoutComment(readJson("./players-ko.
 /** 사람이 고친 구단 표기(5대 리그 밖)·용어·요약 교정표 */
 export function loadGlossary() {
   const g = readJson("./glossary-ko.json");
-  return { clubs: withoutComment(g.clubs), terms: withoutComment(g.terms), corrections: withoutComment(g.corrections) };
+  return { clubs: withoutComment(g.clubs), terms: withoutComment(g.terms), corrections: withoutComment(g.corrections), people: withoutComment(g.people) };
 }
 
 /**
@@ -52,7 +52,8 @@ export function loadGlossary() {
  * 구단 형태를 나타내는 앞뒤 약어만 걷는다. 다 걷어서 비면 원래 이름이다.
  */
 export function shortClubName(name) {
-  const short = name.replace(/^(?:A?FC|CF|SC|AC|SSC|VfL|VfB|RB|FK|NK|SK)\s+/u, "").replace(/\s+(?:A?FC|CF|SC|FK|SK)$/u, "").trim();
+  if (KEEPS_FORM.test(name)) return name;
+  const short = name.replace(/^(?:A?FC|CF|SC|AC|SSC|VfL|VfB|RB|FK|NK|SK|GNK|CR|SE|GD|US|BK|IFK|RSC)\s+/u, "").replace(/\s+(?:A?FC|CF|SC|FK|SK|JK|KV|KSV|FR|EC|IF)$/u, "").trim();
   return short || name;
 }
 
@@ -177,6 +178,9 @@ export function loadNameCache(supabase) {
     "이름 사전",
   );
 }
+
+/** 위키데이터로 확인된 선수의 키 — 수집이 단계도 선수도 못 읽은 글에서 아는 이름을 찾는 데 쓴다(`pipeline.mjs`의 `derive`) */
+export const verifiedPlayerKeys = (cache) => new Set(cache.filter((r) => r.kind === "player" && r.wikidata_id).map((r) => r.key));
 
 /** 캐시 행 → 사전(사람 JSON과 합친다 — JSON은 프로세스 안에서 한 번만 읽는다) */
 export const buildNameBook = (cache) => createNameBook({ players: loadPlayerDictionary(), clubs: loadGlossary().clubs, cache });
@@ -483,6 +487,21 @@ function swapName(text, a, b, protect, short) {
   const re = new RegExp(guards.length ? `(${guards.join("|")})|${name}` : `()${name}`, "gu");
   return text.replace(re, (m, kept, josa) => (kept ? m : b + (josa ? josaFor(b, josa) : "")));
 }
+
+/** 한국어 낱말 하나를 바꾸고 바로 뒤의 조사를 맞춘다("인터 밀란이" → "인테르가") — 교정표(`applyCorrections`)가 쓴다. 이미 새 표기인 자리는 건드리지 않는다 */
+export const replaceKoWord = (text, from, to) => swapName(text, from, to, [to], false);
+
+/** 약어를 걷으면 다른 구단으로 읽히는 이름 — 파리 FC(파리 생제르맹) · 알아흘리 SC(알아흘리) · 로스앤젤레스 FC(LA 갤럭시) */
+const KEEP_FORM = "파리|알아흘리|로스앤젤레스";
+const SUFFIX_FORM = new RegExp(`(?<!${KEEP_FORM})(?<=[가-힣]) (?:A?FC|FF|KV|KSV|FR|EC|IF|JK)(?![A-Za-z])${JOSA}`, "gu");
+const PREFIX_FORM = new RegExp(`(?<![A-Za-z가-힣])(?<!(?:${KEEP_FORM}) )(?:[12]\\. ?FC|GNK|CR|SE|GD|US|BK|IFK|RSC|FC) (?=[가-힣])`, "gu");
+/**
+ * 요약 문장 속 한국어 구단명에 붙은 법인 약어를 걷는다 — 모델은 <표기>의 정식명("클뤼프 브뤼허 KV"·"CR 플라멩구")을 그대로 적고, 같은
+ * 구단이 보도마다 "셀틱"과 "셀틱 FC"로 갈린다. 걷은 뒤의 조사도 맞춘다("셀틱 FC가" → "셀틱이").
+ */
+export const dropClubForms = (text) => text
+  .replace(SUFFIX_FORM, (_, josa, at) => (josa ? josaFor(text.slice(0, at), josa) : ""))
+  .replace(PREFIX_FORM, "");
 
 /** 글 속의 영문 이름을 한국어 표기로 바꾸고 바로 뒤의 조사를 맞춘다("Real Madrid와" → "레알 마드리드와") — 영문 낱말 경계에서만 바꾼다 */
 export const replaceName = (text, from, to) => replacePhrases(text, escapeRe(from), () => to);

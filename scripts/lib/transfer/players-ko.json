@@ -500,5 +500,98 @@
     "position": "FW",
     "birthYear": 2009,
     "nationality": "URU"
+  },
+  "bruno fernandes": {
+    "ko": "브루노 페르난데스"
+  },
+  "lucas chevalier": {
+    "ko": "뤼카 슈발리에"
+  },
+  "wataru endo": {
+    "ko": "엔도 와타루"
+  },
+  "jonathan tah": {
+    "ko": "요나탄 타"
+  },
+  "igor paixao": {
+    "ko": "이고르 파이샹"
+  },
+  "dominic calvertlewin": {
+    "ko": "도미닉 칼버트-르윈"
+  },
+  "christian kofane": {
+    "ko": "크리스티안 코파네"
+  },
+  "ivan fresneda": {
+    "ko": "이반 프레스네다",
+    "position": "RB",
+    "birthYear": 2004,
+    "nationality": "ESP"
+  },
+  "gavi": {
+    "ko": "가비",
+    "position": "CM",
+    "birthYear": 2004,
+    "nationality": "ESP"
+  },
+  "antony": {
+    "ko": "안토니",
+    "position": "RW",
+    "birthYear": 2000,
+    "nationality": "BRA"
+  },
+  "joselu": {
+    "ko": "호셀루",
+    "position": "ST",
+    "birthYear": 1990,
+    "nationality": "ESP"
+  },
+  "ivan toney": {
+    "ko": "아이반 토니",
+    "position": "ST",
+    "birthYear": 1996,
+    "nationality": "ENG"
+  },
+  "adam wharton": {
+    "ko": "애덤 워튼",
+    "position": "CM",
+    "birthYear": 2004,
+    "nationality": "ENG"
+  },
+  "jonathan david": {
+    "ko": "조너선 데이비드",
+    "position": "ST",
+    "birthYear": 2000,
+    "nationality": "CAN"
+  },
+  "daniel james": {
+    "ko": "다니엘 제임스",
+    "position": "RW",
+    "birthYear": 1997,
+    "nationality": "WAL"
+  },
+  "samu aghehowa": {
+    "ko": "사무 아게호와",
+    "position": "ST",
+    "birthYear": 2004,
+    "nationality": "ESP"
+  },
+  "antonee robinson": {
+    "ko": "안토니 로빈슨",
+    "position": "LB",
+    "birthYear": 1997,
+    "nationality": "USA"
+  },
+  "esteban lepaul": {
+    "ko": "에스테반 르폴",
+    "position": "ST",
+    "birthYear": 2000,
+    "nationality": "FRA"
+  },
+  "gabriele calvani": {
+    "ko": "가브리엘레 칼바니",
+    "position": "CB",
+    "birthYear": 2004,
+    "nationality": "ITA"
   }
 }

@@ -37,7 +37,7 @@ import { normalizePlayer } from "./player-key.mjs";
 import { sha1Hex } from "./util.mjs";
 import { VERDICT_VALUE_COLUMNS } from "./verdict-columns.mjs";
 import { ARTICLE_MAX_CHARS, JUDGE_CONFIG, buildJudgeRequest, buildSystem, ellipsize, judgeFingerprint, prepareJudgeInput } from "./judge-prompt.mjs";
-import { JUDGE_MAX_PER_RUN, SUMMARY_MAX_CHARS, localizeSummary, parseJudgement, wantsArticle } from "./judge-parse.mjs";
+import { JUDGE_MAX_PER_RUN, SUMMARY_MAX_CHARS, judgeSummary, koNameOf, localizeSummary, parseJudgement, wantsArticle } from "./judge-parse.mjs";
 
 // 요청 쪽(지시문·출력 형식·사용자 메시지)은 judge-prompt.mjs에 있다 — 기존 소비자가 이 파일에서 가져가던 이름을 그대로 내보낸다
 export * from "./judge-prompt.mjs";
@@ -88,6 +88,19 @@ const ARTICLE_RETRY_DELAY_MS = 1_500;
 
 // ── 기사 본문 ──────────────────────────────────────────────────────────
 
+/**
+ * 기사 영역 안에 있지만 기사가 아닌 것 — 독자 댓글 · 댓글 폼 · 뉴스레터 문구 · "많이 본 기사". 그대로 두면 댓글이 말한 다른 선수·금액이
+ * 본문으로 판정에 들어간다(SempreMilan: 댓글 하나하나가 `article` 요소라 `article p`에 걸린다).
+ */
+const ARTICLE_NOISE = [
+  "aside", "nav", "footer", "form", "script", "style", "noscript",
+  "#comments", "#respond", "#disqus_thread", ".comments-area", ".comment-list", ".commentlist", ".comment-respond", ".comment-content", "[id^='div-comment-']",
+  "#trendingSidebar",
+].join(",");
+
+/** 기사 영역의 문단 — 짧은 줄(버튼·날짜)은 뺀다 */
+const paragraphsOf = ($) => $("article p, main p, [itemprop=articleBody] p").map((_, p) => $(p).text().trim()).get().filter((t) => t.length > 40).join("\n");
+
 /** 기사 HTML → 본문 글자. JSON-LD `articleBody`(가장 긴 것) → 없으면 기사 영역의 문단. 못 찾으면 빈 문자열 */
 export function extractArticleText(html) {
   const $ = cheerio.load(html);
@@ -108,8 +121,13 @@ export function extractArticleText(html) {
   });
   const longest = bodies.sort((a, b) => b.length - a.length)[0];
   // articleBody가 HTML째 들어오는 매체가 있다 — 태그를 걷어 글자만 보낸다
-  const text = (longest != null ? (/<[a-z][^>]*>/iu.test(longest) ? cheerio.load(longest.replace(/<\/(?:p|h\d|li)>/giu, "$& ")).root().text() : longest) : null) ??
-    $("article p, main p, [itemprop=articleBody] p").map((_, p) => $(p).text().trim()).get().filter((t) => t.length > 40).join("\n");
+  let text = (longest != null ? (/<[a-z][^>]*>/iu.test(longest) ? cheerio.load(longest.replace(/<\/(?:p|h\d|li)>/giu, "$& ")).root().text() : longest) : null);
+  if (text == null) {
+    const whole = paragraphsOf($);
+    $(ARTICLE_NOISE).remove();
+    // 본문째 `form`·`aside`로 감싼 매체라면 걷은 뒤 아무것도 남지 않는다 — 그때는 걷기 전 문단을 쓴다
+    text = paragraphsOf($) || whole;
+  }
   return ellipsize(String(text).replace(/\s+/gu, " ").trim(), ARTICLE_MAX_CHARS);
 }
 
@@ -229,11 +247,13 @@ async function settleJudgement(n, judged, rawText, ctx) {
     // 요약에는 짧은 이름 — "헐 시티 AFC"·"베식타시 JK"가 문장에 그대로 들어갔다
     return name ? shortKoClubName(name) : null;
   };
+  // 그 보도의 선수가 아닌 사람 — 기자·감독은 사람이 고른 표(`people`), 선수는 **전체 이름**일 때만(한 낱말은 다른 사람일 수 있다)
+  const personKo = (name) => loadGlossary().people[name] ?? (/[ -]/u.test(name) ? (book.playerKo(normalizePlayer(name)) ?? null) : null);
   /** 요약 한 줄 — 이름을 사전 표기로 맞추고, 통용 표기 후보를 모은다 */
   const summarize = (key) => {
     const ko = book.playerKo(key) ?? null;
     if (judged.playerKo && !trusted(key)) nameRun.koEntries.push({ id: n.id, key, name: judged.player, ko: judged.playerKo });
-    const text = localizeSummary(judged.summary, { player: judged.player, playerKoByModel: judged.playerKo, ko, rawClubs: judged.rawClubs, clubKo });
+    const text = localizeSummary(judged.summary, { player: judged.player, playerKoByModel: judged.playerKo, ko, rawClubs: judged.rawClubs, clubKo, personKo });
     // 믿을 수 있는 표기가 없던 선수의 요약은 실행 끝에 확정 표기로 다시 맞춘다 — 지금 요약에 들어간 표기를 적어 둔다
     const used = ko ?? judged.playerKo;
     return { text, pending: !trusted(key) && used ? { key, used } : null };
@@ -242,9 +262,12 @@ async function settleJudgement(n, judged, rawText, ctx) {
   // 요약만 다시 받기 — 판정은 이미 있다. 새 답이 판정을 다르게 읽어도 판정 컬럼은 건드리지 않는다(요약 하나 때문에 딜 단계가 흔들렸다)
   if (n.mode === "summary" && standing?.verdict === "move") {
     const key = n.playerKey ?? standing.verdict_player;
-    if (judged.kind === "move" && judged.summary && normalizePlayer(judged.player) === key) {
+    const readKey = judged.kind === "move" ? normalizePlayer(judged.player) : null;
+    // 판정이 이름을 바로잡은 행은 판정 키가 틀린 이름 그대로다 — 저장된 판정의 이름과 같으면 같은 선수다
+    const samePlayer = readKey != null && (readKey === key || (standing.verdict_player_name != null && readKey === normalizePlayer(standing.verdict_player_name)));
+    if (samePlayer && judged.summary) {
       out.summarized += 1;
-      const s = summarize(key);
+      const s = summarize(readKey !== key && !book.isVerifiedPlayer?.(key) ? readKey : key);
       const update = { summary_ko: s.text, verdict_at: at, verdict_attempts: 0 };
       if (s.pending) nameRun.summaries.push({ id: n.id, ...s.pending, update });
       return update;
@@ -277,6 +300,10 @@ async function settleJudgement(n, judged, rawText, ctx) {
   if (judged.kind === "move") {
     out.move += 1;
     const key = n.playerKey ?? normalizePlayer(judged.player);
+    // 한국어 표기는 **모델이 읽은 선수**의 것이다 — 규칙이 틀린 이름으로 물었으면(`misread`) 그 키에 쌓지 않는다("manchester united" = 모하메드 시마칸)
+    // ⚠ 재생은 저장된 이름(모델이 읽은 것)을 되물은 이름으로 넘긴다 — 이름끼리는 같고 키만 틀린 이름("italy under")으로 남아 있으므로, 확인되지 않은 키와 읽은 이름이 갈리는지도 본다
+    const readKey = normalizePlayer(judged.player);
+    const nameKey = (n.player && readKey !== normalizePlayer(n.player)) || (readKey !== key && !book.isVerifiedPlayer?.(key)) ? readKey : key;
     if (!n.playerKey) out.extractedPlayers += 1;
     const clubs = await resolveClubs(judged, book, { lookup, cacheRows: clubCache, nowMs });
     for (const [raw, ok] of [[judged.from, clubs.from], [judged.to, clubs.to]]) if (raw && !detectClubs(raw).length) out[ok ? "clubsVerified" : "clubsRejected"] += 1;
@@ -288,14 +315,14 @@ async function settleJudgement(n, judged, rawText, ctx) {
     });
     if (judged.summary) {
       out.summarized += 1;
-      const s = summarize(key);
+      const s = summarize(nameKey);
       update.summary_ko = s.text;
       if (s.pending) nameRun.summaries.push({ id: n.id, ...s.pending, update });
     } else {
       out.summaryInvalid += 1;
       warnings.push(`#${n.id} 요약 버림(${label}): ${judged.summaryIssue} — 다음 실행이 다시 묻는다`);
       // 통용 표기는 요약이 없어도 후보다
-      if (judged.playerKo && !trusted(key)) nameRun.koEntries.push({ id: n.id, key, name: judged.player, ko: judged.playerKo });
+      if (judged.playerKo && !trusted(nameKey)) nameRun.koEntries.push({ id: n.id, key: nameKey, name: judged.player, ko: judged.playerKo });
       // 옛 요약이 있으면 둔다(다시 물은 경우) — 영문으로 되돌릴 이유가 없다
       if (!n.summary_ko) update.summary_ko = null;
     }
@@ -377,11 +404,31 @@ const sameVerdict = (a, b) => REPLAY_COLUMNS.every((c) => (c.includes("fee_amoun
  */
 export async function replayJudgements(supabase, rows, { names, fetchImpl = fetch, lookup = lookupKo, corrections, nowMs = Date.now(), log = null } = {}) {
   const targets = rows.filter((r) => r.verdict_raw);
-  const out = { ...newStats(targets.length), changed: 0, skipped: 0, inputChanged: 0 };
+  const out = { ...newStats(targets.length), changed: 0, skipped: 0, inputChanged: 0, summaryOnly: 0 };
   const fixes = corrections ?? loadGlossary().corrections;
   const nameRun = newNameRun();
   const clubCache = [];
   const titleCase = (key) => key.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
+  /**
+   * 요약만 재생 — 판정(근거·구단 대조)은 판정 때의 원문이 있어야 하지만 요약 손질(교정표·조사·이름)은 원출력만으로 된다. 기사 본문을
+   * 다시 받지 못했거나 기사가 고쳐진 행도 요약의 조사·표기 오류는 고친다. 판정 컬럼은 건드리지 않는다.
+   */
+  const replaySummary = async (r) => {
+    let raw = null;
+    try { raw = JSON.parse(r.verdict_raw); } catch { raw = null; }
+    if (r.verdict !== "move" || !r.verdict_player_name || !r.summary_ko || raw?.move !== true) return;
+    const s = judgeSummary(raw.summary_ko, fixes);
+    if (!s.text) return;
+    const rawClubs = [raw.from, raw.to, ...(raw.suitors ?? []), raw.on_loan?.owner, raw.on_loan?.at].filter((c) => typeof c === "string" && c.trim());
+    const judged = { kind: "move", player: r.verdict_player_name, playerKo: koNameOf(raw.player_ko, fixes), summary: s.text, rawClubs };
+    // 집계·구단 확인은 판정 재생의 것이라 따로 받는다(요약만 고친 행이 "판정"으로 세어지지 않게)
+    const { summary_ko } = await settleJudgement({ id: r.id, playerKey: r.verdict_player, player: r.verdict_player_name, mode: "summary", prev: r }, judged, r.verdict_raw, { out: newStats(1), warnings: [], book: names, nameRun, clubCache: [], lookup, nowMs, verdictAt: r.verdict_at });
+    if (!summary_ko || summary_ko === r.summary_ko) return;
+    const { error } = await supabase.from("transfer_news").update({ summary_ko }).eq("id", r.id);
+    if (error) { out.failed += 1; out.warnings.push(`#${r.id} 요약 재생 저장 실패: ${error.message}`); return; }
+    out.summaryOnly += 1;
+    out.updates.push({ id: r.id, summary_ko });
+  };
   for (const [i, r] of targets.entries()) {
     if (log && i > 0 && i % 100 === 0) log.log(`  재생 진행 ${i}/${targets.length}`);
     let article = "";
@@ -389,10 +436,10 @@ export async function replayJudgements(supabase, rows, { names, fetchImpl = fetc
     // 원문 지문이 갈려 해석 수정이 닿지 않는다. 같은 글인지는 아래 원문 지문 대조가 지킨다
     if (wantsArticle(r) && r.verdict_article_chars !== 0) {
       article = await fetchArticleText(r.url, fetchImpl);
-      if (!article) { out.skipped += 1; continue; }
+      if (!article) { out.skipped += 1; await replaySummary(r); continue; }
     }
     const input = prepareJudgeInput(r, article);
-    if (r.verdict_input && r.verdict_input !== sourceFingerprint(input.numbered.text)) { out.inputChanged += 1; continue; }
+    if (r.verdict_input && r.verdict_input !== sourceFingerprint(input.numbered.text)) { out.inputChanged += 1; await replaySummary(r); continue; }
     let asked = null;
     try { asked = JSON.parse(r.verdict_raw)?.player ?? null; } catch { asked = null; }
     // 물을 때 넘긴 선수 — 선수를 지정해 물은 행은 판정 키가 남아 있다. 이름은 모델이 되받아 적은 것(같은 선수일 때)이나 키에서 되살린다
@@ -504,6 +551,7 @@ export async function runJudgements(supabase, needs, { apiKey, names, limit = JU
         throw new Error(`판정 API 인증 실패(${e.status}) — ANTHROPIC_API_KEY를 확인하세요`);
       }
       if (e instanceof Anthropic.RateLimitError) {
+        out.rateLimited = true;
         return done("stop", { stopWarning: (left) => `판정 API 한도 초과 — 남은 ${left}건은 다음 실행으로 넘긴다` });
       }
       // 계정 사용 한도(400 "usage limits")·크레딧 소진(400 "credit balance is too low")도 남은 행이 전부 같은 결과다 —

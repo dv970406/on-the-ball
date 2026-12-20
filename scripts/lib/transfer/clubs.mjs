@@ -178,6 +178,8 @@ const CLUB_ALIASES = {
   "Luton Town": ["Luton Town", "Luton"],
   "Plymouth Argyle": ["Plymouth Argyle", "Plymouth"],
   "Reading": ["Reading FC"],
+  "Boca Juniors": ["Boca Juniors"],
+  "FC Copenhagen": ["FC Copenhagen", "FC København"],
 
   // ── 동명 구단(가로채기용) ────────────────────────────────────────────
   // 위 구단의 짧은 별칭을 품은 **다른** 구단들이다. 긴 별칭이 먼저 매칭되어 자리를 지우므로
