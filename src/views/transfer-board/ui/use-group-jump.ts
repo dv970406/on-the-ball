@@ -35,8 +35,8 @@ const JUMP_TIMEOUT_MS = 1000;
  *   띠 안에 있으면 그것을 유지한다(클램프 때문에 다른 구간이 띠의 첫 자리를 차지해도).
  * ⚠ 스크롤 컨테이너는 `TabScrollArea`의 `<main>`이고 앱바는 그 안의 sticky `<header>`다 —
  *   `closest("main")`·`:scope > header`로 거슬러 찾는다(위젯에 prop을 새로 열지 않는다).
- *   오프셋은 그 헤더의 실제 높이다(safe-area가 섞여 상수로 못 둔다). 높이가 바뀌면(창 크기를 바꿔 lg 경계를 넘으면
- *   앱바가 숨는다) 관찰 띠를 다시 잰다 — 점프는 누를 때마다 잰다.
+ *   오프셋은 맨 위에 붙은 것들의 실제 높이다(`stickyBarHeight` — lg 미만은 앱바(safe-area가 섞여 상수로 못 둔다), lg+는 붙어 있는
+ *   구간 탭 줄). 높이가 바뀌면(창 크기를 바꿔 lg 경계를 넘으면 앱바가 숨고 탭 줄이 붙는다) 관찰 띠를 다시 잰다 — 점프는 누를 때마다 잰다.
  * ⚠ `prefers-reduced-motion`이면 `behavior: "auto"`다.
  */
 export function useGroupJump(groupKeys: readonly TransferGroupKey[]) {
@@ -65,7 +65,7 @@ export function useGroupJump(groupKeys: readonly TransferGroupKey[]) {
 
     const header = stickyBar(main);
     let barHeight = -1;
-    /** 띠(앱바 아래 ~ 스크롤 영역 위에서 40%)에 1px 이상 걸쳤는가 — 판정하는 순간의 좌표로 잰다 */
+    /** 띠(맨 위에 붙은 것들 아래 ~ 스크롤 영역 위에서 40%)에 1px 이상 걸쳤는가 — 판정하는 순간의 좌표로 잰다 */
     const inBand = (el: HTMLElement) => {
       const view = main.getBoundingClientRect();
       const bandTop = view.top + Math.max(barHeight, 0);
@@ -99,10 +99,10 @@ export function useGroupJump(groupKeys: readonly TransferGroupKey[]) {
     };
     recomputeRef.current = recompute;
 
-    // 관찰 띠의 위쪽은 앱바 아래다 — 앱바 높이는 폭에 따라 바뀐다(lg+에서는 숨는다). 높이가 바뀌면 띠를 다시 잰다
+    // 관찰 띠의 위쪽은 맨 위에 붙은 것들 아래다 — 폭에 따라 바뀐다(lg 미만은 앱바, lg+는 구간 탭 줄). 높이가 바뀌면 띠를 다시 잰다
     let observer: IntersectionObserver | null = null;
     const observe = () => {
-      const next = header?.offsetHeight ?? 0;
+      const next = stickyBarHeight(main);
       if (next === barHeight) return;
       barHeight = next;
       observer?.disconnect();

@@ -65,8 +65,9 @@ interface TransferBoardViewProps {
  *   세 줄 쌓여 있을 때 전부 필터로 읽혔다.
  *
  * 폭이 늘면 **판을 늘린다 — 화면을 바꾸지 않는다**(같은 라우트·같은 데이터·같은 컴포넌트):
- * - md(768+): 목록 행이 표의 열로 펼쳐지고(`DealRow`), 소식이 한 줄 그리드가 된다.
- * - lg(1024+): 머리에 지수 띠(`IndexBand`), 오른쪽에 고른 딜의 판(`DealPanel`) — 목록·상세 2분할. 고른 딜은 주소가
+ * - md(768+): 목록 행이 두 줄 행의 칸으로 펼쳐지고(`DealRow` — 엠블럼 쌍 · 이름/경로 · 이적료 · 출처/시각), 소식이 한 줄 그리드가 된다.
+ * - lg(1024+): 머리에 지수 띠(`IndexBand`), 오른쪽에 고른 딜의 판(`DealPanel`) — 목록·상세 2분할. 구간 탭 줄이 스크롤 영역 위에 붙고
+ *   (`GroupTabs`), 상태는 행이 아니라 구간 머리가 말한다(`BoardSections`). 고른 딜은 주소가
  *   소유한다 — 고르면 주소가 그 딜의 상세 경로(`/transfers/<id>`)가 된다(`useDealSelection`). 딜 링크는 상세 주소를 가진 앵커로 남고 이 폭의 일반 클릭만 선택으로
  *   가로챈다(`useDealSelect`).
  * - `min-[90rem]`(1440px): 왼쪽 레일(`BoardRail` — 관심 딜·리그·구단)이 `FilterRail`을 대신한다(3분할).
@@ -111,7 +112,7 @@ export function TransferBoardView({
     nowMs,
     serverNowMs,
   });
-  const { tracked, groups, layouts, counts, quiet, reportScale } = board;
+  const { tracked, groups, layouts, counts, quiet } = board;
   const { clubChips, query, watchedCount, showLoanFilter, showClubFilter, isGuest } = filter;
   const allDeals = deals.data;
 
@@ -314,9 +315,7 @@ export function TransferBoardView({
                         layouts={layouts}
                         quiet={quiet}
                         nowMs={nowMs}
-                        sort={query.sort}
                         expanded={query.watch || query.type !== null || appliedSearch !== ""}
-                        reportScale={reportScale}
                         selectedId={selectedId}
                       />
                     )}

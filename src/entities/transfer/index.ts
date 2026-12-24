@@ -92,7 +92,7 @@ export { playerName } from "./lib/player-name";
 // ⚠ 이적료 칸은 금액 · FA(확인된 자유계약) · 미공개 셋 중 하나다 — 빈 이적료를 FA로 추정하지 않는다
 export { FeeValue } from "./ui/fee-value";
 export { DealRow } from "./ui/deal-row";
-export { DealTable, DealTableHead } from "./ui/deal-table";
+export { DealTable } from "./ui/deal-table";
 export { DealMiniCard } from "./ui/deal-mini-card";
 export { RumorCard } from "./ui/rumor-card";
 // 상세 화면(`views/transfer-detail`)이 그리는 조각들 — 목록 UI는 같은 슬라이스라 상대 경로로 가져간다

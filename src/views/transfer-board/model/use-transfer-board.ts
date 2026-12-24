@@ -212,7 +212,7 @@ export function useTransferBoard({
   }, [clubOptions, effectiveClub]);
 
   // 정렬 → 리그 필터 → 구단 필터 → 관심 필터 → 형태 필터 → 이름 검색 → 잠잠한 루머 분리 → 분류. 순서가 규약이다(`groupDeals`는 입력 순서를 그대로 둔다)
-  const { groups, quiet, reportScale } = useMemo(() => {
+  const { groups, quiet } = useMemo(() => {
     const shown = sortDeals(deals ?? [], sort).filter((deal) =>
       matchesBoard(deal, { league, club: effectiveClub, watch, type, search }),
     );
@@ -221,8 +221,6 @@ export function useTransferBoard({
       groups: groupDeals(split.tracked),
       /** 잠잠한 루머 — 구간이 아니다(점프 탭·건수에 없다). 보드 맨 아래에 접어 둔다 */
       quiet: split.quiet,
-      /** 보도 수 막대의 기준 — 지금 보이는 목록의 최댓값 */
-      reportScale: shown.reduce((max, d) => Math.max(max, d.reportCount), 0),
     };
   }, [deals, sort, league, effectiveClub, watch, type, search, nowMs]);
 
@@ -267,8 +265,8 @@ export function useTransferBoard({
       refetch: dealsQuery.refetch,
     },
     rumors,
-    /** 추적하는 딜(필터 무관) · 구간들과 그 화면 배치·건수 · 잠잠한 루머 · 보도 수 막대의 기준 */
-    board: { tracked, groups, layouts, counts, quiet, reportScale },
+    /** 추적하는 딜(필터 무관) · 구간들과 그 화면 배치·건수 · 잠잠한 루머 */
+    board: { tracked, groups, layouts, counts, quiet },
     /**
      * 필터 레일·왼쪽 레일이 읽는 값 — 칩으로 그릴 구단(`clubChips`)과 화면의 필터(`query`), 두 레일이 함께 쓰는 노출 판정,
      * 관심 필터의 빈 화면 문구·로그인 안내 판정

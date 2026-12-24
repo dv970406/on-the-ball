@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ROUTES, trackedTransferWindow } from "@/shared/config";
 import { cn, formatCount, useReferenceNowMs } from "@/shared/lib";
 import { EmptyState, SignInDialog, Skeleton, StaleBanner, chipClassName, textLinkClassName } from "@/shared/ui";
@@ -9,7 +9,6 @@ import { SubHeader, RestoringSubScrollArea } from "@/widgets/sub-header";
 import {
   DealRow,
   DealTable,
-  DealTableHead,
   type TransferClub,
   type TransferDealListItem,
   TransferCrest,
@@ -38,7 +37,8 @@ interface TransferClubViewProps {
  * 구단 하나의 이적시장 — 이번 창에 그 구단이 걸린 딜을 영입 · 방출 · 임대로 뛰는 선수로 가른다(`splitClubDeals`).
  *
  * 검색 착지점이다(`/transfers/club/[code]` — 닫힌 분류라 path다, `nextjs.md` 필터 절). 서버가 본문까지 그린다.
- * - 행은 보드와 같은 `DealRow`다(md+에서는 표 — `DealTable` 안에서만 그린다). 구역 제목이 h2, 선수 이름이 h3다(h1은 구단).
+ * - 행은 보드와 같은 `DealRow`다(md+에서는 두 줄 행 — `DealTable` 안에서만 그린다). 구역이 영입·방출이라 상태가 섞인다 →
+ *   행마다 상태 칸이 선다(`data-status-head`를 달지 않는다). 구역 제목이 h2, 선수 이름이 h3다(h1은 구단).
  * - 아래에 같은 리그의 다른 구단을 잇는다 — 구단 화면끼리의 길이자 크롤러가 구단 화면을 찾는 길이다.
  * ⚠ 서브헤더 화면이다(탭바가 없다 — 예측 랭킹과 같다). 뒤로가기가 앱 밖으로 나가는 착지(검색 결과)에서는 구단 목록으로 돌아간다.
  * ⚠ 이 화면의 행 클릭은 가로채지 않는다 — 2분할(오른쪽 판)은 보드만의 배치다. 행이 그대로 딜 상세로 간다.
@@ -62,11 +62,6 @@ export function TransferClubView({
 
   const groups = deals.groups;
   const total = groups?.reduce((sum, g) => sum + g.deals.length, 0) ?? 0;
-  // 보도 수 막대의 기준 — 이 화면에 보이는 딜의 최댓값(보드와 같은 뜻)
-  const reportScale = useMemo(
-    () => Math.max(0, ...(groups ?? []).flatMap((g) => g.deals.map((d) => d.reportCount))),
-    [groups],
-  );
 
   return (
     <>
@@ -167,12 +162,11 @@ export function TransferClubView({
                     deals.isPlaceholderData && "opacity-50",
                   )}
                 >
-                  <DealTableHead sort="latest" />
                   {groups.map((group, i) => {
                     const titleId = `club-side-${group.side}`;
                     return (
                       <section key={group.side} aria-labelledby={titleId}>
-                        {/* 보드의 구간 제목과 같은 모양 — md+에서는 표 안의 구간 머리 행이다 */}
+                        {/* 보드의 구간 제목과 같은 모양 — md+에서는 구간 머리 띠다 */}
                         <h2
                           id={titleId}
                           className={cn(
@@ -187,7 +181,7 @@ export function TransferClubView({
                         </h2>
                         <ul>
                           {group.deals.map((deal) => (
-                            <DealRow key={deal.id} deal={deal} nowMs={nowMs} reportScale={reportScale} />
+                            <DealRow key={deal.id} deal={deal} nowMs={nowMs} />
                           ))}
                         </ul>
                       </section>

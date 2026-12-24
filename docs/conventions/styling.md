@@ -23,7 +23,7 @@
   **앞에** 정렬해, 같은 속성을 `md:`·`lg:`로도 준 요소에서 넓은 폭의 값이 진다(실측: 3분할 격자가 2분할 값으로 그려졌다). `@theme` 동결이라
   브레이크포인트 토큰은 더하지 않는다.
 - ⚠ **목록 항목마다 똑같이 되풀이되는 넓은 화면 전용 규칙은 항목이 아니라 범위에 한 번 건다** — 자손 선택자 arbitrary
-  variant(`[&_[data-deal-cols]]` 꼴)로 범위 요소에 적고 항목은 표지(`data-*`)만 단다(`entities/transfer/ui/deal-table.tsx`).
+  variant(`[&_[data-deal-row]>a]` 꼴)로 범위 요소에 적고 항목은 표지(`data-*`)만 단다(`entities/transfer/ui/deal-table.tsx`).
   열 폭뿐 아니라 **칸 배치(`col-start-*`)·넓은 폭의 글자 크기·흐림까지** 범위의 몫이다 — 항목에는 모바일 클래스만 남긴다.
   다른 컴포넌트가 그리는 칸은 그 컴포넌트에 표지 prop을 열지 않고 항목의 묶음 안 순서(`>:first-child`)로 찾을 수 있다 —
   그때는 항목 쪽에 "이 순서를 범위가 쓴다"를 주석으로 남긴다.
@@ -327,7 +327,7 @@ resting 상태의 카드·목록·헤더는 **여전히 flat + 1px 헤어라인*
 
 ### 넓은 화면 — 크롬과 오버레이
 
-폭 구간은 `md`(768px)·`lg`(1024px)와 rem으로 쓴 arbitrary variant(`min-[90rem]:` — 1440px · 딜 표의 7열만 `min-[105rem]:` — 1680px, 위 className 절)다.
+폭 구간은 `md`(768px)·`lg`(1024px)와 rem으로 쓴 arbitrary variant(`min-[90rem]:` — 1440px, 위 className 절)다.
 
 - **768px 미만의 결과를 바꾸지 않는다.** 넓은 화면용 스타일은 `md:`·`lg:` 접두어로만 더한다.
 - **`lg`부터 크롬이 위로 올라간다** — 데스크톱 상단 바(`TopBar`, 높이 `calc(56px + env(safe-area-inset-top))`)가 앱바·하단 탭바를 대신하고, 둘은 `lg:hidden`이다.

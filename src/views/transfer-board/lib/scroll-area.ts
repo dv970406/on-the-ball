@@ -6,6 +6,20 @@ export function stickyBar(main: HTMLElement): HTMLElement | null {
   return main.querySelector<HTMLElement>(":scope > header");
 }
 
+/**
+ * 스크롤 영역 안에서 폭에 따라 맨 위에 붙는 줄의 표지 — 구간 탭 줄(`GroupTabs`)이 단다(lg+에서 `sticky`).
+ * 붙는지는 CSS가 정하므로 높이를 잴 때 그 순간의 `position`을 읽는다(폭을 여기서 다시 판정하지 않는다).
+ */
+export const STICKY_TOP_ATTR = "data-sticky-top";
+
+/**
+ * 스크롤 영역 맨 위에서 내용을 가리는 높이 — 앱바(lg 미만) + 붙어 있는 구간 탭 줄(lg+). 구간 점프의 도착 자리·활성 판정의 띠·
+ * J/K와 첫 로드의 행 들이기가 이 값만큼 비켜 선다.
+ * ⚠ 탭 줄은 아직 붙지 않은 자리(목록 위쪽)에서도 높이를 센다 — 그때는 행이 전부 그 줄 아래에 있어 이 값이 쓰일 일이 없고,
+ *   점프는 도착한 뒤의 자리(붙은 뒤)를 재야 한다.
+ */
 export function stickyBarHeight(main: HTMLElement): number {
-  return stickyBar(main)?.offsetHeight ?? 0;
+  const pinned = main.querySelector<HTMLElement>(`[${STICKY_TOP_ATTR}]`);
+  const pinnedHeight = pinned && getComputedStyle(pinned).position === "sticky" ? pinned.offsetHeight : 0;
+  return (stickyBar(main)?.offsetHeight ?? 0) + pinnedHeight;
 }

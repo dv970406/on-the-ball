@@ -57,7 +57,7 @@ function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 |
   const shown = all.filter(isShown);
   if (shown.length === 0) return null;
   const isSelected = (el: HTMLAnchorElement) => dealIdOf(el) === selectedId;
-  // 같은 딜이 두 벌일 수 있다(md+에서 가린 미니 카드 + 표 행) — 보이는 쪽의 자리를 기준으로 삼는다
+  // 같은 딜이 두 벌일 수 있다(md+에서 가린 미니 카드 + 목록 행) — 보이는 쪽의 자리를 기준으로 삼는다
   let at = all.findIndex((el) => isSelected(el) && isShown(el));
   if (at === -1) at = all.findIndex(isSelected);
   if (at !== -1) {

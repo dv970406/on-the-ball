@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { GROUP_LABEL, GROUP_ORDER, type TransferGroupKey } from "@/entities/transfer";
 import { cn, preferredScrollBehavior } from "@/shared/lib";
+import { STICKY_TOP_ATTR } from "../lib/scroll-area";
 import type { GroupCounts } from "../model/use-transfer-board";
 import { useRailOverflow } from "./use-rail-overflow";
 
@@ -38,6 +39,11 @@ const TAB_FADE = {
  * ⚠ **활성 탭은 보이는 곳에 둔다** — 목록을 내리면 활성 탭이 바뀌는데(`useGroupJump`) 그 탭이 흐림 뒤에 있으면 어느 구간인지 모른다 →
  *   바뀔 때 그 탭이 흐림 안쪽에 들도록 줄만 민다. `scrollIntoView`를 쓰지 않는다 — `overflow-hidden`인 앱 프레임까지 민다(`nextjs.md`).
  * ⚠ 흐림·끌어오기는 하이드레이션 뒤에 붙는다(서버·첫 렌더는 넘침을 모른다 — `useRailOverflow`).
+ * ⚠ **lg+에서는 스크롤 영역 맨 위에 붙는다**(`sticky`) — 그 폭의 행은 상태 뱃지를 그리지 않아(구간 머리가 말한다 — `DealTable`의
+ *   `data-status-head`) 긴 구간 한가운데에서 지금 어느 구간인지를 이 줄의 밑줄이 말한다. 이 줄을 떼면 행의 상태 칸도 되돌린다.
+ *   붙은 줄은 그 아래 내용을 가린다 → 구간 점프·J/K·첫 로드의 행 들이기가 이 줄의 높이만큼 비켜 선다(표지 `STICKY_TOP_ATTR` —
+ *   높이는 `stickyBarHeight`가 잰다). lg 미만에서는 붙지 않는다 — 그 자리는 모바일 앱바가 쓰고, 그 높이(safe-area)를 CSS가 알 수 없다.
+ *   배경은 불투명이다(행이 그 밑으로 지나간다).
  */
 export function GroupTabs({ counts, active, onJump, trailing }: GroupTabsProps) {
   const keys = GROUP_ORDER.filter((key) => counts[key] > 0);
@@ -58,7 +64,10 @@ export function GroupTabs({ counts, active, onJump, trailing }: GroupTabsProps) 
   }, [active, railRef]);
 
   return (
-    <div className="flex items-center gap-4 border-b border-hairline-cool px-5">
+    <div
+      {...{ [STICKY_TOP_ATTR]: "" }}
+      className="flex items-center gap-4 border-b border-hairline-cool px-5 lg:sticky lg:top-0 lg:z-10 lg:bg-canvas"
+    >
       {keys.length > 1 && (
         <nav
           ref={railRef}

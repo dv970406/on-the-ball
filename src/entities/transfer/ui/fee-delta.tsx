@@ -49,15 +49,18 @@ export function FeeDelta({ deal, lead, className }: FeeDeltaProps) {
       </span>
     );
 
+  // 변동이 없다는 표지 — 딜 표(md+)가 이 줄을 접는다(`DealTable`). 다른 자리에서는 아무 일도 하지 않는다
+  const flat = delta === null ? "" : undefined;
   if (!lead) {
     return (
-      <span className={cn("inline-flex items-center whitespace-nowrap text-[11px]", className)}>
+      <span data-flat={flat} className={cn("inline-flex items-center whitespace-nowrap text-[11px]", className)}>
         {value}
       </span>
     );
   }
   return (
     <span
+      data-flat={flat}
       className={cn("inline-flex items-center gap-[5px] whitespace-nowrap text-[11px]", className)}
     >
       <span className="font-sans text-[11px] text-ink-mute">직전 보도 대비</span>
