@@ -100,7 +100,7 @@ TanStack Query는 성공 후 리페치가 실패해도 `data`를 유지한다(`s
 ## 하이드레이션
 
 - 렌더 중 `Date.now()` / `new Date()` / `Math.random()` **직접 호출 금지**. 날짜 표시는 헬퍼로(`formatRelativeTime`), 시각에 따라 달라지는 판정은 `useNowMs`로, 하루 경계처럼 시각을 읽어야 하는 조회 조건은 **queryFn 안에서만** 계산한다(queryKey에 넣으면 매 렌더 새 키가 된다).
-- **시각에 의존하는 표시는 전부 `nowMs`를 인자로 받는다** — `formatRelativeTime(iso, nowMs)`·`pickRecentRumors(deals, nowMs)`·`trackedTransferWindow(nowMs)`. `null`(서버·첫 렌더)이면 상대시각 대신 절대시각을, 시각에 걸린 부가 표시(마감 카운트다운 등)는 아무것도 그리지 않는다. **목록·상세가 모두 SSR이라 이건 선택이 아니다.**
+- **시각에 의존하는 표시는 전부 `nowMs`를 인자로 받는다** — `formatRelativeTime(iso, nowMs)`·`pickSpotlightDeals(deals, nowMs)`·`trackedTransferWindow(nowMs)`. `null`(서버·첫 렌더)이면 상대시각 대신 절대시각을, 시각에 걸린 부가 표시(마감 카운트다운 등)는 아무것도 그리지 않는다. **목록·상세가 모두 SSR이라 이건 선택이 아니다.**
 - ⚠ 지배 변수는 SSR↔하이드레이션 지연이 아니라 **사용자 기기의 시계 오차**다(서버는 NTP 동기 시각, 브라우저는 기기 시각). 그래서 "서버가 렌더한 값을 클라가 다시 계산"하는 형태를 만들면 안 된다 — 기준 시각을 **인자로 흘려보내야** 한다.
 - ⚠ **SSR 화면은 서버 시각을 함께 내려보낸다**(`useReferenceNowMs(serverNowMs)` = `serverNowMs ?? useNowMs()` — 순서는 아래). 안 그러면 첫
   렌더가 절대시각이 되었다가 마운트 직후 상대시각으로 바뀌어 **글자 폭이 달라지는 시프트**가

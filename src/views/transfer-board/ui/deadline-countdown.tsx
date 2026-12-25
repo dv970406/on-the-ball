@@ -3,45 +3,62 @@
 import type { WindowCountdown } from "@/shared/config";
 import { useDeadline } from "../model/use-deadline";
 
-interface DeadlineCountdownProps {
-  label: WindowCountdown["label"];
-  /** 개장 또는 마감 시각(UTC ISO) — `transferWindowCountdown` */
-  at: string;
-  /** 서버가 렌더한 시각 — 없으면 `null`(클라이언트 시계로 떨어진다) */
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 이보다 적게 남으면 시계를 돌린다 — 이틀. 하루로 두면 하루 남짓 남았을 때 연 화면이 "1일"에 굳은 채 마감을 넘긴다 */
+const LIVE_FROM_MS = 2 * DAY_MS;
+
+interface WindowCountdownTextProps {
+  /** 개장·마감 카운트다운(`transferWindowCountdown`) — 공식 일정이 없는 창이면 `null`이고 그리지 않는다 */
+  countdown: WindowCountdown | null;
+  /** 기준 시각(`serverNowMs ?? useNowMs()`) — `null`이면 그리지 않는다 */
+  nowMs: number | null;
   serverNowMs: number | null;
 }
 
-/** 두 자리 0 채움 — 일 수가 100을 넘으면 그대로 세 자리다(`padStart`는 자르지 않는다) */
+/** 두 자리 0 채움 */
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
- * `마감까지 / 06일 14:22:08` — 헤더 우측의 개장·마감 카운트다운.
+ * ` · 개장까지 84일` — 창 이름 뒤에 붙는 개장·마감까지 남은 시간.
  *
- * ⚠ **그 시각에 닿으면 라벨째 사라진다.** `00일 00:00:00`을 남기지 않는다 — 지난 시각의 카운트다운은
- *   보여줄 것이 없다.
- * ⚠ **1초 틱의 리렌더를 이 컴포넌트 안에 가둔다.** 헤더나 뷰가 시계를 들면 매초 보드 전체가
- *   다시 그려진다 — 그래서 `useDeadline`의 state가 여기서만 산다.
- * ⚠ lg+에서는 라벨과 시각을 한 줄로 둔다 — 그 폭의 자리는 높이가 고정된 지수 띠(`IndexBand`)의 둘째 줄이라 세우면 띠 밖으로 넘친다.
- * ⚠ 숫자는 mono + `tabular-nums`. `whitespace-nowrap`이 없으면 좁은 폭에서
- *   `일`과 시각 사이가 접힌다.
+ * ⚠ **이틀 넘게 남았으면 날 수만 적는다** — 석 달 남은 개장을 초 단위로 돌리면 화면에서 혼자 움직이는 숫자가 되어 눈을 끈다
+ *   (정보는 "84일"이 전부다). 날 수는 기준 시각으로 한 번 계산한다(시계를 돌리지 않는다).
+ * ⚠ 마지막 이틀은 `시:분:초`로 돈다(`LiveCountdown`) — 그때는 남은 시간이 실제로 소식이다. 그 시각에 닿으면 라벨째 사라진다.
  */
-export function DeadlineCountdown({ label, at, serverNowMs }: DeadlineCountdownProps) {
-  const remaining = useDeadline(at, serverNowMs);
-  if (remaining === "closed") return null;
-
-  const text = remaining
-    ? `${pad(remaining.days)}일 ${pad(remaining.hours)}:${pad(remaining.minutes)}:${pad(remaining.seconds)}`
-    : "--일 --:--:--";
-
+export function WindowCountdownText({ countdown, nowMs, serverNowMs }: WindowCountdownTextProps) {
+  if (countdown === null || nowMs === null) return null;
+  const remaining = Date.parse(countdown.at) - nowMs;
+  if (remaining <= 0) return null;
+  if (remaining < LIVE_FROM_MS) return <LiveCountdown label={countdown.label} at={countdown.at} serverNowMs={serverNowMs} />;
   return (
-    <div className="flex-none text-right lg:flex lg:items-baseline lg:gap-2">
-      <span className="label-mono">{label}</span>
-      <time
-        dateTime={at}
-        className="mt-1 block whitespace-nowrap lg:mt-0 font-mono text-[15px] leading-none tabular-nums text-ink"
-      >
-        {text}
-      </time>
-    </div>
+    <>
+      {" · "}
+      <span className="whitespace-nowrap">
+        {countdown.label} <time dateTime={countdown.at}>{Math.floor(remaining / DAY_MS)}일</time>
+      </span>
+    </>
+  );
+}
+
+/**
+ * 마지막 이틀의 카운트다운 — `마감까지 14:22:08`(하루를 넘으면 시가 24를 넘는다).
+ *
+ * ⚠ **1초 틱의 리렌더를 이 컴포넌트 안에 가둔다.** 헤더나 뷰가 시계를 들면 매초 보드 전체가 다시 그려진다 — 그래서
+ *   `useDeadline`의 state가 여기서만 산다.
+ * ⚠ 숫자는 mono + `tabular-nums` — 자릿수가 바뀌어도 줄이 흔들리지 않는다.
+ */
+function LiveCountdown({ label, at, serverNowMs }: { label: WindowCountdown["label"]; at: string; serverNowMs: number | null }) {
+  const remaining = useDeadline(at, serverNowMs);
+  if (remaining === "closed" || remaining === null) return null;
+  return (
+    <>
+      {" · "}
+      <span className="whitespace-nowrap">
+        {label}{" "}
+        <time dateTime={at} className="font-mono tabular-nums text-ink">
+          {`${pad(remaining.days * 24 + remaining.hours)}:${pad(remaining.minutes)}:${pad(remaining.seconds)}`}
+        </time>
+      </span>
+    </>
   );
 }

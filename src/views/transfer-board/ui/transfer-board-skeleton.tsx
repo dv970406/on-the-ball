@@ -1,40 +1,30 @@
 import { Skeleton } from "@/shared/ui";
 
 /**
- * 보드 로딩 자리끼움 — **실제 화면과 같은 골격**(캐러셀 카드 2장 · 헤더 · 구간 탭 줄 · 필터 레일 ·
+ * 보드 로딩 자리끼움 — **실제 화면과 같은 골격**(헤더 · 머리의 소식 카드 · 구간 탭 줄 · 필터 레일 ·
  * 행 5개)을 그려 데이터 도착 시 레이아웃이 튀지 않게 한다.
  *
- * ⚠ 치수는 `RumorCard`·`BoardHeader`·`GroupTabs`·`FilterRail`·`DealRow`를 따른다 —
+ * ⚠ 치수는 `BoardHeader`·`SpotlightCard`·`GroupTabs`·`FilterRail`·`DealRow`를 따른다 —
  *   그쪽 줄이 늘거나 줄면 여기도 함께 고친다(갈리면 스켈레톤이 있으나 마나가 된다).
  */
 export function TransferBoardSkeleton() {
   return (
     <div aria-hidden>
-      {/* 캐러셀 — 캡션 + 300px 카드 2장 + 점 자리 */}
+      {/* 헤더 — 제목 26px + 한 줄 12px */}
+      <div className="px-5 pb-1 pt-[22px]">
+        <Skeleton className="h-[26px] w-24" />
+        <Skeleton className="mt-[7px] h-[18px] w-40" />
+      </div>
+
+      {/* 머리의 소식 — 캡션 + 272px 카드 */}
       <div className="px-5 pb-2.5 pt-4">
-        <Skeleton className="h-[15px] w-20" />
+        <Skeleton className="h-[22px] w-28" />
       </div>
       <div className="flex gap-2.5 overflow-hidden px-5 pb-1">
         {Array.from({ length: 2 }, (_, i) => (
-          <Skeleton key={i} className="h-[281px] w-[300px] shrink-0 rounded-lg" />
+          <Skeleton key={i} className="h-[142px] w-[272px] shrink-0 rounded-lg" />
         ))}
       </div>
-      <div className="flex justify-center pb-1.5 pt-3">
-        <Skeleton className="h-1 w-3.5" />
-      </div>
-
-      {/* 헤더 — 제목 26px + 부제 12px / 우측 라벨 + 카운트다운 */}
-      <div className="flex items-end justify-between border-t border-hairline-cool px-5 pb-3.5 pt-[22px]">
-        <div>
-          <Skeleton className="h-[26px] w-24" />
-          <Skeleton className="mt-[5px] h-[15px] w-40" />
-        </div>
-        <div className="flex flex-col items-end">
-          <Skeleton className="h-3 w-12" />
-          <Skeleton className="mt-1 h-[15px] w-28" />
-        </div>
-      </div>
-
 
       {/* 구간 탭 줄 — 44px 스트립(탭 라벨 4개 + 오른쪽 정렬), 아래 헤어라인 */}
       <div className="flex h-11 items-center gap-3.5 border-b border-hairline-cool px-5">

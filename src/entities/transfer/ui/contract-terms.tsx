@@ -19,10 +19,37 @@ interface ContractTermsProps {
  * - 주급·계약은 원문 표기 그대로다(원화 환산은 하지 않는다 — 하드코딩 환율은 거짓 숫자다).
  * - **형태는 알 때만** 둔다(완전 이적 포함) — 모르면 줄이 없다(완전 이적으로 짐작하지 않는다). 임대료는 대표 금액이 조항 금액일 때
  *   따로 저장된 원문 표기(`loanFeeText`)이고, 있을 때만 둔다.
- * - **값이 없는 줄은 두지 않는다** — 주급·계약·직전 보도도 보도된 값이 있을 때만이다. 전부 없으면 한 줄로 "아직 없다"고 말한다.
+ * - **값이 없는 줄은 두지 않는다** — 주급·계약·직전 보도도 보도된 값이 있을 때만이다. 전부 없으면 아무것도 그리지 않는다 — 제목을 단 구역은 호출부가
+ *   `hasContractTerms`로 구역째 걷는다.
  *   `—` 둘만 남은 목록은 정보가 없는데 카드 한 장을 차지했다(대부분의 딜이 그랬다).
  */
 export function ContractTerms({ deal, className }: ContractTermsProps) {
+  const rows = contractTermRows(deal);
+
+  return (
+    <dl className={cn("text-[13px]", className)}>
+      {rows.map((row) => (
+        <div
+          key={row.label}
+          className="flex items-baseline justify-between gap-4 border-b border-hairline-cool py-2.5 last:border-b-0"
+        >
+          <dt className="shrink-0 text-ink-mute">{row.label}</dt>
+          <dd className="min-w-0 text-right font-mono tabular-nums text-ink">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * 보도된 계약 조건이 하나라도 있는가 — 제목까지 단 구역으로 그리는 자리(딜 상세의 곁 칸)가 빈 구역을 통째로 걷는 데 쓴다.
+ * 판정은 목록이 그리는 줄과 같은 함수다(따로 세면 "줄은 있는데 구역이 없다"가 생긴다).
+ */
+export function hasContractTerms(deal: TransferDeal): boolean {
+  return contractTermRows(deal).length > 0;
+}
+
+function contractTermRows(deal: TransferDeal): { label: string; value: ReactNode }[] {
   const fee = (amount: number | null) => formatFee({ amount, currency: deal.feeCurrency });
   const rows: { label: string; value: ReactNode }[] = [];
   const form = dealFormLabel(deal);
@@ -38,22 +65,5 @@ export function ContractTerms({ deal, className }: ContractTermsProps) {
   if (deal.contractText !== null) rows.push({ label: "계약", value: deal.contractText });
   const prev = deal.feeAmount !== null ? fee(deal.prevFeeAmount) : null;
   if (prev !== null) rows.push({ label: "직전 보도", value: prev });
-
-  if (rows.length === 0) {
-    return <p className={cn("py-2.5 text-[12px] text-ink-mute", className)}>아직 보도된 계약 조건이 없어요</p>;
-  }
-
-  return (
-    <dl className={cn("text-[13px]", className)}>
-      {rows.map((row) => (
-        <div
-          key={row.label}
-          className="flex items-baseline justify-between gap-4 border-b border-hairline-cool py-2.5 last:border-b-0"
-        >
-          <dt className="shrink-0 text-ink-mute">{row.label}</dt>
-          <dd className="min-w-0 text-right font-mono tabular-nums text-ink">{row.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return rows;
 }

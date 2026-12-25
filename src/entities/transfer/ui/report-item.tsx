@@ -20,6 +20,10 @@ interface ReportItemProps {
    * 제목의 날짜와 같은 말을 되풀이하고, 색인에 굳으면 거짓이 된다.
    */
   clock?: boolean;
+  /**
+   * 접어 둔 항목 — HTML에는 남기고 가린다(같은 출처의 앞선 보도 — 딜 상세의 타임라인). 색인 대상 화면이라 조건부 렌더로 빼지 않는다.
+   */
+  hidden?: boolean;
 }
 
 /**
@@ -33,9 +37,9 @@ interface ReportItemProps {
  *   (`styling.md` "대상이 아닌 것").
  * ⚠ 부모는 `<ol>`이다 — 항목 사이 선은 이 항목이 갖고(`first:border-t-0`) 목록은 선을 긋지 않는다.
  */
-export function ReportItem({ report, deal, latest, nowMs, clock }: ReportItemProps) {
+export function ReportItem({ report, deal, latest, nowMs, clock, hidden }: ReportItemProps) {
   return (
-    <li className="border-t border-hairline-cool first:border-t-0">
+    <li hidden={hidden} className="border-t border-hairline-cool first:border-t-0">
       {report.originalUrl ? (
         <a
           href={report.originalUrl}
@@ -73,7 +77,7 @@ export function ReportItem({ report, deal, latest, nowMs, clock }: ReportItemPro
 const ROW_CLASS = "grid grid-cols-[14px_1fr] gap-2.5 py-3";
 
 /** 행의 내용 — 링크든 아니든 같은 것을 그린다 */
-function ReportBody({ report, deal, latest, nowMs, clock }: ReportItemProps) {
+function ReportBody({ report, deal, latest, nowMs, clock }: Omit<ReportItemProps, "hidden">) {
   return (
     <>
       <span className="flex justify-center pt-[5px]" aria-hidden>

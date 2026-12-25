@@ -59,7 +59,7 @@ function RailOptionList({ options }: { options: { label: string; count: number; 
 interface BoardRailProps {
   /** 보드 전체(필터 무관) — 관심 딜이 이 목록에서 나온다(담아 둔 딜은 잠잠해도 보인다) */
   deals: readonly TransferDealListItem[];
-  /** 추적하는 딜(필터 무관) — 리그·형태 건수가 이 목록을 센다("추적 중"과 같은 기준) */
+  /** 추적하는 딜(필터 무관) — 리그·형태 건수가 이 목록을 센다(구간 탭과 같은 기준) */
   tracked: readonly TransferDealListItem[];
   /** 칩으로 그릴 구단 — 응원 구단이 앞, 그 뒤는 딜 수 순. 고르는 판정은 `useTransferBoard`가 갖는다(`FilterRail`과 같은 결과) */
   clubs: readonly ClubOption[];

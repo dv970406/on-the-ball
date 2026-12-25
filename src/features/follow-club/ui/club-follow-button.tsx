@@ -26,7 +26,7 @@ interface ClubFollowButtonProps {
  * ⚠ 세션 `status`를 3분기한다(`WatchToggle`과 같다) — `loading`에 안내를 띄우면 복원 중인 로그인 사용자가 안내를 본다.
  * ⚠ 내 응원 구단을 받기 전에는 누를 수 없다 — 지금 상태를 모른 채 토글하면 이미 고른 구단을 또 고른다. 받지 못하면 그리지 않는다
  *   (곁다리라 화면을 가리지 않는다 — 프로필이 같은 목록의 실패를 알린다).
- * ⚠ 안내는 담으면 실제로 되는 일만 말한다 — 이적시장 보드의 구단 칩은 추적 중인 딜이 있는 구단만 서므로 "소식이 있을 때"다. 버튼을
+ * ⚠ 안내는 담으면 실제로 되는 일만 말한다 — 보드 머리의 "내 소식"이 응원 구단이 걸린 딜을 모은다(`pickMyDeals`). 버튼을
  *   그리지 않을 때 문구만 남지 않게 한 덩어리로 둔다.
  * ⚠ 에메랄드를 쓰지 않는다(`secondary`) — 고른 상태는 체크 아이콘과 글자가 진다.
  */
@@ -69,7 +69,7 @@ export function ClubFollowButton({
         {following ? "응원 구단에서 빼기" : "응원 구단에 담기"}
         {status === "guest" && <span className="sr-only">(로그인 필요)</span>}
       </button>
-      <p className="text-[12px] text-ink-mute">담은 구단에 소식이 있으면 이적시장의 구단 필터 맨 앞에 놓여요.</p>
+      <p className="text-[12px] text-ink-mute">응원하면 이 구단의 새 소식이 이적시장 ‘내 소식’에 올라와요.</p>
     </div>
   );
 }

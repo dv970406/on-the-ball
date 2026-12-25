@@ -163,7 +163,7 @@ button:not(:disabled) {
  *   덮어쓰지 않는다(어느 쪽이 이길지 클래스 순서로 정해지지 않는다). 값이 다른 자리는 이 유틸을 쓰지 않는다.
  */
 
-/* 칸 라벨 — 카드·표 안의 작은 대문자 mono 라벨(FROM/TO·이적료 성격·통계 칸·"마감까지") */
+/* 칸 라벨 — 카드·표 안의 작은 대문자 mono 라벨(FROM/TO·이적료 성격·통계 칸) */
 @utility label-mono {
   @apply font-mono text-[11px] uppercase tracking-[0.5px] text-ink-mute-2;
 }

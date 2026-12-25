@@ -8,9 +8,11 @@ import {
   dealInLeague,
   groupDeals,
   isLoanForm,
-  pickRecentRumors,
+  pickMyDeals,
+  pickSpotlightDeals,
   sortDeals,
   splitQuietRumors,
+  type SpotlightReason,
   type TransferClub,
   type TransferDealListItem,
   type TransferGroupKey,
@@ -32,7 +34,7 @@ interface UseTransferBoardArgs {
   requested: BoardQuery;
   /** 이름 검색 — 주소 밖의 필터다(`useBoardSearch`). 목록과 모든 건수에 함께 걸린다 */
   search: string;
-  /** `serverNowMs ?? useNowMs()` — 순서는 뷰가 지킨다. `null`이면 캐러셀 판정을 미룬다 */
+  /** `serverNowMs ?? useNowMs()` — 순서는 뷰가 지킨다. `null`이면 "지금 주목할 소식" 판정을 미룬다 */
   nowMs: number | null;
   /** 서버가 그 목록을 읽은 시각 — 뒤로가기가 되살린 옛 페이로드를 stale로 보게 한다 */
   serverNowMs?: number;
@@ -55,10 +57,16 @@ export interface ClubOption {
  */
 const MAX_OTHER_CHIPS = 14;
 
-/** 캐러셀 한 장 — `pickRecentRumors`가 `latestReport !== null`을 보장하므로 여기서 좁혀 둔다 */
-export interface RumorEntry {
+/** 머리의 소식 카드 한 장 — 딜과 그 딜이 실린 까닭 */
+export interface SpotlightEntry {
   deal: TransferDealListItem;
-  report: NonNullable<TransferDealListItem["latestReport"]>;
+  reason: SpotlightReason;
+}
+
+/** 머리의 소식 구역 — 내 딜(관심 딜·응원 구단)이 있으면 "내 소식", 없으면 "지금 주목할 소식" */
+export interface BoardSpotlight {
+  mine: boolean;
+  entries: SpotlightEntry[];
 }
 
 /** 보드 구간 하나 — `groupDeals`의 반환 원소(배럴이 타입을 따로 내보내지 않아 여기서 뽑는다) */
@@ -73,7 +81,7 @@ export type GroupCounts = Record<TransferGroupKey, number>;
  * ⚠ 리그·정렬·구단·관심·형태는 **여기서** 계산한다 — 쿼리 키에 넣지 않는다. 서버가 범위 안 딜 전체를 내리고
  *   뷰가 같은 데이터로 필터·정렬한다(사유는 `transferKeys` 주석 — 필터 객체가 키와 어긋나면
  *   `initialData`가 캐시에 닿지 못한다).
- * ⚠ 캐러셀은 리그 필터 **밖**이다 — "무엇이 새로 왔는가"라 필터를 타지 않는다.
+ * ⚠ 머리의 소식 구역(`spotlight`)은 필터 **밖**이다 — "내게 무엇이 새로 왔는가"라 필터를 타지 않는다(필터가 걸린 보드에서는 뷰가 구역째 그리지 않는다).
  */
 export function useTransferBoard({
   initialDeals,
@@ -108,7 +116,7 @@ export function useTransferBoard({
   const deals = dealsQuery.data;
 
   /**
-   * 내 응원 구단 — 구단 칩을 맨 앞으로 당기는 데만 쓴다(딜 목록은 거르지 않는다).
+   * 내 응원 구단 — 구단 칩을 맨 앞으로 당기고 머리의 "내 소식"을 고르는 데 쓴다(딜 목록은 거르지 않는다).
    * ⚠ 딜 목록과 **같은 규약**이다: 세션 복원 전에는 서버가 알려준 사용자로 열고, 서버가 다른 사용자로 읽은 값은
    *   캐시에 넣지 않는다(키가 userId로 스코프된다). 조회가 실패해도 보드는 그대로다 — 칩 순서가 딜 수 순으로 남을 뿐이다.
    */
@@ -120,15 +128,30 @@ export function useTransferBoard({
   });
   const followedClubs = followsQuery.data;
 
-  /** 지금 추적하는 딜(필터 무관) — 잠잠한 루머를 뺀 것. 보드의 건수("추적 중"·지수 띠·리그·구단·임대)가 전부 이 목록을 센다 */
+  /** 지금 추적하는 딜(필터 무관) — 잠잠한 루머를 뺀 것. 보드의 건수(구간 탭·리그·구단·임대)가 전부 이 목록을 센다 */
   const tracked = useMemo(() => splitQuietRumors(deals ?? [], nowMs).tracked, [deals, nowMs]);
 
-  const rumors = useMemo<RumorEntry[]>(() => {
-    if (deals === undefined || nowMs === null) return [];
-    return pickRecentRumors(deals, nowMs).flatMap((deal) =>
-      deal.latestReport ? [{ deal, report: deal.latestReport }] : [],
-    );
-  }, [deals, nowMs]);
+  /**
+   * 머리의 소식 — 내가 담은 딜·응원 구단이 걸린 딜이 있으면 그것이고("내 소식"), 없으면(비로그인 포함) 최근 보도가 몰린 딜이다.
+   * ⚠ 서버 렌더와 첫 클라이언트 렌더가 같은 값을 본다 — 딜 목록(관심 표시)과 응원 구단을 서버가 같은 사용자로 내린다.
+   * ⚠ 까닭은 **관심이 먼저**다 — 담은 딜이 응원 구단의 딜이기도 하면 "관심 딜"이라고 적는다(직접 고른 쪽이 더 가까운 이유다).
+   */
+  const spotlight = useMemo<BoardSpotlight>(() => {
+    const followed = new Map((followedClubs ?? []).map((c) => [c.code, c]));
+    const myClub = (deal: TransferDealListItem) => dealClubs(deal).find((c) => followed.has(c.code));
+    const mine = pickMyDeals(deals ?? [], (deal) => myClub(deal) !== undefined);
+    if (mine.length > 0) {
+      return {
+        mine: true,
+        entries: mine.map((deal) => {
+          const club = deal.isWatched ? undefined : myClub(deal);
+          return { deal, reason: club ? { kind: "club", club } : { kind: "watch" } };
+        }),
+      };
+    }
+    if (nowMs === null) return { mine: false, entries: [] };
+    return { mine: false, entries: pickSpotlightDeals(tracked, nowMs).map((deal) => ({ deal, reason: { kind: "reports" } })) };
+  }, [deals, tracked, followedClubs, nowMs]);
 
   /*
    * 구단 칩 — 리그 필터 안의 딜에 출발·행선지로 걸린 구단을 딜 수 순으로(관심 구단만인 자리로는 칩이 되지 않는다 — 주소가 고른
@@ -139,7 +162,7 @@ export function useTransferBoard({
    *   "있는" 것으로 센다(아래).
    * ⚠ 관심·형태 필터는 **어떤 칩을 어떤 순서로 둘지**에 넣지 않는다(적는 수에만 건다) — 칩은 "보드에 어떤 구단이 있는가"이고, 관심을 켰다고 구단 칩이 사라지면
    *   켜기 전에 고른 구단을 풀 길이 없어진다.
-   * ⚠ 칩은 **추적하는 딜**에서 만든다 — 잠잠한 루머까지 세면 칩의 건수가 "추적 중"과 어긋난다. 주소가 고른 구단만은 잠잠한
+   * ⚠ 칩은 **추적하는 딜**에서 만든다 — 잠잠한 루머까지 세면 칩의 건수가 구간 탭과 어긋난다. 주소가 고른 구단만은 잠잠한
    *   루머에서도 찾는다(공유 링크가 전체로 풀리지 않게).
    */
   const clubOptions = useMemo<ClubOption[]>(() => {
@@ -264,7 +287,7 @@ export function useTransferBoard({
       error: dealsQuery.error,
       refetch: dealsQuery.refetch,
     },
-    rumors,
+    spotlight,
     /** 추적하는 딜(필터 무관) · 구간들과 그 화면 배치·건수 · 잠잠한 루머 */
     board: { tracked, groups, layouts, counts, quiet },
     /**

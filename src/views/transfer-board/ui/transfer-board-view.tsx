@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   TRANSFER_DEAL_LIMIT,
   type TransferClub,
@@ -22,16 +22,15 @@ import { useBoardSignIn } from "../model/use-board-sign-in";
 import { navigateBoard, useBoardFilters } from "../model/use-board-filters";
 import { useDealSelection } from "../model/use-deal-selection";
 import { useTransferBoard } from "../model/use-transfer-board";
-import { BoardHeader } from "./board-header";
+import { BoardContextLine, BoardHeader } from "./board-header";
 import { BoardBrowseLinks, BoardEmpty } from "./board-list-parts";
 import { BoardPanelSlot } from "./board-panel-slot";
 import { BoardRail } from "./board-rail";
 import { BoardSections } from "./board-sections";
 import { FilterRail } from "./filter-rail";
 import { GroupTabs } from "./group-tabs";
-import { IndexBand } from "./index-band";
 import { LeagueSheet } from "./league-sheet";
-import { RumorCarousel } from "./rumor-carousel";
+import { Spotlight } from "./spotlight";
 import { SortLinks } from "./sort-links";
 import { TransferBoardSkeleton } from "./transfer-board-skeleton";
 import { useDealSelect } from "./use-deal-select";
@@ -49,7 +48,7 @@ interface TransferBoardViewProps {
    *   복원 전 `undefined` 키로 찾으면 서버가 채운 캐시에 닿지 못하고 다시 조회한다.
    */
   initialUserId?: string;
-  /** 서버가 렌더한 시각 — 상대시각·캐러셀 3일 판정·마감 카운트다운의 첫 값이 이걸 본다 */
+  /** 서버가 렌더한 시각 — 상대시각·머리의 소식 판정·개장/마감까지 남은 날의 첫 값이 이걸 본다 */
   serverNowMs?: number;
   /** 보드 범위 시작(분 단위 ISO) — 서버가 쿼리 키·조회 조건에 쓴 값 그대로다 */
   scopeStartIso: string;
@@ -58,7 +57,7 @@ interface TransferBoardViewProps {
 /**
  * 이적시장 보드.
  *
- * 위→아래(모바일): 앱바 · 최근 3일 소식 캐러셀 · 이적시장 헤더(창 · 추적 건수 · 개장/마감 카운트다운) ·
+ * 위→아래(모바일): 앱바 · 이적시장 헤더(창 · 개장/마감까지) · 머리의 소식(내 소식 또는 지금 주목할 소식 — `Spotlight`) ·
  * 구간 점프 탭 + 정렬(한 줄, `GroupTabs`) · 필터 레일(리그 버튼 + 관심 칩 + 구단 칩, `FilterRail`) ·
  * 구간들(긴 구간은 접혀 있고, 맨 아래에 잠잠한 루머가 접혀 있다 — `BoardSections`).
  * ⚠ 이동·정렬·필터가 **각각 다른 형태**(밑줄 탭 · 텍스트 링크 · 칩)인 것이 규약이다 — 셋이 같은 칩 모양으로
@@ -66,7 +65,7 @@ interface TransferBoardViewProps {
  *
  * 폭이 늘면 **판을 늘린다 — 화면을 바꾸지 않는다**(같은 라우트·같은 데이터·같은 컴포넌트):
  * - md(768+): 목록 행이 두 줄 행의 칸으로 펼쳐지고(`DealRow` — 엠블럼 쌍 · 이름/경로 · 이적료 · 출처/시각), 소식이 한 줄 그리드가 된다.
- * - lg(1024+): 머리에 지수 띠(`IndexBand`), 오른쪽에 고른 딜의 판(`DealPanel`) — 목록·상세 2분할. 구간 탭 줄이 스크롤 영역 위에 붙고
+ * - lg(1024+): 머리에 창 이름 한 줄(`BoardContextLine`), 오른쪽에 고른 딜의 판(`DealPanel`) — 목록·상세 2분할. 구간 탭 줄이 스크롤 영역 위에 붙고
  *   (`GroupTabs`), 상태는 행이 아니라 구간 머리가 말한다(`BoardSections`). 고른 딜은 주소가
  *   소유한다 — 고르면 주소가 그 딜의 상세 경로(`/transfers/<id>`)가 된다(`useDealSelection`). 딜 링크는 상세 주소를 가진 앵커로 남고 이 폭의 일반 클릭만 선택으로
  *   가로챈다(`useDealSelect`).
@@ -74,7 +73,9 @@ interface TransferBoardViewProps {
  *   ⚠ `min-[1440px]`로 쓰지 않는다 — 단위가 다른 임의 브레이크포인트는 `md:`·`lg:`(rem)보다 **앞에** 정렬돼 같은 속성의
  *   `md:`·`lg:` 규칙에 진다(`styling.md`).
  * - 내용 폭은 1920px에서 멈추고 가운데 정렬한다.
- * ⚠ 모바일(<768)의 결과는 바꾸지 않는다 — 넓은 화면의 배치는 전부 `md:`·`lg:`·`min-[90rem]:` 접두어로만 더한다.
+ * ⚠ 넓은 화면의 배치는 전부 `md:`·`lg:`·`min-[90rem]:` 접두어로만 더한다 — 그 접두어가 모바일(<768)의 결과를 바꾸지 않게.
+ * ⚠ **첫 화면은 "내게 무슨 일이 있었나"부터 말한다** — 머리의 소식이 내가 담은 딜·응원 구단의 딜을 모으고, 2분할의 판도 그 첫 카드를
+ *   연다(필터가 없을 때 — `useDealSelection`의 `lead`). 구간별 건수 같은 요약 숫자는 머리에 두지 않는다(구간 탭이 말한다).
  * ⚠ **판은 늘 그린다 — 조회만 2분할일 때 연다**(`active`). 판의 머리는 목록 데이터만으로 서버 HTML에 실리고(넓은 화면의 LCP가
  *   판 제목이다), lg 미만에서는 CSS가 상자째 가린다. 판 안의 조회(보도·예측)는 `useMediaQuery`가 2분할을 확인한 뒤에만 열린다 —
  *   모바일에서 가려진 판이 조회를 내지 않게. 레일·판은 스크롤 영역(`TabScrollArea`) 안에서 `sticky`이고 높이는 데스크톱
@@ -101,8 +102,8 @@ export function TransferBoardView({
   const nowMs = useReferenceNowMs(serverNowMs);
   const { search, applied: appliedSearch, changeSearch } = useBoardSearch(requested);
 
-  // 조회·대기 판정·파생(캐러셀·구간·건수·필터 판정)은 `model/use-transfer-board`가 소유한다
-  const { deals, rumors, board, filter, userId } = useTransferBoard({
+  // 조회·대기 판정·파생(머리의 소식·구간·건수·필터 판정)은 `model/use-transfer-board`가 소유한다
+  const { deals, spotlight, board, filter, userId } = useTransferBoard({
     initialDeals,
     initialFollowedClubs,
     initialUserId,
@@ -113,6 +114,11 @@ export function TransferBoardView({
     serverNowMs,
   });
   const { tracked, groups, layouts, counts, quiet } = board;
+  // 머리의 소식은 필터도 검색도 없는 보드에만 선다 — 리그·구단을 고르거나 이름을 찾는 사람에게는 걸러진 목록이 곧 답이라,
+  // 그 위에 필터와 무관한 카드를 두면 찾은 것이 아래로 밀린다. 그때 판도 목록의 첫 딜을 연다(`useDealSelection`의 `lead`)
+  // 정렬은 필터가 아니다 — 순서만 바꾼 보드에도 소식은 선다
+  const unfiltered = boardHref({ ...filter.query, sort: "latest" }) === ROUTES.transferList && appliedSearch === "";
+  const lead = unfiltered ? (spotlight.entries[0]?.deal ?? null) : null;
   const { clubChips, query, watchedCount, showLoanFilter, showClubFilter, isGuest } = filter;
   const allDeals = deals.data;
 
@@ -125,6 +131,7 @@ export function TransferBoardView({
     deals: allDeals,
     layouts,
     quiet,
+    lead,
     requested: requestedDeal,
     query,
     search: appliedSearch,
@@ -142,7 +149,7 @@ export function TransferBoardView({
 
   const [leagueSheetOpen, setLeagueSheetOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  // ⚠ 메모된 레일·띠에 내려가는 값은 참조를 고정한다 — 행을 고를 때마다(J/K) 새 값이 내려가면 `memo`가 헛돈다
+  // ⚠ 메모된 레일에 내려가는 값은 참조를 고정한다 — 행을 고를 때마다(J/K) 새 값이 내려가면 `memo`가 헛돈다
   const openLeagueSheet = useCallback(() => setLeagueSheetOpen(true), []);
   const openGuide = useCallback(() => setGuideOpen(true), []);
   const guideButton = useMemo(() => <GuideButton onClick={openGuide} />, [openGuide]);
@@ -154,13 +161,28 @@ export function TransferBoardView({
   } = useGroupJump(groups.map((group) => group.key));
   // J/K가 듣는 범위 — 구간 목록만이다. 구간 탭·정렬·필터 칩까지 담은 `panelRef`에 걸면 칩에 포커스가 있을 때도 선택이 바뀐다
   const dealListRef = useRef<HTMLDivElement>(null);
+  // 머리의 소식 자리 — 카드에 포커스가 있을 때도 J/K가 목록으로 이어진다. 구역이 걷혀도 이 요소는 남는다(리스너가 옛 요소에 남지 않게)
+  const leadRef = useRef<HTMLDivElement>(null);
   const handleDealClickCapture = useDealSelect({
     enabled: split,
     selectedId,
     requestedId: requestedDeal,
     listRef: dealListRef,
+    leadRef,
     onSelect: select,
   });
+
+  // 머리의 소식이 걷히는 순간(그 안의 "관심 딜만 보기"를 눌렀다) 누른 링크도 함께 사라져 키보드 포커스가 문서 맨 위로 떨어진다 —
+  // **포커스가 그 구역 안에 있다가 사라졌을 때만** 목록의 첫 행으로 옮긴다. 다른 컨트롤(칩·검색칸)로 걸렀거나 뒤로·앞으로 가기로
+  // 걷혔으면 건드리지 않는다. 사라진 요소는 blur를 내지 않아, 구역 안에서 받은 마지막 포커스가 표지로 남는다
+  const focusInLead = useRef(false);
+  const wasUnfiltered = useRef(unfiltered);
+  useEffect(() => {
+    const lost = wasUnfiltered.current && !unfiltered && focusInLead.current && document.activeElement === document.body;
+    wasUnfiltered.current = unfiltered;
+    if (!unfiltered) focusInLead.current = false;
+    if (lost) dealListRef.current?.querySelector<HTMLElement>("a[data-deal-id]")?.focus({ preventScroll: true });
+  }, [unfiltered]);
 
   /** 리그는 URL이 소유한다 — `replace`라 뒤로가기 스택에 리그 변경이 쌓이지 않는다 */
   const handleLeagueSelect = (next: TransferLeague | null) => {
@@ -171,7 +193,6 @@ export function TransferBoardView({
   // ⚠ `nowMs`가 `null`인 것은 서버 시각 없이 마운트된 하이드레이션 전 한 프레임뿐이다(이 앱의
   //   page는 늘 내려준다). 그 프레임은 첫 창 이름을 그리고 카운트다운을 미룬다.
   const trackedWindow = trackedTransferWindow(nowMs ?? 0);
-  // 시각을 원시값으로 풀지 않고 묶어 내린다 — `IndexBand`가 memo라 참조를 기준 시각에 고정한다
   const countdown = useMemo(() => (nowMs === null ? null : transferWindowCountdown(nowMs)), [nowMs]);
 
   return (
@@ -217,14 +238,13 @@ export function TransferBoardView({
               ⚠ **DOM 순서 = 제목(h1) → 화면 순서다.** h1(`BoardHeader`)이 격자 **밖** 맨 앞에 서고, 격자 안은 화면에 놓인 순서
               그대로 레일 → 가운데 열 → 판이다 — 키보드 Tab이 화면 배치를 따라간다(WCAG 2.4.3). 칸 자리를 따로 적지 않는다
               (자동 배치가 곧 DOM 순서다). lg+에서 h1은 sr-only라 높이가 없다.
-              lg 미만에서는 격자와 가운데 열이 상자 없이 풀려(`contents`) 그 자식들이 이 flex 열의 항목이 된다 — 그래서 소식
-              캐러셀이 `order-first`로 제목 위에 보인다(모바일 화면은 소식 → 제목이다. 제목 블록에는 포커스 갈 곳이 없어
-              Tab 순서는 화면과 같다).
+              lg 미만에서는 격자와 가운데 열이 상자 없이 풀려(`contents`) 그 자식들이 이 flex 열의 항목이 된다 — 화면 순서도
+              DOM 순서 그대로다(제목 → 소식 → 목록).
             */}
             <BoardHeader
               label={trackedWindow.label}
               countdown={countdown}
-              totalCount={tracked.length}
+              nowMs={nowMs}
               serverNowMs={serverNowMs ?? null}
               guide={guideButton}
             />
@@ -232,8 +252,8 @@ export function TransferBoardView({
             {/*
               오른쪽 판은 폭에 비례해 넓힌다(상·하한 사이) — 판이 딜 상세를 대신하는 자리라 경로 카드·이적료·보도가 좁은 고정 폭에
               눌리지 않게, 가운데 목록이 그만큼 내준다. 비율의 기준은 이 격자(내용 폭 — 1920px에서 멈춘다)다.
-              ⚠ 하한은 가운데가 무너지지 않는 선이다 — 1024px에서 목록이 640px 아래로 줄면 머리의 지수 띠(`IndexBand`)가 칸에 라벨을
-                다 담지 못한다(판 하한 400px에서 "합의 …"로 잘렸다). 판 하한을 올리려면 지수 띠부터 다시 잰다.
+              ⚠ 하한은 가운데가 무너지지 않는 선이다 — 1024px에서 목록이 640px 아래로 줄면 머리의 소식 카드 석 장과 표의 칸이
+                이름을 꺾기 시작한다. 판 하한을 올리려면 그 폭에서 가운데 열부터 다시 잰다.
             */}
             <div className="contents lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(384px,37%,520px)] min-[90rem]:grid-cols-[232px_minmax(0,1fr)_clamp(460px,32%,620px)]">
               {/* 왼쪽 레일 — 1440 미만에서는 상자째 없다(display:none). 높이는 상단 바(safe-area 포함)를 뺀 화면 높이 */}
@@ -254,26 +274,43 @@ export function TransferBoardView({
                 />
               </div>
 
-              {/* 가운데 열 — lg+에서 지수 띠 → 소식 → 목록 */}
+              {/* 가운데 열 — lg+에서 머리 줄 → 소식 → 목록 */}
               <div className="contents lg:flex lg:min-w-0 lg:flex-col">
                 {/*
-                  지수 띠는 가운데 열의 머리다 — 판 전체 폭으로 두면 레일·판이 그 높이만큼 아래에서 시작해, 높이가
+                  머리 줄은 가운데 열의 머리다 — 판 전체 폭으로 두면 레일·판이 그 높이만큼 아래에서 시작해, 높이가
                   화면 높이에서 상단 바를 뺀 판의 아래(관심 토글)가 첫 화면에서 잘린다.
                 */}
-                <IndexBand
-                  deals={tracked}
-                  windowLabel={trackedWindow.label}
+                <BoardContextLine
+                  label={trackedWindow.label}
                   countdown={countdown}
+                  nowMs={nowMs}
                   serverNowMs={serverNowMs ?? null}
                   guide={guideButton}
                 />
 
                 {/* 카드 0장이면 섹션 자체를 그리지 않는다 — 빈 캡션이 첫 화면 세로 공간을 먹지 않게 */}
-                {rumors.length > 0 && (
-                  <div className="order-first lg:order-none">
-                    <RumorCarousel rumors={rumors} nowMs={nowMs} />
-                  </div>
-                )}
+                <div
+                  ref={leadRef}
+                  className="contents"
+                  onFocusCapture={() => {
+                    focusInLead.current = true;
+                  }}
+                  onBlurCapture={() => {
+                    focusInLead.current = false;
+                  }}
+                >
+                  {unfiltered && spotlight.entries.length > 0 && (
+                    <Spotlight
+                      spotlight={spotlight}
+                      nowMs={nowMs}
+                      selectedId={selectedId}
+                      query={query}
+                      watchedCount={watchedCount}
+                      isGuest={isGuest}
+                      onSignInRequired={signIn.promptPanelSignIn}
+                    />
+                  )}
+                </div>
 
                 {/* 구간 섹션들을 담으므로 점프 훅의 ref가 여기 붙는다 */}
                 <div ref={panelRef} className="md:pt-2">

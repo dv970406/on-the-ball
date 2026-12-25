@@ -5,7 +5,7 @@ import { isPlainClick } from "@/shared/lib";
 import { LG_MEDIA_QUERY } from "@/shared/config";
 import { stickyBarHeight } from "../lib/scroll-area";
 
-/** 딜 링크의 표지 — `DealRow`·`DealMiniCard`·`RumorCard`·왼쪽 레일의 관심 딜이 링크에 단다 */
+/** 딜 링크의 표지 — `DealRow`·`SpotlightCard`·왼쪽 레일의 관심 딜이 링크에 단다 */
 const DEAL_LINK = "a[data-deal-id]";
 /** 열린 모달 — `Dialog`·`Sheet`가 열려 있는 동안만 이 노드가 있다(닫히면 언마운트된다) */
 const OPEN_MODAL = '[aria-modal="true"]';
@@ -16,10 +16,15 @@ interface UseDealSelectArgs {
   /** 지금 판에 열린 딜 */
   selectedId: number | null;
   /**
-   * J/K가 훑는 목록(보드의 구간 영역) — 그 안의 **보이는** 딜 링크만 차례로 고른다(접힌 행·md+에서 숨긴 미니 카드는 건너뛴다).
+   * J/K가 훑는 목록(보드의 구간 영역) — 그 안의 **보이는** 딜 링크만 차례로 고른다(접힌 행은 건너뛴다).
    * 키도 **포커스가 이 안에 있을 때만** 듣는다(아래).
    */
   listRef: RefObject<HTMLElement | null>;
+  /**
+   * 목록 밖에서 딜을 고르는 구역(머리의 소식 카드) — 여기에 포커스가 있을 때도 J/K를 듣고 **목록으로** 옮겨 간다.
+   * 카드를 눌러 고르면 포커스가 그 카드에 놓이는데, 목록만 들으면 거기서 키가 죽는다.
+   */
+  leadRef: RefObject<HTMLElement | null>;
   /** 주소의 고른 딜(해석된 값) — 첫 로드에 그 행을 화면에 들일지 정한다 */
   requestedId: number | null;
   onSelect: (id: number) => void;
@@ -57,7 +62,7 @@ function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 |
   const shown = all.filter(isShown);
   if (shown.length === 0) return null;
   const isSelected = (el: HTMLAnchorElement) => dealIdOf(el) === selectedId;
-  // 같은 딜이 두 벌일 수 있다(md+에서 가린 미니 카드 + 목록 행) — 보이는 쪽의 자리를 기준으로 삼는다
+  // 보이는 행의 자리를 기준으로 삼는다(고른 딜의 행이 접혀 있으면 아래에서 가까운 행으로 간다)
   let at = all.findIndex((el) => isSelected(el) && isShown(el));
   if (at === -1) at = all.findIndex(isSelected);
   if (at !== -1) {
@@ -84,7 +89,7 @@ function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 |
  *   ⚠ **캡처 단계**에서 막는다 — Next `<Link>`는 자기 `onClick`에서 이동하는데 `defaultPrevented`면 물러난다.
  *     버블 단계에서는 이미 이동이 시작된 뒤다.
  * - 키보드: **J(다음)·K(이전)만**이다. ↑·↓는 페이지 스크롤 키라 가로채지 않는다.
- *   ⚠ **포커스가 목록 안에 있을 때만 듣는다**(리스너가 `window`가 아니라 목록 요소에 붙는다) — 수정 키 없는 글자 단축키는
+ *   ⚠ **포커스가 목록(과 머리의 소식 카드) 안에 있을 때만 듣는다**(리스너가 `window`가 아니라 그 요소들에 붙는다) — 수정 키 없는 글자 단축키는
  *     켜진 범위를 좁혀야 한다(WCAG 2.1.4). 판·레일·문서 본문(`body`)에 포커스가 있을 때 J가 목록 선택을 바꾸면 판에서 읽던 사람의
  *     화면이 바뀐다. 행을 누르면 포커스가 그 행 링크에 놓여(아래 클릭 처리) 거기서부터 J/K가 이어진다.
  *   ⚠ 판정은 `e.code`(`KeyJ`·`KeyK` — 자판의 자리)다. `e.key`는 한글 입력 상태에서 "ㅓ"·"ㅏ"라 듣지 못한다.
@@ -95,7 +100,7 @@ function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 |
  *   ⚠ 옮긴 뒤 그 행의 링크로 **포커스를 옮긴다**(`preventScroll` — 스크롤은 스크롤 영역에서 따로 한다). 포커스가 옛 행에 남으면
  *     Enter가 옛 행을 다시 고른다.
  */
-export function useDealSelect({ enabled, selectedId, listRef, requestedId, onSelect }: UseDealSelectArgs) {
+export function useDealSelect({ enabled, selectedId, listRef, leadRef, requestedId, onSelect }: UseDealSelectArgs) {
   /**
    * 방금 고른 딜 — `selectedId`가 따라오기 전까지 J/K의 기준이다. 주소는 곧바로 바뀌지만 `selectedId`는 라우터가 다음 렌더에
    * 반영하므로, 그 사이의 키를 `selectedId`로 판정하면 앞의 선택에서 움직여 제자리에 머문다. 따라오면 비운다.
@@ -153,9 +158,11 @@ export function useDealSelect({ enabled, selectedId, listRef, requestedId, onSel
       pendingIdRef.current = id;
       onSelect(id);
     };
-    list.addEventListener("keydown", handleKey);
-    return () => list.removeEventListener("keydown", handleKey);
-  }, [enabled, selectedId, listRef, onSelect]);
+    // 듣는 범위는 목록과 머리의 소식 둘뿐이다 — 옮겨 갈 행은 늘 목록에서 찾는다(위 `list.querySelectorAll`)
+    const scopes = [list, leadRef.current].filter((el) => el !== null);
+    scopes.forEach((el) => el.addEventListener("keydown", handleKey));
+    return () => scopes.forEach((el) => el.removeEventListener("keydown", handleKey));
+  }, [enabled, selectedId, listRef, leadRef, onSelect]);
 
   /**
    * 첫 로드에 주소의 딜 행이 화면 밖이면 그 행을 화면 가운데로 들인다 — 공유 링크로 들어온 사람이 판에 열린 딜이

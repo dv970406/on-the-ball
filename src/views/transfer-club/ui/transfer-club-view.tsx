@@ -37,6 +37,7 @@ interface TransferClubViewProps {
  * 구단 하나의 이적시장 — 이번 창에 그 구단이 걸린 딜을 영입 · 방출 · 임대로 뛰는 선수로 가른다(`splitClubDeals`).
  *
  * 검색 착지점이다(`/transfers/club/[code]` — 닫힌 분류라 path다, `nextjs.md` 필터 절). 서버가 본문까지 그린다.
+ * - 구역이 둘 이상이면 **한 번에 한 구역만** 보인다(고르는 줄 — 가린 구역도 HTML에 남는다).
  * - 행은 보드와 같은 `DealRow`다(md+에서는 두 줄 행 — `DealTable` 안에서만 그린다). 구역이 영입·방출이라 상태가 섞인다 →
  *   행마다 상태 칸이 선다(`data-status-head`를 달지 않는다). 구역 제목이 h2, 선수 이름이 h3다(h1은 구단).
  * - 아래에 같은 리그의 다른 구단을 잇는다 — 구단 화면끼리의 길이자 크롤러가 구단 화면을 찾는 길이다.
@@ -61,7 +62,13 @@ export function TransferClubView({
   const windowLabel = nowMs === null ? null : trackedTransferWindow(nowMs).label;
 
   const groups = deals.groups;
-  const total = groups?.reduce((sum, g) => sum + g.deals.length, 0) ?? 0;
+  /**
+   * 고른 구역(영입 · 방출 · 임대로 뛰는 선수) — 고르기 전에는 첫 구역이다(빈 구역은 빠져 있어 값으로 굳히지 않는다:
+   * 낙관적 갱신·재조회로 구역이 늘고 줄 수 있다 — `nextjs.md` 탭 절).
+   */
+  const [pickedSide, setPickedSide] = useState<string | null>(null);
+  const side = groups?.find((g) => g.side === pickedSide)?.side ?? groups?.[0]?.side;
+  const tabbed = (groups?.length ?? 0) > 1;
 
   return (
     <>
@@ -86,12 +93,6 @@ export function TransferClubView({
                 </h1>
                 <p className="mt-1 text-[12px] text-ink-mute">
                   {[club.league, windowLabel && `${windowLabel} 이적 창`].filter(Boolean).join(" · ")}
-                  {groups && (
-                    <>
-                      {" · "}
-                      딜 <span className="font-mono tabular-nums">{formatCount(total)}</span>건
-                    </>
-                  )}
                 </p>
               </div>
             </header>
@@ -162,22 +163,48 @@ export function TransferClubView({
                     deals.isPlaceholderData && "opacity-50",
                   )}
                 >
-                  {groups.map((group, i) => {
-                    const titleId = `club-side-${group.side}`;
-                    return (
-                      <section key={group.side} aria-labelledby={titleId}>
-                        {/* 보드의 구간 제목과 같은 모양 — md+에서는 구간 머리 띠다 */}
-                        <h2
-                          id={titleId}
+                  {/*
+                    구역 고르기 — 영입과 방출을 한 줄로 이어 놓으면 "누가 오는가"를 보려는 사람이 방출까지 훑어야 했다. 한 번에 한
+                    구역만 보인다. ⚠ 제자리에서 보이는 구역을 바꾸는 선택 토글이라 `aria-pressed`다(탭 역할은 화살표 키 모델을
+                    약속한다 — `code-quality.md`). ⚠ 가린 구역도 HTML에 남는다(색인 대상 화면 — `nextjs.md`): 조건부 렌더로 빼지 않는다.
+                    구역이 하나뿐이면 고를 것이 없어 그리지 않고, 그 구역의 제목이 그대로 보인다.
+                  */}
+                  {tabbed && (
+                    <div className="flex gap-5 border-b border-hairline-cool px-5">
+                      {groups.map((group) => (
+                        <button
+                          key={group.side}
+                          type="button"
+                          aria-pressed={group.side === side}
+                          onClick={() => setPickedSide(group.side)}
                           className={cn(
-                            "flex items-baseline gap-1.5 px-5 pb-1.5 text-[15px] font-medium tracking-[-0.3px] text-ink",
-                            i === 0 ? "pt-3.5" : "pt-7",
-                            "md:border-b md:border-hairline-cool md:bg-canvas-soft md:py-2 md:text-[13px]",
-                            i > 0 && "md:border-t",
+                            "-mb-px inline-flex h-11 items-center gap-[5px] whitespace-nowrap border-b-2 border-transparent text-[15px] font-medium tracking-[-0.3px] text-ink-mute-2 transition-colors duration-150 ease-otb",
+                            group.side === side && "border-ink text-ink",
                           )}
                         >
                           {group.label}
-                          <span className="font-mono text-[12px] tabular-nums text-ink-mute">{group.deals.length}</span>
+                          <span className="font-mono text-[12px] tabular-nums opacity-80">
+                            {formatCount(group.deals.length)}
+                            <span className="sr-only">건</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {groups.map((group) => {
+                    const titleId = `club-side-${group.side}`;
+                    return (
+                      <section key={group.side} aria-labelledby={titleId} className={group.side === side ? undefined : "hidden"}>
+                        {/* 구역이 하나면 보드의 구간 제목과 같은 모양(md+에서는 구간 머리 띠)이고, 고르는 줄이 있으면 그 줄이 제목을 대신 보인다 */}
+                        <h2
+                          id={titleId}
+                          className={
+                            tabbed
+                              ? "sr-only"
+                              : "px-5 pb-1.5 pt-3.5 text-[15px] font-medium tracking-[-0.3px] text-ink md:border-b md:border-hairline-cool md:bg-canvas-soft md:py-2 md:text-[13px]"
+                          }
+                        >
+                          {group.label}
                         </h2>
                         <ul>
                           {group.deals.map((deal) => (

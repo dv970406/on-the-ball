@@ -4,7 +4,6 @@ import { ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
-  DealMiniCard,
   DealRow,
   DealTable,
   STAGE_STATUS,
@@ -17,8 +16,6 @@ import { Icon } from "@/shared/ui";
 import { type GroupLayout, PAGE_ROWS } from "../lib/screen-order";
 import { groupSectionId } from "./use-group-jump";
 
-/** 미니 카드 가로 트랙으로 그리는 구간(모바일) — md+에서는 이 구간도 목록의 행이다 */
-const CAROUSEL_GROUPS: ReadonlySet<TransferGroupKey> = new Set(["official", "hwg"]);
 /** 잠잠한 루머의 펼침 상태 키 — 구간이 아니라 `TransferGroupKey`에 없다 */
 const QUIET = "quiet";
 type SectionKey = TransferGroupKey | typeof QUIET;
@@ -72,20 +69,20 @@ interface BoardSectionsProps {
  * "더 보기"로 펼친다 — 딜 발견 경로(앵커)·구간 점프·뒤로가기 스크롤 복원이 무한 스크롤이나 서버 페이지네이션 없이 그대로다.
  * - 루머: 식은 루머(7일 무소식)와 열기 하위는 접고 상위 `HOT_RUMORS_DEFAULT`건만 펼친다(`splitHotRumors`).
  * - 진행 중: 합의 임박 / 협상 중 소구간으로 가른다(둘 다 있을 때만 — 하나뿐이면 뱃지가 이미 같은 말을 한다).
- * - 잠잠한 루머: 한 건도 펼치지 않은 채 맨 아래에 둔다. 점프 탭·"추적 중" 건수에는 없다. 구간이 하나도 없으면(잠잠한 루머만 있는
+ * - 잠잠한 루머: 한 건도 펼치지 않은 채 맨 아래에 둔다. 점프 탭의 건수에는 없다. 구간이 하나도 없으면(잠잠한 루머만 있는
  *   구단을 고른 필터) 이것이 화면의 전부라 첫 `PAGE_ROWS`건을 펼친다.
- * - 오피셜(md+ 목록): 최신순이면 최근 발표만 펼친다(`groupLayout`).
- * - 그 밖의 목록 구간(md+ 목록의 합의 완료 포함): `PAGE_ROWS`건씩.
+ * - 오피셜: 최신순이면 최근 발표만 펼친다(`groupLayout`).
+ * - 그 밖의 목록 구간: `PAGE_ROWS`건씩.
  *
  * ⚠ 구간 제목은 **`h2`다** — 행·카드가 선수명을 `h3`로 그리므로(h1 → h2(구간) → h3(선수)) 소구간 캡션은 제목이 아니라 `p`다.
  * ⚠ 첫 구간만 `pt-3.5`, 나머지 `pt-7`. 아래 구분선 없음.
  * ⚠ 목록 행의 디바이더·md+ 칸 배치는 **표의 범위(`DealTable`)가** 건다 — 행이 `ul`의 **직계 형제**여야 하고, 가린 행(`hidden`)도
  *   형제 자리에 남아 선이 끊기지 않는다.
- * ⚠ **md+에서는 두 줄 행의 목록이다** — 구간 제목이 구간 머리 띠가 되고 행이 칸으로 펼쳐진다(`DealRow`). 오피셜·합의 완료의 미니 카드
- *   트랙(모바일)은 md+에서 가리고 **같은 딜을 목록 행으로 한 벌 더** 그린다(`md:hidden` 트랙 + `hidden md:block` 행 목록) — 중복
- *   렌더는 이 두 구간뿐이다. 두 벌 다 HTML에 있다. 카드와 행은 모양이 달라 한 요소를 두 폭에 맞출 수 없고, 한 벌만 서버가 그리면
- *   다른 폭의 첫 화면이 비거나 하이드레이션 뒤에 바뀐다. 그 행 목록도 접는다(오피셜은 최근 발표만, 합의 완료는 `PAGE_ROWS`건 —
- *   트랙은 가로 스크롤이라 접지 않는다).
+ * ⚠ **md+에서는 두 줄 행의 목록이다** — 구간 제목이 구간 머리 띠가 되고 행이 칸으로 펼쳐진다(`DealRow`).
+ * ⚠ **모든 구간이 어느 폭에서든 같은 행이다** — 구간마다 모양(가로 카드 트랙 · 세로 행)을 달리하지 않는다. 모양이 갈리면 같은 딜을
+ *   구간에 따라 다르게 읽어야 하고, 카드 트랙과 행 목록을 두 벌 싣게 된다. 가로 트랙은 머리의 소식(`Spotlight`) 하나뿐이다.
+ * ⚠ **구간 머리에 건수를 적지 않는다** — 구간마다 몇 건인지는 구간 탭이 말하고, 접힌 구간은 "N건 더 보기"가 말한다. 탭에 없는
+ *   묶음(소구간 · 잠잠한 루머)만 머리에 건수를 둔다.
  * ⚠ **lg+에서 상태는 구간 머리가 말한다** — 구간 안의 상태가 하나면(`headStage`) 머리에 상태 뱃지를 그리고 그 목록에 `data-status-head`를
  *   달아 행의 상태 칸을 접는다(`DealTable`). 구간 이름이 곧 상태인 구간(오피셜·합의 완료·루머)은 뱃지가 이름을 대신하고, 진행 중은
  *   이름 옆에 선다. 소구간(합의 임박·협상 중)은 캡션이 같은 일을 한다. ⚠ **표지와 머리의 뱃지는 함께 간다** — 표지만 달면 lg+에서
@@ -105,7 +102,6 @@ export function BoardSections({ layouts, quiet, nowMs, expanded, selectedId }: B
         const { group } = layout;
         const id = groupSectionId(group.key);
         const titleId = `${id}-title`;
-        const carousel = CAROUSEL_GROUPS.has(group.key);
         const stage = headStage(layout);
         return (
           <section key={group.key} id={id} aria-labelledby={titleId}>
@@ -122,15 +118,7 @@ export function BoardSections({ layouts, quiet, nowMs, expanded, selectedId }: B
               {/* 구간 이름이 곧 상태면(진행 중이 아닌 구간) lg+에서 뱃지가 이름을 대신한다 — 같은 말을 두 번 적지 않는다 */}
               <span className={stage !== null && group.key !== "prog" ? "lg:hidden" : undefined}>{group.label}</span>
               {stage !== null && <StatusBadge stage={stage} className="hidden lg:inline-flex" />}
-              <span className="font-mono text-[12px] tabular-nums text-ink-mute">{group.deals.length}</span>
             </h2>
-            {carousel && (
-              <ul className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto overflow-y-hidden scroll-px-5 px-5 pb-1 pt-3 md:hidden">
-                {group.deals.map((deal) => (
-                  <DealMiniCard key={deal.id} deal={deal} nowMs={nowMs} />
-                ))}
-              </ul>
-            )}
             <ListGroup
               ordered={layout.ordered}
               subgroups={layout.subgroups}
@@ -142,7 +130,6 @@ export function BoardSections({ layouts, quiet, nowMs, expanded, selectedId }: B
               revealed={revealed[group.key]}
               onReveal={(initial) => reveal(group.key, initial)}
               selectedId={selectedId}
-              tableOnly={carousel}
               statusHead={stage !== null}
             />
           </section>
@@ -177,7 +164,6 @@ export function BoardSections({ layouts, quiet, nowMs, expanded, selectedId }: B
             revealed={revealed[QUIET]}
             onReveal={(initial) => reveal(QUIET, initial)}
             selectedId={selectedId}
-            tableOnly={false}
             statusHead
           />
         </section>
@@ -202,8 +188,6 @@ interface ListGroupProps {
   revealed: number | undefined;
   onReveal: (initial: number) => void;
   selectedId: number | null;
-  /** md+ 목록에서만 그린다 — 모바일에서는 같은 딜을 미니 카드 트랙이 그린다(오피셜·합의 완료) */
-  tableOnly: boolean;
   /** 이 목록의 머리가 상태를 말한다 — lg+에서 행의 상태 칸을 접는다(`DealTable`의 `data-status-head`). 소구간은 캡션이 늘 말한다 */
   statusHead: boolean;
 }
@@ -219,7 +203,6 @@ function ListGroup({
   revealed,
   onReveal,
   selectedId,
-  tableOnly,
   statusHead,
 }: ListGroupProps) {
   const listRef = useRef<HTMLUListElement>(null);
@@ -256,11 +239,7 @@ function ListGroup({
 
   return (
     <>
-      <ul
-        ref={listRef}
-        data-status-head={statusHead ? "" : undefined}
-        className={tableOnly ? "hidden md:block" : undefined}
-      >
+      <ul ref={listRef} data-status-head={statusHead ? "" : undefined}>
         {ordered.map((deal, index) => (
           <Row key={deal.id} deal={deal} nowMs={nowMs} hidden={index >= shown} selectedId={selectedId} />
         ))}
@@ -271,7 +250,6 @@ function ListGroup({
             "px-5 pt-2 md:px-0 md:pt-0",
             // 펼친 행이 있으면 마지막 행과 선으로 가른다(행 사이 디바이더와 같은 선). 한 건도 안 펼친 구간은 머리 띠의 밑줄이 그 선이다
             shown > 0 && "md:border-t md:border-hairline-cool",
-            tableOnly && "hidden md:block",
           )}
         >
           <button

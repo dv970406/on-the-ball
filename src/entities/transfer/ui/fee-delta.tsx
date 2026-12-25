@@ -49,7 +49,7 @@ export function FeeDelta({ deal, lead, className }: FeeDeltaProps) {
       </span>
     );
 
-  // 변동이 없다는 표지 — 딜 표(md+)가 이 줄을 접는다(`DealTable`). 다른 자리에서는 아무 일도 하지 않는다
+  // 변동이 없다는 표지 — 딜 표가 이 줄을 접는다(`DealTable`). 다른 자리에서는 아무 일도 하지 않는다
   const flat = delta === null ? "" : undefined;
   if (!lead) {
     return (

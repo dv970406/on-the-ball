@@ -19,7 +19,7 @@ function isStaleRumor(deal: Pick<TransferDealListItem, "latestReportedAt">, nowM
 /**
  * 딜을 **지금 추적하는 것**과 **잠잠한 루머**(30일 넘게 새 보도가 없는 루머)로 가른다. 둘 다 들어온 순서 그대로다.
  *
- * 보드 범위는 직전 창의 마감부터라 창이 끝날 무렵이면 한 달 넘게 아무도 쓰지 않은 루머가 목록의 큰 몫이 된다. 그것까지 "추적 중"으로
+ * 보드 범위는 직전 창의 마감부터라 창이 끝날 무렵이면 한 달 넘게 아무도 쓰지 않은 루머가 목록의 큰 몫이 된다. 그것까지 보드의 건수에
  * 세면 숫자가 지금 시장보다 부풀고, 살아 있는 루머가 그 속에 묻힌다. 새 보도가 나오면 최신 보도 시각이 바뀌어 저절로 추적 쪽으로 돌아온다.
  * ⚠ 루머만이다 — 협상·합의·결과가 난 딜은 오래됐어도 그 단계 자체가 소식이다.
  * ⚠ `nowMs`가 없으면(서버 시각 없는 첫 프레임) 잠잠하다고 보지 않는다.
@@ -38,7 +38,7 @@ export function splitQuietRumors<T extends Pick<TransferDealListItem, "stage" | 
 /**
  * 루머의 열기 — 보도 수 · 최신 보도 출처의 공신력 · 최근성을 더한 점수. 클수록 위에 펼친다.
  * 가십 칼럼의 한 줄에서 나온 보도 1건짜리(대부분)는 낮고, 여러 매체가 이어 쓰거나 🎖️·🌕 출처가 쓴 루머가 높다.
- * ⚠ `nowMs`를 인자로 받는다(`pickRecentRumors`와 같은 이유) — 렌더 중 시계를 읽지 않는다.
+ * ⚠ `nowMs`를 인자로 받는다(`pickSpotlightDeals`와 같은 이유) — 렌더 중 시계를 읽지 않는다.
  */
 function rumorHeat(
   deal: Pick<TransferDealListItem, "reportCount" | "latestReport" | "latestReportedAt"> & CredibilityDeal,

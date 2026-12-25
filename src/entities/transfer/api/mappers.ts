@@ -319,15 +319,14 @@ interface DealListSelectRow extends DealSelectRow {
 
 /**
  * 목록의 딜 하나.
- * ⚠ 최신 보도의 요지는 **목록이 그리는 딜에만** 싣는다(`listShowsGist`) — 그 판정이 시각을 봐서 `nowMs`를 받는다(서버는 요청 시각,
- *   훅은 queryFn 안에서 읽은 시각). 그래서 `.map(buildDealListItem)`처럼 그대로 넘기지 않는다 — 둘째 인자로 배열의 순번이 들어간다.
+ * ⚠ 최신 보도의 요지는 **목록이 그리는 딜에만** 싣는다(`listShowsGist`).
  */
-export function buildDealListItem(row: DealListSelectRow, nowMs: number): TransferDealListItem {
+export function buildDealListItem(row: DealListSelectRow): TransferDealListItem {
   const deal = buildDeal(row);
   const latest = row.latest?.[0];
   if (!latest) return { ...deal, latestReport: null };
   const report = buildLatestReport(latest);
-  return { ...deal, latestReport: listShowsGist(deal, report, nowMs) ? report : { ...report, gist: null } };
+  return { ...deal, latestReport: listShowsGist(deal) ? report : { ...report, gist: null } };
 }
 
 /**

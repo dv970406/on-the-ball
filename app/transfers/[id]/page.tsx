@@ -81,7 +81,6 @@ type DealHead =
 async function fetchRelatedDeals(
   supabase: SupabaseClient<Database>,
   deal: TransferDeal,
-  nowMs: number,
 ): Promise<TransferDealListItem[] | undefined> {
   const codes = [deal.fromClub?.code, (deal.toClub ?? deal.suitors[0])?.code].filter((c): c is string => !!c);
   if (codes.length === 0) return [];
@@ -90,7 +89,7 @@ async function fetchRelatedDeals(
     console.error("[transfers/[id]] 관련 딜 조회 실패:", error);
     return undefined;
   }
-  return data.map((row) => buildDealListItem(row, nowMs));
+  return data.map((row) => buildDealListItem(row));
 }
 
 /**
@@ -101,7 +100,6 @@ async function fetchRelatedDeals(
 async function fetchDealWithRelated(
   supabase: SupabaseClient<Database>,
   dealId: number,
-  nowMs: number,
 ): Promise<{ state: "unknown" | "missing" } | { state: "found"; deal: TransferDeal; related: TransferDealListItem[] | undefined }> {
   const { data, error } = await buildDealQuery(supabase, dealId);
   if (error) {
@@ -110,7 +108,7 @@ async function fetchDealWithRelated(
   }
   if (!data) return { state: "missing" };
   const deal = buildDeal(data);
-  return { state: "found", deal, related: await fetchRelatedDeals(supabase, deal, nowMs) };
+  return { state: "found", deal, related: await fetchRelatedDeals(supabase, deal) };
 }
 
 /**
@@ -143,7 +141,7 @@ const fetchDealHead = cache(async (dealId: number): Promise<DealHead> => {
     ] = await Promise.all([
       // `getClaims()` — 서명 키로 토큰을 로컬 검증한다(GoTrue 왕복 없음 — `proxy.ts` 주석)
       signedIn ? supabase.auth.getClaims() : null,
-      fetchDealWithRelated(supabase, dealId, nowMs),
+      fetchDealWithRelated(supabase, dealId),
       buildReportsQuery(supabase, dealId),
       // ⚠ 조립·자르기·뒤집기는 클라이언트 훅과 같은 함수다 — 갈리면 하이드레이션 직후 목록이 흔들린다
       buildCommentListQuery(supabase, dealId),

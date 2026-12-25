@@ -1,5 +1,6 @@
 import type { ReportSort, TransferDeal, TransferGroupKey, TransferReport, TransferSort } from "../model/types";
 import { type CredibilityDeal, credibilityOf, credibilityRank } from "./credibility";
+import { reporterName } from "./reporter";
 import { GROUP_LABEL, GROUP_ORDER, STAGE_GROUP } from "./stage";
 
 /**
@@ -82,4 +83,35 @@ export function newestReportId<T extends Pick<TransferReport, "id" | "publishedA
     (newest, r) => (newest === undefined || Date.parse(r.publishedAt) > Date.parse(newest.publishedAt) ? r : newest),
     undefined,
   )?.id;
+}
+
+/** 같은 출처의 보도 묶음 — `reports[0]`이 그 출처의 대표(정렬된 순서의 첫 보도)다 */
+export interface ReportSourceGroup<T> {
+  /** 묶음의 열쇠(표기 + 등급) — React key·펼침 상태에 쓴다 */
+  key: string;
+  /** 출처의 표기 이름 */
+  name: string;
+  reports: T[];
+}
+
+/**
+ * 정렬된 보도를 **출처마다** 묶는다 — 묶음은 정렬된 순서에서 그 출처가 처음 나온 자리에 선다.
+ *
+ * ⚠ **열쇠는 표기 이름 + 등급이다** — 표기만으로 묶으면 등급이 다른 보도가 한 묶음이 된다("BBC"를 BBC Sport(🎖️)와 BBC 이적 가십이
+ *   함께 쓴다 — `credibilityOf`). 그러면 공신력순에서 낮은 등급의 보도가 높은 등급 자리에 끼고, 더 최신인 보도가 앞선 보도로 접힌다.
+ *   등급까지 같으면 공신력순 안에서 최신순이라 묶음의 첫 보도가 그 출처의 가장 최근 보도다.
+ */
+export function groupReportsBySource<T extends Pick<TransferReport, "sourceId" | "attribution" | "attributedTo">>(
+  sorted: readonly T[],
+  deal: CredibilityDeal,
+): ReportSourceGroup<T>[] {
+  const groups = new Map<string, ReportSourceGroup<T>>();
+  for (const report of sorted) {
+    const name = reporterName(report);
+    const key = `${name}|${credibilityRank(credibilityOf(report, deal))}`;
+    const group = groups.get(key) ?? { key, name, reports: [] };
+    group.reports.push(report);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }

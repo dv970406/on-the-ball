@@ -11,6 +11,8 @@ import {
   ReportFlowChart,
   ReportItem,
   SuitorList,
+  feeLabel,
+  hasContractTerms,
   type TransferDealListItem,
   headlineReports,
   isSettledStage,
@@ -107,10 +109,48 @@ export function DealPanel({ deal, userId, nowMs, active, onSignInRequired }: Dea
 
         <DealRouteCard deal={deal} className="mt-4" />
 
-        <div className="mt-5 rounded-lg border border-hairline p-4">
-          <FeeHighlight deal={deal} />
-          <ContractTerms deal={deal} className="mt-3 border-t border-hairline-cool" />
-        </div>
+        {/* 이적료도 계약 조건도 모르는 딜(루머의 대부분)은 상자를 두지 않는다 — "미공개" + "아직 없어요"만 든 상자가 판의 첫 화면을 차지했다 */}
+        {feeLabel(deal).kind === "unknown" && !hasContractTerms(deal) ? (
+          <p className="mt-4 text-[13px] text-ink-mute">이적료·계약 조건은 아직 보도되지 않았어요.</p>
+        ) : (
+          <div className="mt-5 rounded-lg border border-hairline p-4">
+            <FeeHighlight deal={deal} />
+            {hasContractTerms(deal) && <ContractTerms deal={deal} className="mt-3 border-t border-hairline-cool" />}
+          </div>
+        )}
+
+        {/* 이적료 다음은 최신 보도다 — "지금 무슨 일이 있었나"가 흐름 차트·관심 구단·예측보다 먼저 읽힌다 */}
+        <section className="mt-7">
+          <div className="flex items-baseline justify-between">
+            <h3 className="section-title">{latest?.[0] && latest[0].id !== newestId ? "주요 보도" : "최신 보도"}</h3>
+            <Link
+              href={ROUTES.transfer(deal.id)}
+              prefetch={false}
+              className="hit-area text-[12px] font-medium text-ink-mute hover:text-ink"
+            >
+              전체 보기<span className="sr-only"> — 보도 {formatCount(deal.reportCount)}건</span>
+            </Link>
+          </div>
+          {latest === undefined && reports.error === null && (
+            <div aria-hidden className="mt-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="mt-2 h-[42px] w-full" />
+            </div>
+          )}
+          {/* 받아 둔 보도는 그대로 두고 최신화 실패만 알린다 — 받지 못한 실패는 위 보도 흐름이 이미 알렸다 */}
+          {latest !== undefined && reports.error !== null && (
+            <div className="mt-2">
+              <StaleBanner noun="보도" onRetry={() => reports.refetch()} />
+            </div>
+          )}
+          {latest !== undefined && latest.length > 0 && (
+            <ol className="mt-1">
+              {latest.map((report) => (
+                <ReportItem key={report.id} report={report} deal={deal} latest={report.id === newestId} nowMs={nowMs} />
+              ))}
+            </ol>
+          )}
+        </section>
 
         <ReportFlowChart
           className="mt-7"
@@ -143,38 +183,6 @@ export function DealPanel({ deal, userId, nowMs, active, onSignInRequired }: Dea
           nowMs={nowMs}
           onSignInRequired={onSignInRequired}
         />
-
-        <section className="mt-7">
-          <div className="flex items-baseline justify-between">
-            <h3 className="section-title">{latest?.[0] && latest[0].id !== newestId ? "주요 보도" : "최신 보도"}</h3>
-            <Link
-              href={ROUTES.transfer(deal.id)}
-              prefetch={false}
-              className="hit-area text-[12px] font-medium text-ink-mute hover:text-ink"
-            >
-              전체 보기<span className="sr-only"> — 보도 {formatCount(deal.reportCount)}건</span>
-            </Link>
-          </div>
-          {latest === undefined && reports.error === null && (
-            <div aria-hidden className="mt-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="mt-2 h-[42px] w-full" />
-            </div>
-          )}
-          {/* 받아 둔 보도는 그대로 두고 최신화 실패만 알린다 — 받지 못한 실패는 위 보도 흐름이 이미 알렸다 */}
-          {latest !== undefined && reports.error !== null && (
-            <div className="mt-2">
-              <StaleBanner noun="보도" onRetry={() => reports.refetch()} />
-            </div>
-          )}
-          {latest !== undefined && latest.length > 0 && (
-            <ol className="mt-1">
-              {latest.map((report) => (
-                <ReportItem key={report.id} report={report} deal={deal} latest={report.id === newestId} nowMs={nowMs} />
-              ))}
-            </ol>
-          )}
-        </section>
       </div>
 
       {/* 하단 고정 줄 — 판의 유일한 에메랄드 CTA는 관심 토글이다(활성 시 `primary` — `buttonClassName`이 갖는다) */}

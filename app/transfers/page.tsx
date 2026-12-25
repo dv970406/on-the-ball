@@ -90,7 +90,7 @@ interface TransferBoard {
   followedClubs?: TransferClub[];
   userId: string | undefined;
   /**
-   * 이 보드를 읽은 시각 — 상대시각·캐러셀 3일 판정·개장/마감 카운트다운의 첫 값.
+   * 이 보드를 읽은 시각 — 상대시각·머리의 소식 판정·개장/마감까지 남은 날의 첫 값.
    * ⚠ 렌더 본문이 아니라 여기서 찍는다(`react-hooks/purity`가 서버 컴포넌트에서도 막는다).
    *   React `cache()`는 **요청 단위**라 Data Cache 나이와 무관하게 요청마다 새 값이다.
    */
@@ -146,7 +146,7 @@ const fetchTransferBoard = cache(async (): Promise<TransferBoard> => {
     const follows = followsResult && prefetchedRows("[transfers] 응원 구단 조회", followsResult);
     const followedClubs = userId && follows ? buildFollowedClubs(follows) : undefined;
     return {
-      deals: prefetchedRows("[transfers] 보드 조회", dealsResult)?.map((row) => buildDealListItem(row, nowMs)),
+      deals: prefetchedRows("[transfers] 보드 조회", dealsResult)?.map((row) => buildDealListItem(row)),
       followedClubs,
       userId,
       nowMs,

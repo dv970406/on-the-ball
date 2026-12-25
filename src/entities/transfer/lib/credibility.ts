@@ -23,7 +23,7 @@ export type GradeEntry =
 const OUTLETS: Record<string, GradeEntry> = reporters.credibility.outlets;
 const JOURNALISTS: Record<string, GradeEntry> = reporters.credibility.journalists;
 
-/** 등급을 고를 때 보는 딜 — 보도는 늘 딜 하나에 붙어 그려지므로(목록 행 · 캐러셀 · 타임라인 · 날짜별 소식) 호출부가 그 딜을 넘긴다 */
+/** 등급을 고를 때 보는 딜 — 보도는 늘 딜 하나에 붙어 그려지므로(목록 행 · 타임라인 · 날짜별 소식) 호출부가 그 딜을 넘긴다 */
 export type CredibilityDeal = Pick<TransferDeal, "fromClub" | "toClub" | "loanClub" | "suitors">;
 
 /**
@@ -73,7 +73,7 @@ function resolve(entry: GradeEntry | undefined, deal: CredibilityDeal): Credibil
  * ⚠ 인용 귀속을 소스 id보다 먼저 보는 이유: 칼럼 항목의 소스는 BBC Sport 피드일 수 있는데 그 등급(🎖️)은 칼럼의
  *   것이지 칼럼이 옮겨 적은 타블로이드의 것이 아니다. 인용된 신문의 등급은 1~5뿐이다(`reporters.json`).
  * ⚠ 등재되지 않은 출처는 `null` — 모르는 출처에 등급을 지어내지 않는다(표시하지 않는다).
- * ⚠ 배지·정렬·캐러셀·보도 흐름이 모두 이 함수 하나로 고른다 — 같은 보도가 자리마다 다른 등급을 말하지 않게, 딜도 늘 함께 넘긴다.
+ * ⚠ 배지·정렬·보도 흐름이 모두 이 함수 하나로 고른다 — 같은 보도가 자리마다 다른 등급을 말하지 않게, 딜도 늘 함께 넘긴다.
  */
 export function credibilityOf(
   report: Pick<TransferReport, "sourceId" | "attribution" | "attributedTo">,
@@ -89,7 +89,7 @@ export function credibilityOf(
   return own ?? resolve(OUTLETS[report.sourceId], deal) ?? resolve(JOURNALISTS[reporterName(report)], deal);
 }
 
-/** "최근 3일 소식" 캐러셀에 실을 만큼 믿을 만한가 — 🎖️ 매체 또는 🌕·🌖 기자 */
+/** 믿을 만한 출처인가 — 🎖️ 매체 또는 🌕·🌖 기자(보도 흐름이 이 출처의 보도를 따로 센다) */
 export function isTopCredibility(c: Credibility | null): boolean {
   return c !== null && (c.kind === "medal" || c.level >= 4);
 }

@@ -69,9 +69,7 @@ const fetchClubHead = cache(async (code: string): Promise<ClubHead> => {
     const follows = followsResult && prefetchedRows("[transfers/club/[code]] 응원 구단 조회", followsResult);
     // ⚠ 사용자 확인이 실패했으면 내리지 않는다 — 비로그인 키에 그 사람의 응원 구단이 앉는다(보드 page와 같다)
     const followedClubs = userId && follows ? buildFollowedClubs(follows) : undefined;
-    const deals = prefetchedRows("[transfers/club/[code]] 딜 목록 조회", dealsResult)?.map((row) =>
-      buildDealListItem(row, nowMs),
-    );
+    const deals = prefetchedRows("[transfers/club/[code]] 딜 목록 조회", dealsResult)?.map((row) => buildDealListItem(row));
     const clubRows = prefetchedRows("[transfers/club/[code]] 구단 조회", clubsResult);
     if (!clubRows) return { ...unknown, deals, followedClubs, userId };
     const clubs = buildClubList(clubRows);

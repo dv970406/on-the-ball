@@ -19,7 +19,7 @@ const CREST_QUERY = env.crestVersion ? `?v=${env.crestVersion}` : "";
 interface TransferCrestProps {
   /** `null`이면 방향을 못 읽은 자리다 — 라벨 `—`인 모노그램을 그린다 */
   club: TransferClub | null;
-  /** px. 목록 행 16 · 미니 카드 28 · 상세 경로 카드 24 · 캐러셀 40 */
+  /** px. 목록 행 16 · 소식 카드 16 · 미니 카드 28 · 상세 경로 카드 24 */
   size: number;
   /** 첫 화면에 보이는 자리면 `true`(`Crest`의 같은 prop) */
   priority?: boolean;

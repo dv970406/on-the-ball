@@ -29,7 +29,7 @@ import { cn } from "@/shared/lib/cn";
  *   ⚠ `data-status-head`를 단 목록은 **그 머리에 상태를 그린다**(뱃지 — `BoardSections`). 표지만 달면 lg+에서 상태가 화면에서 사라진다.
  * - 엠블럼 쌍(`data-col=crests`)이 행 머리에 서므로 경로 줄의 엠블럼은 가린다(`ClubRoute`의 덩어리 첫째) — 경로 줄은 글자만 남는다.
  *   쌍 사이의 방향 표시(›)는 행이 요소로 싣지 않고 범위가 `after:`로 그린다(칸 폭 70px = 22 + 30 + 표시·간격).
- * - 변동폭은 변동이 있을 때만 이적료 아래에 선다(`FeeDelta`의 `data-flat`) — 금액마다 `—`를 달면 칸이 소음으로 찬다.
+ * - 변동폭은 변동이 있을 때만 이적료 아래에 선다(`FeeDelta`의 `data-flat` — 모바일 행도 같다) — 금액마다 `—`를 달면 칸이 소음으로 찬다.
  * - 출처 칸: 첫 줄 공신력 표시 + 출처 이름, 둘째 줄 시각 · 보도 수. 방금 나온 소식(`data-fresh`)은 시각을 진하게 그린다.
  *   출처 이름은 칸보다 길면 말줄임한다(구단·선수 이름과 달리 잘려도 다른 것으로 읽히지 않고, 전부는 상세 판의 보도 목록이 적는다).
  * 디바이더: 같은 구간의 행 사이에만(`[data-deal-row]+[data-deal-row]` — 형제 선택자). 모바일은 행 패딩 안에서 끝나고
@@ -92,10 +92,10 @@ const TABLE_SCOPE = [
   "md:[&_[data-col=route]_[data-name]]:decoration-ink-mute-2 md:[&_[data-col=route]_[data-name]]:decoration-[1.5px]",
   // 이름 글자 — 말줄임·줄 수 제한을 풀고 낱말 단위로 꺾는다
   "md:[&_[data-name]]:line-clamp-none md:[&_[data-name]]:whitespace-normal md:[&_[data-name]]:break-keep md:[&_[data-name]]:[overflow-wrap:anywhere]",
-  // 칸 — 이적료 묶음(금액 위 · 변동폭 아래). 변동이 없으면 금액만이고, "직전 보도 대비" 글자는 걷는다(금액 바로 아래라 뜻이 선다)
+  // 칸 — 이적료 묶음(금액 위 · 변동폭 아래). 변동이 없으면 어느 폭이든 금액만이고, md+에서는 "직전 보도 대비" 글자를 걷는다(금액 바로 아래라 뜻이 선다)
   "md:[&_[data-g=money]]:col-start-[fee] md:[&_[data-g=money]]:row-[1/span_2]",
   "md:[&_[data-g=money]>:first-child]:decoration-ink-mute-2 md:[&_[data-g=money]>:first-child]:decoration-[1.5px]",
-  "md:[&_[data-g=money]>[data-flat]]:hidden md:[&_[data-g=money]>:nth-child(2)>:first-child]:hidden",
+  "[&_[data-g=money]>[data-flat]]:hidden md:[&_[data-g=money]>:nth-child(2)>:first-child]:hidden",
   // 칸 — 출처(첫 줄 출처, 둘째 줄 시각 · 보도 수). 모바일 메타 줄의 출처·시각을 두 줄로 다시 놓는다
   "md:[&_[data-col=source]]:col-start-[src] md:[&_[data-col=source]]:row-[1/span_2] md:[&_[data-col=source]]:ml-0 md:[&_[data-col=source]]:flex md:[&_[data-col=source]]:min-w-0 md:[&_[data-col=source]]:flex-col md:[&_[data-col=source]]:items-end md:[&_[data-col=source]]:gap-[3px] md:[&_[data-col=source]]:whitespace-nowrap",
   "md:[&_[data-who]]:max-w-full md:[&_[data-who]]:text-ink-secondary md:[&_[data-dead]_[data-who]]:text-ink-mute md:[&_[data-who]>:last-child]:truncate",

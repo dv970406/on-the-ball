@@ -97,8 +97,7 @@ function useTransferDealListQuery({
         console.error("[transfer] 딜 목록 조회 실패:", error);
         throw new Error(toDbErrorMessage(error));
       }
-      const nowMs = Date.now();
-      return (data ?? []).map((row) => buildDealListItem(row, nowMs));
+      return (data ?? []).map((row) => buildDealListItem(row));
     },
     enabled,
   });

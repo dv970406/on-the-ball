@@ -7,7 +7,7 @@ import type { TransferStage, TransferStatus } from "../model/types";
 
 /**
  * 톤별 클래스 — 판별자(`TransferStatus`)가 이미 있어 `Record` 클래스 맵이다(`styling.md`).
- * ⚠ **에메랄드는 `official` 하나다.** 오피셜은 한 화면에 여럿일 수 있지만(오피셜 구간·캐러셀)
+ * ⚠ **에메랄드는 `official` 하나다.** 오피셜은 한 화면에 여럿일 수 있지만(오피셜 구간·머리의 소식)
  *   CTA가 아니라 상태 표시라 "눌러야 할 곳 하나" 셈에 들어가지 않고, 글자를 담아 "색이 정보를
  *   혼자 지지 않는다"도 만족한다(`match-card`의 적중 배지·`'필독'` 배지와 같은 자리).
  * ⚠ `Pill variant="green"`을 쓰지 않는다 — 톤이 여섯이라 `Pill`의 variant와 맞지 않고,

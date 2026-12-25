@@ -17,8 +17,6 @@ export type {
   TransferLeague,
   TransferReport,
   TransferSort,
-  // 상태 톤 — 보드의 지수 띠가 톤별 건수를 센다
-  TransferStatus,
 } from "./model/types";
 // ⚠ 딜 형태(임대)의 표기·필터 — 보드의 형태 필터(`?type=loan`)·읽는 법 시트, 상세·판의 형태 표지가 쓴다. 서버 page(제목)는
 //    `lib/deal-form` 직접 경로로 쓴다(`lib/deal-meta`가 그 경로로 가져간다)
@@ -49,13 +47,13 @@ export {
 export { compareClubs } from "./api/mappers";
 // ⚠ 구간 순서·라벨은 구간 점프 칩(빈 구간도 0건으로 그린다)이 직접 돈다 — `groupDeals`는 빈 구간을 뺀다
 export { GROUP_LABEL, GROUP_ORDER } from "./lib/stage";
-// ⚠ 단계 → 상태 톤 · 톤 라벨 — 보드의 지수 띠(클라이언트)가 뱃지와 같은 라벨로 톤별 건수를 센다.
+// ⚠ 단계 → 상태 톤 — 보드의 구간 머리가 뱃지와 같은 판정으로 "이 구간의 상태가 하나인가"를 본다.
 //    서버 page(og description)는 배럴이 아니라 `lib/stage` 직접 경로로 쓴다(배럴이 클라이언트 모듈을 담는다)
-export { STAGE_STATUS, STATUS_LABEL } from "./lib/stage";
+export { STAGE_STATUS } from "./lib/stage";
 // ⚠ 정렬 → 분류 순서다. 안정 정렬·빈 구간 제외 규칙을 이 둘이 단독으로 소유한다
-export { groupDeals, newestReportId, sortDeals, sortReports } from "./lib/sort";
-// ⚠ 캐러셀 판정(T1 · 3일 이내)의 단일 소스 — 서버 프리페치와 뷰가 같은 함수를 부른다
-export { pickRecentRumors } from "./lib/rumors";
+export { groupDeals, groupReportsBySource, newestReportId, sortDeals, sortReports } from "./lib/sort";
+// 보드 머리의 소식 카드에 실을 딜 — 내 소식(관심 딜·응원 구단) · 지금 주목할 소식(최근 보도가 몰린 딜)
+export { pickMyDeals, pickSpotlightDeals } from "./lib/rumors";
 // ⚠ URL 파라미터 해석과 리그·구단 필터 — 링크가 만드는 주소와 보드가 읽는 주소가 같은 판정을 써야 한다
 export {
   dealHasClub,
@@ -78,13 +76,13 @@ export { groupDayEntries } from "./lib/day";
 // 날짜별 소식의 딜 하나(머리 + 그 날의 보도)
 export { DayEntry } from "./ui/day-entry";
 // ⚠ 루머 구간의 접기 — 식은 루머·열기 상위 판정을 뷰가 다시 짜지 않는다
-// 잠잠한 루머(30일 무소식)는 구간 밖으로 빼고 "추적 중" 건수에서도 뺀다
+// 잠잠한 루머(30일 무소식)는 구간 밖으로 빼고 보드의 건수에서도 뺀다
 export { splitHotRumors, splitQuietRumors } from "./lib/rumor-heat";
 // ⚠ 진행 중 구간의 소구간(합의 임박·협상 중) — 뱃지 톤과 같은 갈림
 export { isSettledStage, splitProgress } from "./lib/stage";
 // ⚠ 이적료 표기·범위·변동 판정 — 상세의 이적료 카드가 쓴다(목록 UI는 같은 슬라이스라 상대 경로). `feeDelta`는 그 카드가
 //    "직전 보도 대비" 칸을 변동이 있을 때만 두려고 판정만 가져간다(그리는 것은 `FeeDelta`)
-export { addOnTerms, feeDelta, feeKindLabel, formatFee, formatFeeRange } from "./lib/fee";
+export { addOnTerms, feeDelta, feeKindLabel, feeLabel, formatFee, formatFeeRange } from "./lib/fee";
 // ⚠ 경로 두 칸의 문구(FA·미확인·미정·외 N)의 단일 소스 — 상세 경로 카드와 목록 UI가 같은 말을 한다
 export { destinationClubs, isLikelyDestination, routeLabels } from "./lib/route-label";
 // ⚠ 선수 표시명(`playerKo ?? player`)의 단일 소스 — 목록·카드·상세 제목·`<title>`이 같은 이름을 그린다
@@ -94,7 +92,8 @@ export { FeeValue } from "./ui/fee-value";
 export { DealRow } from "./ui/deal-row";
 export { DealTable } from "./ui/deal-table";
 export { DealMiniCard } from "./ui/deal-mini-card";
-export { RumorCard } from "./ui/rumor-card";
+// 보드 머리의 소식 카드(내 소식 · 지금 주목할 소식)
+export { SpotlightCard, type SpotlightReason } from "./ui/spotlight-card";
 // 상세 화면(`views/transfer-detail`)이 그리는 조각들 — 목록 UI는 같은 슬라이스라 상대 경로로 가져간다
 export { StatusBadge } from "./ui/status-badge";
 // 공신력 표시 하나 — 서비스 소개(`views/about`)가 등급 범례를 뱃지와 같은 모양으로 그린다
@@ -110,7 +109,7 @@ export { DealRouteCard } from "./ui/deal-route-card";
 export { ReportItem } from "./ui/report-item";
 export { DealStatusLine } from "./ui/deal-status-line";
 export { FeeHighlight } from "./ui/fee-highlight";
-export { ContractTerms } from "./ui/contract-terms";
+export { ContractTerms, hasContractTerms } from "./ui/contract-terms";
 export { SuitorList } from "./ui/suitor-list";
 // ⚠ 보도 흐름 — 날짜·출처 등급만 그린다(보도별 단계·이적료는 뱃지와 다른 판정이라 싣지 않는다)
 export { ReportFlowChart } from "./ui/report-flow-chart";

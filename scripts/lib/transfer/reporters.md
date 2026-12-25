@@ -13,7 +13,7 @@ JSON에는 주석을 달 수 없고, 화면이 이 파일을 통째로 번들에
     - 화면은 보도가 붙은 딜의 구단(출발·행선지·임대 중인 구단 — 관심 구단은 행선지가 없는 루머에서만)마다 구단 → 그 리그 → default 순으로 찾고 그중 가장 높은 것을 쓴다(entities/transfer/lib/credibility.ts).
     - 그래서 '담당 밖에서는 약하다'는 default를 낮춰 적는다. 구단 칸을 default보다 낮게 적으면 그 구단만 걸린 딜에서만 낮아진다. 구단 키는 프리셋 code 또는 구단 사전 정규명의 slugify다(test-transfer-extract.mjs가 검사한다).
   - ⚠ 매체는 소스 id로 매긴다 — 'BBC'라는 표기를 BBC Sport와 BBC 이적 가십(타블로이드 루머 모음)이 함께 쓴다.
-  - '최근 3일 소식' 캐러셀은 🎖️ 매체와 🌕·🌖(4~5) 기자의 보도만 싣는다. 형식은 test-transfer-extract.mjs가 검사한다.
+  - 형식은 test-transfer-extract.mjs가 검사한다.
 - cited: 가십 칼럼(BBC 이적 가십·스카이 신문 요약)이 인용한 신문 → { ko, credibility }. 항목 행은 attribution = 'cited'이고 attributed_to가 칼럼이 적은 신문 표기(원문 그대로)다.
   - 키는 그 표기를 **소문자로 접고 앞의 'the'와 영숫자 아닌 글자를 걷은 것**이다(TeamTalk·Teamtalk → teamtalk, The Sun → sun, L'Equipe → lequipe) — 접는 규칙은 entities/transfer/lib/reporter.ts의 citedKey 하나가 갖는다.
   - credibility는 1~5뿐이다(🎖️ 없음 — 칼럼이 옮겨 적은 글이라 원 보도를 직접 읽은 것이 아니다). 비우면 ko 표기로 credibility.journalists를 찾는다(기자를 인용한 항목). 등재되지 않은 신문은 원문 표기 그대로 그리고 등급은 표시하지 않는다.

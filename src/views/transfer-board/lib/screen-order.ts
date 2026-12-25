@@ -43,8 +43,8 @@ export function groupLayout(group: BoardGroup, nowMs: number | null, sort: Trans
     const split = splitHotRumors(group.deals, nowMs, sort);
     return { group, ordered: [...split.hot, ...split.rest], subgroups: null, initialCount: split.hot.length };
   }
-  // 창이 닫힌 뒤의 오피셜은 대부분 지난 창의 것이다 — 다 펼치면 넓은 화면의 첫 화면이 두 달 전 소식으로 찬다.
-  // 최신순일 때만이다(이적료순은 사용자가 고른 순서라 오래됐다고 접지 않는다). 모바일은 가로 트랙이라 접기가 걸리지 않는다.
+  // 창이 닫힌 뒤의 오피셜은 대부분 지난 창의 것이다 — 다 펼치면 첫 화면이 두 달 전 소식으로 찬다.
+  // 최신순일 때만이다(이적료순은 사용자가 고른 순서라 오래됐다고 접지 않는다).
   // ⚠ 상한(`PAGE_ROWS`)을 함께 둔다 — 이적 창이 열리면 2주 안의 발표만 수십 건이라 아래 구간이 그만큼 밀린다
   if (group.key === "official" && sort === "latest" && nowMs !== null) {
     const fresh = group.deals.filter((d) => nowMs - Date.parse(d.latestReportedAt) <= OFFICIAL_FRESH_MS).length;

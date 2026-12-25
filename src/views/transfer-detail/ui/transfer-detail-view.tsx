@@ -91,15 +91,15 @@ interface TransferDetailViewProps {
  * - `<768px` — 한 열. 이름 · 경로 카드 · 이적료 카드 · 탭(보도 타임라인 | 댓글) · 성사 예측 · 하단 고정 관심 바. 보도가 많은 딜은
  *   탭 앞에 최신 보도 하나와 성사 예측이 선다(`SHORT_TIMELINE`).
  * - `md`(768–1023) — 같은 한 열을 가운데 720px로.
- * - `lg`(≥1024) — 가운데 최대 1240px. 위에 히어로(이름 | 큰 엠블럼 경로 | 이적료), 아래 2열 —
- *   본문(보도 흐름 → 보도 타임라인과 댓글을 **나란히**, 탭 없음) + 오른쪽 360px 곁 칸(관심 담기 · 계약 조건 · 관심 구단 · 성사 예측).
- *   하단 고정 바는 걷고 같은 토글을 곁 칸에 둔다.
+ * - `lg`(≥1024) — 가운데 최대 1240px. 위에 히어로(이름·최신 보도 | 큰 엠블럼 경로 | 이적료·관심 담기), 아래 2열 —
+ *   본문(보도 흐름 → 보도 타임라인과 댓글을 **나란히**, 탭 없음) + 오른쪽 360px 곁 칸(관심 구단 · 계약 조건 · 성사 예측).
+ *   하단 고정 바는 걷고 같은 토글을 히어로의 이적료 아래에 둔다. 구역은 상자가 아니라 헤어라인으로 가른다(`detail-card.ts`).
  * ⚠ **DOM 순서가 곧 그 폭의 읽는 순서다**(키보드 Tab·스크린리더 — WCAG 2.4.3): 히어로 → 본문(보도 흐름 → 보도 타임라인 →
  *   댓글) → 곁 칸. 그리드 자리 지정으로 순서를 뒤집지 않는다 — 화면은 왼쪽 본문인데 Tab은 오른쪽 곁 칸부터 밟게 된다.
  *   두 폭의 순서가 갈리는 조각은 성사 예측 하나다(좁은 화면은 탭의 앞이나 뒤, 넓은 화면은 곁 칸 맨 아래) — 그 카드만 두 자리에
  *   한 벌씩 그리고 CSS로 하나만 보인다. 두 카드는 같은 쿼리 캐시를 읽고(표·집계가 갈리지 않는다), 연타 판정 ref는 각자 갖지만
  *   누를 수 있는 것이 보이는 한 벌뿐이다. 제목 id는 카드마다 `useId`라 겹치지 않는다.
- * ⚠ 폭에 따라 모양이 전혀 다른 조각(경로 카드 ↔ 큰 엠블럼, 이적료 카드 ↔ 이적료 블록 + 계약 조건, 하단 관심 바 ↔ 곁 칸 관심
+ * ⚠ 폭에 따라 모양이 전혀 다른 조각(경로 카드 ↔ 큰 엠블럼, 이적료 카드 ↔ 이적료 블록 + 계약 조건, 하단 관심 바 ↔ 히어로의 관심
  *   담기)도 둘 다 그리고 CSS로 하나만 보인다. 서버 HTML에는 둘 다 있다 — 상호작용이 있는 것(관심 토글·성사 예측)은
  *   보이는 쪽만 누를 수 있다(`display: none`은 포커스·접근성 트리에서 빠진다).
  * ⚠ 탭 역할은 폭을 따라 바뀐다(`useWideLayout`) — 두 패널은 좁은 화면에서만 `tabpanel`이다. 곁 칸은 넓은 화면에만 있다.
@@ -186,6 +186,8 @@ export function TransferDetailView({
   const headline = shortTimeline ? undefined : headlineReports(reports.list ?? [], 1)[0];
   /** 대표 보도는 한국어 요약이 있는 것 중 최신이라, 가장 최근 보도가 아닐 수 있다 — 그때는 "최신"이라 부르지 않는다 */
   const headlineIsNewest = headline !== undefined && headline.id === newestReportId(reports.list);
+  /** 넓은 화면의 히어로에 서는 대표 보도 — 보도 수와 무관하게 하나(그 폭에는 탭 앞의 "최신 보도" 구역이 없다) */
+  const heroReport = headlineReports(reports.list ?? [], 1)[0];
   const watchToggle = deal && (
     <WatchToggle
       dealId={deal.id}
@@ -228,7 +230,7 @@ export function TransferDetailView({
         className={cn(
           // `lg:[container-type:size]` — 곁 칸의 높이 상한(`100cqh`)이 이 스크롤 영역의 높이를 잰다(아래 곁 칸 주석).
           //   높이는 flex가 정하므로(`flex-1 min-h-0`) 크기 봉쇄가 배치를 바꾸지 않는다
-          "no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 lg:scroll-pb-0 lg:bg-canvas-soft lg:px-8 lg:pb-12 lg:[container-type:size]",
+          "no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 lg:scroll-pb-0 lg:px-8 lg:pb-12 lg:[container-type:size]",
           // 공유 담기 안내가 뜨면 하단 바가 그만큼 높아진다 — 본문 끝이 바에 가려지지 않게 함께 늘린다.
           // 안내는 두 줄이 기본이고 좁은 폰(360px 아래)에서 세 줄로 접힌다 — 세 줄 높이로 잡는다(남는 여백은 무해하다)
           welcome.show
@@ -272,7 +274,37 @@ export function TransferDetailView({
                 "lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6 lg:pt-6",
               )}
             >
-              <DealHero deal={deal} nowMs={nowMs} />
+              <DealHero
+                deal={deal}
+                nowMs={nowMs}
+                headline={
+                  heroReport && (
+                    // 넓은 화면에만 — 좁은 화면은 탭 앞의 "최신 보도"(보도가 많은 딜)와 타임라인이 같은 일을 한다
+                    <section aria-label={heroReport.id === newestReportId(reports.list) ? "최신 보도" : "주요 보도"} className="mt-5 hidden rounded-md bg-canvas-soft px-4 lg:block">
+                      <ol>
+                        <ReportItem
+                          report={heroReport}
+                          deal={deal}
+                          latest={heroReport.id === newestReportId(reports.list)}
+                          nowMs={nowMs}
+                        />
+                      </ol>
+                    </section>
+                  )
+                }
+                action={
+                  <>
+                    {watchToggle}
+                    {welcome.show ? (
+                      <ShareWelcome className="mt-3 border-t border-hairline-cool pt-3" onDismiss={welcome.dismiss} />
+                    ) : (
+                      <p className="mt-2.5 text-center text-[12px] text-ink-mute">
+                        {deal.isWatched ? "이적시장의 관심 필터에서 모아 볼 수 있어요" : "담아 두면 이적시장에서 모아 볼 수 있어요"}
+                      </p>
+                    )}
+                  </>
+                }
+              />
 
               {/* ── 본문 — 넓은 화면의 왼쪽 열. DOM에서 곁 칸보다 **앞**이다(위 컴포넌트 주석의 읽는 순서) ── */}
               <div className="lg:col-start-1 lg:row-start-2 lg:min-w-0">
@@ -382,16 +414,7 @@ export function TransferDetailView({
                 <ClubLinksNav clubs={clubLinks} />
               </div>
 
-              <DetailAside
-                deal={deal}
-                watchToggle={watchToggle}
-                note={
-                  welcome.show ? (
-                    <ShareWelcome className="mt-3 border-t border-hairline-cool pt-3" onDismiss={welcome.dismiss} />
-                  ) : null
-                }
-                predictionCard={predictionCard("lg:rounded-xl lg:bg-canvas lg:p-6")}
-              />
+              <DetailAside deal={deal} predictionCard={predictionCard("lg:p-5")} />
             </article>
           )}
         </div>
@@ -402,7 +425,7 @@ export function TransferDetailView({
         (서브헤더 20 < 하단바 60~70 < 오버레이 80). 이 화면의 CTA는 관심 토글 하나뿐이고 에메랄드
         (활성 시 `primary`)는 `buttonClassName`이 갖는다 — 이 슬라이스에서 새로 칠하지 않는다.
         ⚠ 딜이 그려졌을 때만 둔다 — 로딩·에러·없음 화면에 눌러도 대상이 없는 버튼을 남기지 않는다.
-        ⚠ 넓은 화면에서는 걷는다 — 같은 토글이 곁 칸에 있다(둘 다 마운트되고 보이는 쪽 하나만 누를 수 있다).
+        ⚠ 넓은 화면에서는 걷는다 — 같은 토글이 히어로에 있다(둘 다 마운트되고 보이는 쪽 하나만 누를 수 있다).
       */}
       {deal && (
         <footer

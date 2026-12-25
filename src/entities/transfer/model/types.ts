@@ -212,7 +212,7 @@ export interface TransferDealListItem extends TransferDeal {
 
 /**
  * 목록의 최신 보도 — 목록이 그리는 필드(출처 표기·공신력 · 게시 시각 · 요지)만 있다(`LATEST_REPORT_COLUMNS`).
- * ⚠ `gist`는 목록이 요지를 그리는 딜(결렬·부인 행 · 최근 소식 카드)에만 있고 나머지는 `null`이다(`listShowsGist`) — 요지가 없는 보도라는
+ * ⚠ `gist`는 목록이 요지를 그리는 딜(결렬·부인 행)에만 있고 나머지는 `null`이다(`listShowsGist`) — 요지가 없는 보도라는
  *   뜻이 아니다. 보도의 요지가 필요하면 타임라인(`TransferReport`)에서 읽는다.
  * ⚠ 타임라인의 `TransferReport`보다 좁다 — 목록에서 링크·단계·이적료를 읽으려 하면 컴파일 에러가 난다. 필요해지면
  *   select 컬럼과 함께 넓힌다(목록 응답의 무게가 딜 수만큼 곱해진다는 것을 먼저 따진다).

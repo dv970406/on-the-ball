@@ -25,18 +25,14 @@ interface DealMiniCardProps {
 }
 
 /**
- * 오피셜·합의 완료 구간의 200px 미니 카드. 가로 스냅 트랙의 항목이라 `li` + `Link`.
+ * 200px 미니 카드 — 딜 상세의 "같은 구단의 다른 딜"이 쓴다. 가로 스냅 트랙의 항목이라 `li` + `Link`.
  *
- * ⚠ **관심 표시를 이름 앞에 그린다** — 목록 행에만 두면 관심 딜이 오피셜이 되어 미니 카드로
- *   옮겨 가는 순간 보드 어디에도 표시가 안 되는 구멍이 생긴다.
+ * ⚠ **관심 표시를 이름 앞에 그린다** — 내가 담은 딜이 다른 딜의 상세에서도 내 것으로 보인다.
  * ⚠ **임대** — 형태 표지(`DealFormMark`)를 경로 줄 앞에, 선수가 다른 구단에 임대 중이면 그 아래 "○○ 임대 중"을 둔다(`ClubRoute`와 같은 판단 —
  *   이 카드는 경로를 글자로 그려 `ClubRoute`를 쓰지 않는다).
  * ⚠ 그림자 없음 — press는 `active:bg-canvas-soft`(카드 press `shadow-2`는 규약으로 대체).
- * ⚠ 링크의 `data-deal-id`는 lg+에서 보드가 클릭을 가로채 오른쪽 판에 여는 표지다(`DealRow`와 같다).
- *   md+에서는 보드가 이 카드 대신 같은 딜을 표의 행(`DealRow`)으로 그린다.
  * ⚠ 트랙의 `snap-start`·너비는 여기가 갖는다 — 트랙(뷰)은 `flex gap-2.5 overflow-x-auto snap-x`만.
- * ⚠ `memo`·`prefetch={false}` — 사유는 `DealRow`와 같다(행을 고를 때마다 보드가 다시 그려진다 · 동적 상세의 뷰포트 프리페치는
- *   받아 오는 것이 거의 없고 2분할 폭에서는 클릭이 선택으로 가로채진다).
+ * ⚠ `prefetch={false}` — 동적 상세의 뷰포트 프리페치는 받아 오는 것이 거의 없다(`DealRow`와 같다).
  */
 export const DealMiniCard = memo(function DealMiniCard({ deal, nowMs }: DealMiniCardProps) {
   const name = playerName(deal);
@@ -48,7 +44,6 @@ export const DealMiniCard = memo(function DealMiniCard({ deal, nowMs }: DealMini
       <Link
         href={ROUTES.transfer(deal.id)}
         prefetch={false}
-        data-deal-id={deal.id}
         className="block rounded-lg border border-hairline bg-canvas px-3.5 py-3 transition-colors duration-150 ease-otb active:bg-canvas-soft"
       >
         <div className="flex items-center gap-1.5">

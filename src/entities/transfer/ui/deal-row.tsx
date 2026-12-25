@@ -5,6 +5,7 @@ import Link from "next/link";
 import { memo } from "react";
 import { ROUTES } from "@/shared/config";
 import { cn, formatRelativeTime } from "@/shared/lib";
+import { feeLabel } from "../lib/fee";
 import { reporterName } from "../lib/reporter";
 import { destinationClubs } from "../lib/route-label";
 import { isDeadStage } from "../lib/stage";
@@ -21,6 +22,8 @@ import { playerName } from "../lib/player-name";
 
 /** 방금 나온 소식으로 치는 기간 — md+ 행이 그 시각을 진하게 그린다(표지 `data-fresh`, 그리는 것은 `DealTable`) */
 const FRESH_MS = 24 * 60 * 60 * 1000;
+/** 보도 수를 적는 하한 — 보도 한 건짜리(대부분)에 "보도 1"을 달면 행마다 같은 말이 되풀이된다 */
+const MANY_REPORTS = 2;
 
 interface DealRowProps {
   deal: TransferDealListItem;
@@ -64,6 +67,9 @@ interface DealRowProps {
  *   **이름에는 취소선이 없다** — 행선지 약칭·이적료에만(`ClubRoute`가 진다). 고른 결렬 행도 회색 배경을 유지하고 막대만 더한다.
  * ⚠ 모바일 메타 줄(상태·출처·시각)은 **맨 위**에 선다(`order-first`) — 이 화면에서 가장 먼저 읽혀야 할 것이 상태(오피셜인가 루머인가)라
  *   이름·이적료 아래 셋째 줄에 두면 훑을 때 마지막에 읽힌다. DOM 순서는 그대로라 스크린리더 순서는 바뀌지 않는다.
+ * ⚠ **값이 없는 칸은 비운다** — 이적료를 모르면 `미공개`를 적지 않고(행의 대부분이 그 말로 찼다 — 모른다는 것은 상세의 이적료 칸이
+ *   말한다), 변동이 없으면 변동폭 줄을 두지 않고(`DealTable`이 `data-flat`을 접는다), 보도 수는 `MANY_REPORTS`건부터 적는다.
+ *   ⚠ 이적료 묶음의 순서(이적료 → 변동폭)는 그대로다 — 이적료가 없으면 변동폭도 없다(`FeeDelta`).
  * ⚠ 시각의 `·`(`data-sep`)는 모바일에서 출처와 시각을 가르는 점이다 — md+에서는 시각이 둘째 줄 머리에 서므로 범위가 가린다.
  * ⚠ 이 행의 에메랄드는 `WatchMark`(관심)와 변동폭의 상승 화살표뿐이다.
  * ⚠ 렌더 중에 시계를 읽지 않는다 — 상대시각·방금 나온 소식 판정(`data-fresh`)은 `nowMs`를 받아 계산한다.
@@ -92,6 +98,7 @@ export const DealRow = memo(function DealRow({ deal, nowMs, hidden, selected }: 
   const report = deal.latestReport;
   const updated = formatRelativeTime(deal.latestReportedAt, nowMs);
   const fresh = nowMs !== null && nowMs - Date.parse(deal.latestReportedAt) < FRESH_MS;
+  const hasFee = feeLabel(deal).kind !== "unknown";
 
   return (
     <li
@@ -140,13 +147,15 @@ export const DealRow = memo(function DealRow({ deal, nowMs, hidden, selected }: 
 
         {/* ⚠ 묶음 안의 순서(이적료 → 변동폭)를 표의 범위(`DealTable`)가 쓴다 */}
         <div data-g="money" className="flex flex-col items-end gap-[3px] text-right">
-          <FeeValue
-            deal={deal}
-            className={cn(
-              "text-[16px] leading-none tracking-[-0.5px]",
-              dead ? "text-ink-mute line-through decoration-hairline-strong" : "text-ink",
-            )}
-          />
+          {hasFee && (
+            <FeeValue
+              deal={deal}
+              className={cn(
+                "text-[16px] leading-none tracking-[-0.5px]",
+                dead ? "text-ink-mute line-through decoration-hairline-strong" : "text-ink",
+              )}
+            />
+          )}
           {/* 죽은 딜은 변동폭을 그리지 않는다 — 결렬·부인은 같은 행의 상태 뱃지가 말한다 */}
           {!dead && <FeeDelta deal={deal} lead />}
         </div>
@@ -180,11 +189,13 @@ export const DealRow = memo(function DealRow({ deal, nowMs, hidden, selected }: 
               <time dateTime={deal.latestReportedAt} data-fresh={fresh ? "" : undefined}>
                 {updated}
               </time>
-              <span data-count="" className="hidden font-sans">
-                {" · 보도 "}
-                {deal.reportCount}
-                <span className="sr-only">건</span>
-              </span>
+              {deal.reportCount >= MANY_REPORTS && (
+                <span data-count="" className="hidden font-sans">
+                  {" · 보도 "}
+                  {deal.reportCount}
+                  <span className="sr-only">건</span>
+                </span>
+              )}
             </span>
           </span>
         </div>

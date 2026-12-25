@@ -16,6 +16,11 @@ interface UseDealSelectionArgs {
   layouts: readonly GroupLayout[];
   /** 잠잠한 루머 — 구간이 하나도 없을 때만 기본 선택이 여기서 온다(그때는 이 목록이 화면의 전부다) */
   quiet: readonly TransferDealListItem[];
+  /**
+   * 머리의 소식 첫 카드 — 필터도 검색도 없는 보드에서는 이것이 화면 순서상 첫 딜이다. 필터가 걸리면 `null`을 넘긴다
+   * (소식은 필터 밖이라, 구단을 고른 보드의 판이 그 구단과 무관한 딜을 열게 된다).
+   */
+  lead: TransferDealListItem | null;
   /** 주소의 고른 딜(상세 경로 또는 `?deal=`) — `useBoardFilters`가 `parsePostId`로 읽은 값 */
   requested: number | null;
   /** 지금 필터 — 필터가 그대로인 동안만 보고 있던 딜을 붙든다 */
@@ -55,7 +60,7 @@ interface Held {
  * 목록·상세 2분할(lg+)의 **고른 딜**. 상태는 주소가 소유한다 — 고르면 주소가 **그 딜의 상세 경로**(`/transfers/<id>` + 필터 —
  * `boardDealHref`)가 된다. 주소창을 복사해 공유하면 받는 사람이 그 딜의 상세를 받고, 새로고침하면 상세가 뜬다.
  *
- * - 주소에 딜이 없거나 보드에 없는 id면 **화면 순서상 첫 딜**을 고른 것으로 본다. 이때 주소는 바꾸지 않는다
+ * - 주소에 딜이 없거나 보드에 없는 id면 **화면 순서상 첫 딜**(필터 없는 보드는 머리의 소식 첫 카드 — `lead`)을 고른 것으로 본다. 이때 주소는 바꾸지 않는다
  *   (기본값에 파라미터를 붙이지 않는 필터 규약과 같다).
  * - 고르면 `replace`로 주소만 바꾼다 — 행을 훑을 때마다 뒤로가기 기록이 쌓이지 않게. 서버를 부르지 않는다(`navigateBoard` —
  *   Next가 `replaceState`의 경로 변경도 라우터에 반영하고, 화면은 보드 그대로다).
@@ -78,6 +83,7 @@ export function useDealSelection({
   deals,
   layouts,
   quiet,
+  lead,
   requested,
   query,
   search,
@@ -94,8 +100,8 @@ export function useDealSelection({
     const keeps = held !== null && held.board === board && (search === "" || held.search === search);
     const kept = keeps ? find(held.id) : undefined;
     if (kept) return kept;
-    return layouts[0]?.ordered[0] ?? quiet[0] ?? null;
-  }, [deals, layouts, quiet, requested, held, board, search]);
+    return lead ?? layouts[0]?.ordered[0] ?? quiet[0] ?? null;
+  }, [deals, layouts, quiet, lead, requested, held, board, search]);
 
   const nextId = selectedDeal?.id ?? null;
   if (nextId === null ? held !== null : held?.id !== nextId || held.board !== board || held.search !== search) {

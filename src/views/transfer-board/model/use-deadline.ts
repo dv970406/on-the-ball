@@ -14,7 +14,7 @@ const TICK_MS = 1000;
 
 /**
  * 1초 시계 — **화면 안의 카운트다운 전부가 인터벌 하나를 나눠 쓴다.** 보드는 폭에 따라 카운트다운을 두 자리에 둔다
- * (모바일·md의 `BoardHeader`, lg+의 `IndexBand` — 한쪽은 CSS로 가려져 있다). 자리마다 인터벌을 돌리면 같은 일을 두 번 한다.
+ * (lg 미만의 `BoardHeader`, lg+의 `BoardContextLine` — 한쪽은 CSS로 가려져 있다. 시계는 마지막 이틀에만 돈다). 자리마다 인터벌을 돌리면 같은 일을 두 번 한다.
  * 구독자가 없으면 인터벌을 걷는다.
  */
 let timer: number | undefined;
@@ -71,7 +71,7 @@ function createDeadlineClock(closesMs: number, serverNowMs: number | null) {
  *
  * ⚠ **첫 렌더 값은 서버 시각이다.** 서버 스냅샷이 `null`이라 하이드레이션까지는 기준 시각(`serverNowMs ?? useNowMs()` —
  *   `data-and-state.md`)을 그리고, 첫 틱부터는 서버 시계로 옮긴 기기 시계(`createDeadlineClock`)를 쓴다.
- *   둘 다 없으면 `null`을 돌려주고 호출부가 자리끼움(`--일 --:--:--`)을 그린다.
+ *   둘 다 없으면 `null`을 돌려주고 호출부는 아무것도 그리지 않는다.
  * ⚠ `Date.now()`는 **인터벌·구독 안에서만** 읽는다(`react-hooks/purity`). 렌더가 시계를 읽으면 서버·클라 출력이 갈린다.
  * ⚠ **마감에 닿으면 `"closed"`이고 시계를 멈춘다** — 마감을 넘긴 틱에서 이 구독이 스스로 풀린다(구독자가 없으면 인터벌도
  *   걷힌다). 시계가 마지막 값(마감 뒤 시각)을 들고 있어 `"closed"`가 유지된다. 이미 지난 마감은 처음부터 구독하지 않는다.
