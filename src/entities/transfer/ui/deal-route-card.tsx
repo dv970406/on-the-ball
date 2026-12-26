@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 import { Icon } from "@/shared/ui";
 import { dealFormLabel, isLoanForm, loanNote } from "../lib/deal-form";
-import { destinationClubs, routeLabels } from "../lib/route-label";
+import { CLUB_LIST_LIMIT, destinationClubs, routeLabels } from "../lib/route-label";
 import type { TransferClub, TransferDeal } from "../model/types";
 import { TransferCrest } from "./transfer-crest";
 
@@ -20,7 +20,7 @@ function RouteCell({
   club: TransferClub | null;
   /** 칸에 쓸 글자 — 구단이 없을 때의 문구(`FA`·`미확인`·`미정`)까지 `routeLabels`가 정한다. 구단이 여럿이면 쓰지 않는다(아래) */
   text: string;
-  /** 행선지 칸의 구단들 — 둘 이상이면 한 줄에 하나씩 전부 적는다(여러 구단이 노리는 루머) */
+  /** 행선지 칸의 구단들 — 둘 이상이면 한 줄에 하나씩 `CLUB_LIST_LIMIT`곳까지 적는다(여러 구단이 노리는 루머) */
   clubs?: TransferClub[];
   /** 칸 아래 한 줄 — 보유 구단(FROM) 칸의 "○○ 임대 중"(`loanNote`). 세 번째 칸을 만들지 않는다 */
   note?: string | null;
@@ -34,11 +34,11 @@ function RouteCell({
       </span>
       {listed ? (
         // 여러 구단이 노리는 루머 — 목록·카드는 `routeLabels`가 `외 N`으로 접지만 이 카드는 폭을 이름에 전부 내줄 수 있는
-        // 자리라 **전부** 적는다. 다만 `·`로 이어 흘리면 어디서 한 구단이 끝나는지 읽기 어렵고 겹친 엠블럼이 그 덩어리
+        // 자리라 `CLUB_LIST_LIMIT`곳까지 정식명으로 적는다. 다만 `·`로 이어 흘리면 어디서 한 구단이 끝나는지 읽기 어렵고 겹친 엠블럼이 그 덩어리
         // 가운데 떠 FROM 칸과 줄이 어긋났다 → 한 줄에 엠블럼 하나 + 이름 하나. 첫 줄이 FROM 칸의 구단 줄과 같은 높이에 놓인다.
         // ⚠ 리그 줄을 두지 않는다 — 구단마다 리그가 다를 수 있어 첫 구단의 리그만 적으면 나머지도 그 리그인 것처럼 읽힌다.
         <ul className="mt-2 flex flex-col gap-1.5">
-          {listed.map((c) => (
+          {listed.slice(0, CLUB_LIST_LIMIT).map((c) => (
             <li
               key={c.code}
               className="flex min-w-0 items-center gap-2 text-[14px] font-medium leading-[1.3] tracking-[-0.3px] text-ink"
@@ -48,6 +48,9 @@ function RouteCell({
               <span className="line-clamp-2 break-keep">{c.name}</span>
             </li>
           ))}
+          {listed.length > CLUB_LIST_LIMIT && (
+            <li className="text-[12px] text-ink-mute">외 {listed.length - CLUB_LIST_LIMIT}곳</li>
+          )}
         </ul>
       ) : (
         <>
