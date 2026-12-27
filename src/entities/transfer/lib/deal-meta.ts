@@ -69,7 +69,7 @@ export function dealMetaDescription(deal: TransferDeal, reports: TransferReport[
  * 딜 카드 이미지 — 딜 상세 세그먼트의 `opengraph-image.tsx`가 그리는 그림을 **다른 세그먼트가** 가리킬 때 쓴다.
  *
  * ⚠ 딜 상세 자신은 이것을 쓰지 않는다 — 그 세그먼트의 메타데이터에 `images`를 적으면 같은 폴더의 파일 컨벤션을 이겨
- *   카드 대신 이 값이 나간다(`nextjs.md`). 파일 컨벤션이 붙이는 해시 쿼리(`?…`)는 캐시 무효화용이라 없어도 같은 그림이다.
+ *   카드 대신 이 값이 나간다(`seo.md`). 파일 컨벤션이 붙이는 해시 쿼리(`?…`)는 캐시 무효화용이라 없어도 같은 그림이다.
  * ⚠ 주소가 그 파일의 위치에서 나온다 — 파일을 옮기거나 이름을 바꾸면 여기도 함께 바꾼다(빌드는 잡지 못하고 공유 카드만 깨진다).
  */
 export function dealCardImage(dealId: number) {

@@ -88,7 +88,7 @@ export function useRedirectAfterSignIn(status: SessionStatus) {
     if (status !== "authenticated") return;
     // 로그인 완료를 여기서 센다 — 로그인 화면에서 세션이 서는 순간이 이 effect 하나로 모인다(위 주석).
     // ⚠ 프로바이더에서 돌아온 경우만 센다 — 이미 로그인한 사용자가 이 화면을 열어도 같은 effect가 돌지만 그건 로그인이
-    //   아니다(일어난 일만 센다 — `nextjs.md` 분석 절). 프로바이더는 `useSessionSync`가 같은 인증 이벤트에서 먼저
+    //   아니다(일어난 일만 센다 — `seo.md` 분석 절). 프로바이더는 `useSessionSync`가 같은 인증 이벤트에서 먼저
     //   적어 둔 값이다.
     if (returnedFromProvider.current) track("login", { method: readLastAuthProvider() ?? "unknown" });
     const next = new URLSearchParams(window.location.search).get("next");

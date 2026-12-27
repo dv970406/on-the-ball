@@ -60,7 +60,7 @@ async function fetchSharedDeal(
 /**
  * 보드의 메타데이터 — 평소엔 목록의 것이고, **주소에 딜이 실리면(`?deal=<id>`) 공유 카드만 그 딜의 것**이다.
  *
- * 넓은 화면에서 고른 딜은 상세 경로로 실리지만(`nextjs.md` 2분할 절), `?deal=` 형태가 로그인 복귀 주소이고 그 전에 공유된
+ * 넓은 화면에서 고른 딜은 상세 경로로 실리지만(`board.md` 2분할 절), `?deal=` 형태가 로그인 복귀 주소이고 그 전에 공유된
  * 링크가 남아 있다 — 목록의 공통 카드가 나가면 받는 사람은 무슨 딜인지 알 수 없다. 그래서 상세와 같은 제목·설명·카드 이미지를 싣는다.
  * ⚠ **`<title>`·`description`·canonical은 목록의 것 그대로다.** 화면 안에서 다른 딜을 고르면 주소만 바뀌고 메타데이터는
  *   다시 만들어지지 않아 탭 제목이 처음 딜에 굳는다. 검색에는 canonical(`/transfers`)이 대표다.
@@ -81,7 +81,7 @@ export async function generateMetadata(props: PageProps<"/transfers">): Promise<
 }
 
 interface TransferBoard {
-  /** 프리페치 결과 — 실패하면 undefined를 넘겨 클라이언트 조회로 폴백한다(nextjs.md) */
+  /** 프리페치 결과 — 실패하면 undefined를 넘겨 클라이언트 조회로 폴백한다(server-data.md) */
   deals?: TransferDealListItem[];
   /**
    * 내 응원 구단 — 보드의 구단 칩 순서가 이 값을 본다. 로그인 사용자에게만 읽고, 비로그인·조회 실패면 `undefined`다
@@ -97,7 +97,7 @@ interface TransferBoard {
   nowMs: number;
   /**
    * 보드 범위 시작(ISO) — 쿼리 키와 조회 조건이 **같은 문자열**을 본다.
-   * ⚠ **분 단위로 내린다.** ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다(`nextjs.md`).
+   * ⚠ **분 단위로 내린다.** ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다(`server-data.md`).
    *   지금 값은 직전 창의 마감 시각(분 단위)이라 내릴 것이 없지만, 호출부가 그 규약을 진다.
    */
   scopeStartIso: string;
@@ -132,7 +132,7 @@ const fetchTransferBoard = cache(async (): Promise<TransferBoard> => {
     //   하이드레이션 직후 목록이 재배열된다.
     // ⚠ 응원 구단은 **세션이 있을 때만** 읽는다 — 익명에는 그 표의 SELECT grant가 없고(42501), 익명 경로의
     //   조회는 Data Cache를 타므로 사용자별 값을 실으면 안 된다. 칩 순서를 서버가 그려야 하이드레이션 뒤에 칩이
-    //   자리를 바꾸지 않는다(`nextjs.md` "사용자별 상태도 끝까지 서버가 그린다").
+    //   자리를 바꾸지 않는다(`server-data.md` "사용자별 상태도 끝까지 서버가 그린다").
     const [auth, dealsResult, followsResult] = await Promise.all([
       signedIn ? supabase.auth.getClaims() : null,
       buildDealListQuery(supabase, scopeStartIso),

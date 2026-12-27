@@ -57,7 +57,7 @@ interface WriteCommentInput {
  * 댓글·답글 작성.
  *
  * ⚠ 무효화 Promise를 **반환한다** — 리페치 완료까지 `isPending`이 유지되어 입력창이 비워지기 전
- *   재클릭으로 중복 등록되는 레이스를 막는다(낙관적 업데이트가 없는 행 생성 — `data-and-state.md` 표).
+ *   재클릭으로 중복 등록되는 레이스를 막는다(낙관적 업데이트가 없는 행 생성 — `mutations.md` 표).
  *   그 대가로 호출부의 per-call `onSuccess`는 **리페치가 끝난 뒤** 돈다 — 입력창은 호출부가
  *   제출 즉시 비워야 한다(`use-comment-composer`).
  * ⚠ 무효화는 **그 딜의 모든 사용자 스코프**를 잡는다(`commentKeys.deal`) — 로그인 직후 옛 스코프가

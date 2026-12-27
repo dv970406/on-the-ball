@@ -52,7 +52,7 @@ export function ProfileView({
   const link = useLinkReturn(linkPending, errorKind, errorCode, errorDescription);
   /**
    * ⚠ 중복 실행 가드를 두지 않는다 — 로그아웃은 행을 남기지도 지우지도 않아 연타해도
-   *   결과가 같다(`data-and-state.md`의 가드 판정 기준). `disabled`로 족하다.
+   *   결과가 같다(`mutations.md`의 가드 판정 기준). `disabled`로 족하다.
    * ⚠ **성공 후 이동을 여기서 하지 않는다.** 이 화면은 `AuthRequired` 아래라 세션이 사라지는
    *   순간 가드가 목적지를 정한다(직접 로그아웃이면 목록) — 여기서 `router.replace`를 걸면
    *   두 이동이 경합한다. 사유는 `entities/session`의 `lib/sign-out-intent` 주석.

@@ -12,7 +12,7 @@ export const ROUTES = {
   transferList: "/transfers",
   transfer: (id: number | string) => `/transfers/${id}`,
   /**
-   * 구단별 이적시장 — 5대 리그 구단 목록과 구단 하나의 영입·방출 소식. 검색 착지점(path 분류 — `nextjs.md` 필터 절)이다.
+   * 구단별 이적시장 — 5대 리그 구단 목록과 구단 하나의 영입·방출 소식. 검색 착지점(path 분류 — `board.md` 필터 절)이다.
    * ⚠ 정적 세그먼트(`club`)를 끼운다 — 딜 상세(`/transfers/[id]`)와 같은 깊이에 슬러그를 두지 않는다.
    * ⚠ 주소는 영구 계약이다 — 코드는 `transfer_club.code`(엠블럼 파일명과 같은 슬러그)다. 코드를 바꾸면 이 주소가 깨진다.
    */

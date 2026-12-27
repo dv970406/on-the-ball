@@ -84,7 +84,7 @@ export async function generateMetadata(props: PageProps<"/transfers/daily/[date]
   return {
     ...pageMetadata({ title, description, path: ROUTES.transferDay(date) }),
     // ⚠ 소식이 아직 없는 오늘은 색인하지 않는다 — 빈 화면이 그 날의 검색 결과로 굳지 않게. 소식이 들어오면 다음 크롤이 색인한다.
-    //   canonical은 자기 자신이라 `noindex`와 상충하지 않는다(상충은 canonical이 다른 주소를 가리킬 때다 — `nextjs.md` 필터 절).
+    //   canonical은 자기 자신이라 `noindex`와 상충하지 않는다(상충은 canonical이 다른 주소를 가리킬 때다 — `board.md` 필터 절).
     ...(head.day.entries.length === 0 ? { robots: { index: false, follow: true } } : {}),
   };
 }

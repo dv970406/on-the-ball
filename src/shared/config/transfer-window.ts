@@ -87,7 +87,7 @@ export function boardScopeStartMs(nowMs: number): number {
 /**
  * 보드 범위 시작(ISO, **분 단위로 내린 값**) — 쿼리 키와 조회 조건이 같은 문자열을 본다.
  * 보드와 구단 화면이 같은 키로 캐시를 함께 쓰므로 두 page가 이 함수 하나로 만든다.
- * ⚠ ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다(`nextjs.md` — 지금 값은 분 단위인 창 마감 시각이라 내릴 것이 없지만 이 함수가 그 규약을 진다).
+ * ⚠ ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다(`server-data.md` — 지금 값은 분 단위인 창 마감 시각이라 내릴 것이 없지만 이 함수가 그 규약을 진다).
  */
 export function boardScopeStartIso(nowMs: number): string {
   return new Date(Math.floor(boardScopeStartMs(nowMs) / 60_000) * 60_000).toISOString();

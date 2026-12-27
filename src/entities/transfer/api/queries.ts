@@ -37,7 +37,7 @@ import {
  *
  * ⚠ **`initialDataUpdatedAt`을 빼지 않는다.** 넣지 않으면 initialData가 **지금 받은 것**으로 취급되는데,
  *   뒤로가기는 Next가 보관한 옛 서버 페이로드를 되살린다 — 그 옛 데이터가 신선한 것으로 캐시에 앉아
- *   staleTime 동안 다시 받지 않았다(`useCommentListQuery`와 같은 사고 — `nextjs.md`의 서버 프리페치 절).
+ *   staleTime 동안 다시 받지 않았다(`useCommentListQuery`와 같은 사고 — `server-data.md`의 서버 프리페치 절).
  *   호출부는 서버 시각을 기기 시계로 옮겨 넣는다(`serverToClientTime`).
  */
 interface PrefetchFreshness {
@@ -120,7 +120,7 @@ interface UseSeededDealListQueryArgs {
  * 서버 프리페치로 시드한 딜 목록 — 보드(전부)와 구단 화면(그 구단만)이 키는 달라도 시드 규칙은 하나다.
  *
  * ⚠ 서버가 다른 사용자로 읽은 목록은 캐시에 넣지 않고 관심 표시를 지운 사본을 자리 표시로만 쓴다 — 넣으면 옛 사용자의 관심 표시가 새 키에
- *   앉는다(`nextjs.md` 서버 프리페치 절).
+ *   앉는다(`server-data.md` 서버 프리페치 절).
  * ⚠ 프리페치가 있으면 복원을 기다리지 않는다 — 기다리면 서버가 그린 HTML을 스켈레톤이 덮는다.
  */
 export function useSeededDealListQuery({
@@ -268,7 +268,7 @@ interface UseFollowedClubsQueryArgs extends PrefetchFreshness {
  *
  * ⚠ `userId`를 인자로 받는다 — entities끼리는 import할 수 없어 세션을 아는 상위 레이어가 넘긴다(`useProfileQuery`와 같다).
  * ⚠ 보드는 이 값으로 구단 칩의 순서를 정한다 → 클라이언트에서만 받으면 하이드레이션 뒤에 칩이 자리를 바꾼다.
- *   그래서 보드 page가 쿠키 세션으로 함께 읽어 `initialData`로 내린다(`nextjs.md` "사용자별 상태도 끝까지 서버가 그린다").
+ *   그래서 보드 page가 쿠키 세션으로 함께 읽어 `initialData`로 내린다(`server-data.md` "사용자별 상태도 끝까지 서버가 그린다").
  */
 export function useFollowedClubsQuery({
   userId,

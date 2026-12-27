@@ -549,6 +549,10 @@ const DOC_FILES = [
   ...readdirSync(p("docs/conventions"))
     .filter((f) => f.endsWith(".md"))
     .map((f) => `docs/conventions/${f}`),
+  // 파일을 열 때 읽을 문서를 알려 주는 경로별 규칙 — 문서 이름을 바꾸면 여기가 조용히 끊긴다
+  ...readdirSync(p(".claude/rules"))
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => `.claude/rules/${f}`),
 ];
 
 /** 백틱 토큰 중 **경로꼴**만 판정한다. 라우트 문자열·Tailwind 유틸·SQL 식별자는 대상이 아니다. */

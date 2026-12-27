@@ -98,7 +98,7 @@ export function useUpdateNickname(userId: string | undefined) {
     /**
      * 무효화 Promise를 **반환한다** — 낙관적 업데이트가 없으므로, 리페치가 끝날 때까지
      * isPending을 유지해 저장 직후 재클릭으로 중복 요청이 나가는 것을 막는다
-     * (data-and-state.md의 표 참고).
+     * (mutations.md의 표 참고).
      *
      * 무효화 대상은 `invalidateProfileConsumers`가 단독으로 갖는다(아바타 훅과 같은 목록).
      */

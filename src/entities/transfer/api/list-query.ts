@@ -41,7 +41,7 @@ import { parseTransferClub } from "../lib/league";
  * ⚠ **범위 시작을 인자로 받는다.** 값은 `boardScopeStartMs(nowMs)`(`@/shared/config`)를
  *   ISO로 만든 것인데, 안에서 시계를 읽으면 훅과 서버가 다른 순간을 보게 된다. ⚠ 서버는
  *   그 값을 **분 단위로 내려서** 넘긴다 — ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다
- *   (`nextjs.md` "요청 시각을 조회 조건에 그대로 싣지 않는다").
+ *   (`server-data.md` "요청 시각을 조회 조건에 그대로 싣지 않는다").
  * ⚠ **직전 창에서 결과가 난 딜(`settled_at`이 범위 시작 이전)은 뺀다** — 마감 뒤의 후속 기사 하나가 지난 창의 오피셜을 다음 창 보드에
  *   올린다. 같은 선수의 새 이적이 시작되면 파생이 결과 시각을 비우므로 그때 다시 실린다. 사이트맵도 같은 조건이다(`app/sitemap.ts`).
  * ⚠ **최신 보도 임베딩의 정렬·상한을 여기서 건다.** select 문자열에는 임베딩 정렬을 적을 수
@@ -142,7 +142,7 @@ export function buildReportsQuery(supabase: SupabaseClient<Database>, dealId: nu
  * 하루(한국 시각)의 보도 — 딜에 묶인 것만, 최신순. 상한보다 **한 건 더** 받아 잘림을 정확히 판정한다(`buildTransferDay`).
  *
  * ⚠ 경계는 인자로 받는다(`parseKstDateKey`의 시작·끝 — 하루의 자정이라 분 단위보다 거칠다). 안에서 시계를 읽지 않는다 —
- *   조건이 요청마다 달라지면 익명 Data Cache가 매번 미스다(`nextjs.md` "요청 시각을 조회 조건에 그대로 싣지 않는다").
+ *   조건이 요청마다 달라지면 익명 Data Cache가 매번 미스다(`server-data.md` "요청 시각을 조회 조건에 그대로 싣지 않는다").
  * ⚠ `deal_id`가 있는 보도만 — 딜에 묶이지 않은 보도(이동 아님·판정 전·같은 보도의 사본)는 보드에 없는 소식이다.
  */
 export function buildDayReportsQuery(supabase: SupabaseClient<Database>, startIso: string, endIso: string) {

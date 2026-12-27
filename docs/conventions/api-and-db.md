@@ -65,7 +65,7 @@ profiles
 
 ⚠ **개명은 URL을 보고 결정한다.** 자기 경로를 갖지 않는 테이블은 언제든 고칠 수 있지만,
 `/transfers`처럼 사이트맵에 실린 경로를 낳는 이름은 **영구 계약**이라 그 비용이 이름의
-정확도를 넘어선다(`nextjs.md`).
+정확도를 넘어선다(`board.md`).
 
 ## 열거값은 **enum**으로 둔다 — lookup 테이블이 아니라
 
@@ -768,7 +768,7 @@ create trigger child_touch_updated_at
 규칙이 WHEN으로 좁히는 이유는 "수정됨" 표시가 특정 컬럼에 걸려 있어서인데, 이 두 테이블은
 쓰기가 파생 스크립트(service_role) 하나뿐이라 그 계약 자체가 없다 — `updated_at`은 "파생 값이
 마지막으로 바뀐 시각"이면 충분하고(파생기는 값이 바뀐 행만 쓴다 — `transfer-pipeline.md`), 화면·사이트맵도 이 컬럼을 읽지 않는다(이적 딜의 lastModified는
-`updated_at`이 아니라 `latest_reported_at`이다 — 사유는 `nextjs.md`의 sitemap 절).
+`updated_at`이 아니라 `latest_reported_at`이다 — 사유는 `seo.md`의 sitemap 절).
 
 ## 소프트 삭제
 

@@ -64,13 +64,13 @@ interface DuplicateGuard {
  * };
  * ```
  *
- * 어느 뮤테이션에 두는지는 `docs/conventions/data-and-state.md`의 표가 정한다
+ * 어느 뮤테이션에 두는지는 `docs/conventions/mutations.md`의 표가 정한다
  * (판단 기준: "연타하면 되돌릴 수 없는 결과가 남는가").
  *
  * ⚠ 여러 행을 동시에 다루는 화면(목록의 항목별 삭제)은 boolean 하나로 부족하다 —
  *   가드가 키를 받아야 한다. 그 변형은 렌더 표시용 상태를 함께 갖기 때문에 **형태가 달라**
  *   이 훅에 합치지 않는다 — 그 형태는 `useItemGuard`가 따로 갖는다(`run(id, task)`·`isBusy(id)`,
- *   `docs/conventions/data-and-state.md`).
+ *   `docs/conventions/mutations.md`).
  */
 export function useDuplicateGuard({ status, submittedAt }: GuardedMutation): DuplicateGuard {
   const lockedRef = useRef(false);

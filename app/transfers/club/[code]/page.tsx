@@ -85,7 +85,7 @@ const fetchClubHead = cache(async (code: string): Promise<ClubHead> => {
 });
 
 /**
- * 구단 화면의 설명 — 이번 창의 영입·방출 건수와 영입 쪽 선수 몇 명. 화면이 그리는 값으로 만든다(`nextjs.md` 메타데이터 절).
+ * 구단 화면의 설명 — 이번 창의 영입·방출 건수와 영입 쪽 선수 몇 명. 화면이 그리는 값으로 만든다(`seo.md` 메타데이터 절).
  * ⚠ 120자에서 자른다(`clamp` — 코드포인트 단위).
  */
 function clubDescription(club: TransferClub, deals: TransferDealListItem[] | undefined, windowLabel: string): string {
@@ -115,7 +115,7 @@ export async function generateMetadata(props: PageProps<"/transfers/club/[code]"
 
 /**
  * ⚠ 코드는 `parseTransferClub`로만 판정한다(보드의 `?club=`과 같은 형식 판정) — 형식이 틀리면 조회 없이 404다.
- *   path의 모르는 슬러그는 404다(query의 모르는 값은 기본값으로 폴백하지만 — `nextjs.md` 필터 절).
+ *   path의 모르는 슬러그는 404다(query의 모르는 값은 기본값으로 폴백하지만 — `board.md` 필터 절).
  * ⚠ `notFound()`는 `Page`에서 부른다 — `generateMetadata`에서 부르면 응답이 200으로 나간다.
  * ⚠ 이 라우트는 동적(`ƒ`)이다 — 쿠키(`hasSessionCookie`)를 읽는다.
  */

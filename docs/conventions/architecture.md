@@ -44,12 +44,11 @@ shared ← entities ← features ← widgets ← views
 
 `@/shared/ui` 배럴은 **루트 layout이 마운트하는 `AppProviders`가 `ToastViewport` 하나 때문에 이미 타고 있다.** 그래서 이 배럴이 재export하는 모듈 중 털리지 않는 것이 생기면 그것을 쓰지 않는 화면까지 포함해 **전 라우트의 초기 JS에 들어간다.**
 
-실제로 그런 일이 있었다 — 서드파티 렌더러를 끌고 온 모듈 하나가 그것을 쓰지 않는 로그인·404 화면에까지 실려 초기 JS가 **43.6KB(gzip) 부풀어 있었다.** 원인은 배럴이 아니라 **`package.json`에 `sideEffects` 선언이 없던 것**이었다(반사실 빌드로 실측: 배럴을 그대로 둔 채 선언만 추가하니 `/sign-in`이 332.5KB → 290KB로 떨어지고 그 모듈은 쓰는 라우트 하나에만 남았다).
+`package.json`에 `sideEffects` 선언이 없으면 번들러는 **서드파티 의존을 끌고 있는 모듈**의 순수성을 증명하지 못해 남긴다 — 렌더러 하나가 그것을 쓰지 않는 로그인·404 화면의 초기 JS까지 43.6KB(gzip) 늘렸고, 배럴을 그대로 둔 채 선언만 추가하니 사라졌다(실측). 순수한 모듈은 선언이 없어도 털린다.
 
-- **순수한 모듈은 선언이 없어도 털린다.** 미사용 v1 컴포넌트는 선언 전에도 프로덕션 청크에 0건이었다. 문제가 된 것은 **서드파티 의존을 끌고 있어 번들러가 순수성을 증명하지 못한** 모듈 하나뿐이었다.
-- 그러므로 **무거운 모듈이 생겼다고 배럴에서 빼지 않는다.** 먼저 `sideEffects`가 선언돼 있는지 보고, 그래도 남으면 그때 FSD가 권하는 형태(`shared/ui`·`shared/lib`를 컴포넌트별 index로 쪼개기)를 검토한다 — deep import를 여는 것은 **공개 API 규칙 위반**이다(FSD: "Modules outside of this slice/segment can only reference the public API").
+- **무거운 모듈이 생겼다고 배럴에서 빼지 않는다.** 먼저 `sideEffects`가 선언돼 있는지 보고, 그래도 남으면 그때 FSD가 권하는 형태(`shared/ui`·`shared/lib`를 컴포넌트별 index로 쪼개기)를 검토한다 — deep import를 여는 것은 **공개 API 규칙 위반**이다(FSD: "Modules outside of this slice/segment can only reference the public API").
 
-⚠ **`sideEffects`는 번들러에 대한 약속이다.** 지금 이 프로젝트에서 import 시점 부작용은 `globals.css` 두 곳뿐이라 `["*.css"]`로 선언했다. 앞으로 **import만으로 무언가를 등록하는 모듈**(폴리필·전역 초기화·analytics 부트스트랩)을 추가하면, 아무도 그 export를 쓰지 않을 때 **조용히 통째로 삭제된다.** 그런 모듈이 생기면 목록에 함께 적는다.
+⚠ **`sideEffects`는 번들러에 대한 약속이다.** import 시점 부작용이 있는 파일만 `["*.css"]`처럼 적는다. **import만으로 무언가를 등록하는 모듈**(폴리필·전역 초기화·analytics 부트스트랩)을 추가하면, 아무도 그 export를 쓰지 않을 때 **조용히 통째로 삭제된다.** 그런 모듈이 생기면 목록에 함께 적는다.
 
 ## 서버/클라이언트 경계 (배럴이 담당)
 
@@ -62,7 +61,7 @@ shared ← entities ← features ← widgets ← views
   - `@/shared/ui`도 같다 — 배럴이 클라이언트 컴포넌트를 담으므로, 서버 page가 **렌더가 아니라 값으로** 써야 하는 서버 안전 모듈이 생기면 직접 경로로 가져가고 그 경로를 `check:conventions`의 `DEEP_IMPORT_ALLOWED`에 함께 적는다.
   - ⚠ **`"use client"`를 붙이지 않은 `shared/ui` 컴포넌트도 서버 소비자다.** 배럴을 거치면 서버 렌더 여지를 잃는다 — `empty-state`·`avatar`·`pill`·`skeleton`과 클래스 함수들(`button-class`·`chip-class`)이 `@/shared/lib/cn` 직접 경로를 쓰는 이유다(사유는 `empty-state.tsx` 주석에).
 - `@/entities/profile` — `"use client"` 쿼리 훅 포함. **서버는 `model/types`·`api/mappers`를 직접 import**(이 두 접미사는 모든 엔티티에 공통으로 열려 있다).
-- `@/entities/transfer` — `"use client"` 쿼리 훅·UI 포함. **서버는 `model/types`·`api/mappers`·`api/list-query`·`lib/stage`·`lib/route-label`·`lib/player-name`·`lib/fee`·`lib/deal-form`·`lib/deal-meta`·`lib/league`·`lib/club-deals`를 직접 import** — 각 모듈을 어느 서버 라우트가 무엇에 쓰는지는 `reuse.md`의 `@/entities/transfer` 절과 `nextjs.md`의 메타데이터·딜 카드 절이 갖는다. 원칙은 하나다: 서버가 만드는 제목·설명·카드·건수는 **화면과 같은 함수**로 만든다.
+- `@/entities/transfer` — `"use client"` 쿼리 훅·UI 포함. **서버는 `model/types`·`api/mappers`·`api/list-query`·`lib/stage`·`lib/route-label`·`lib/player-name`·`lib/fee`·`lib/deal-form`·`lib/deal-meta`·`lib/league`·`lib/club-deals`를 직접 import** — 각 모듈을 어느 서버 라우트가 무엇에 쓰는지는 `reuse.md`의 `@/entities/transfer` 절과 `seo.md`의 메타데이터·딜 카드 절이 갖는다. 원칙은 하나다: 서버가 만드는 제목·설명·카드·건수는 **화면과 같은 함수**로 만든다.
   ⚠ 직접 경로는 **서버 소비자의 것이다.** 훅(`memo`·`useMemo` 포함)을 쓰는 화면 조각은 서버에서 렌더되지 않으므로 `"use client"`를 달고 배럴로 가져온다 — 지시어 없이 직접 경로를 쓰면 클라이언트 모듈인데도 `check:conventions`의 `deep-import-client`를 비켜 간다. 필요한 값이 배럴에 없으면 배럴로 올린다(이적 보드의 구간 머리가 상태 톤을 그렇게 쓴다).
 - `@/entities/prediction` — `"use client"` 쿼리 훅 포함. **서버는 `model/types`·`api/mappers`·`api/list-query`를 직접 import** — `app/transfers/[id]/page.tsx`가 성사 예측(집계 + 내 표)을, `app/ranking/page.tsx`가 랭킹을 클라이언트 훅과 같은 조립으로 프리페치한다.
 - `@/entities/comment` — `"use client"` 쿼리 훅 포함. **서버는 `model/types`·`api/mappers`·`api/list-query`를 직접 import** — `app/transfers/[id]/page.tsx`가 댓글을 클라이언트 훅과 같은 조립(`buildCommentListQuery`)·자르기(`buildCommentList`)로 프리페치한다.

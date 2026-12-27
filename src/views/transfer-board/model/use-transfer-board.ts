@@ -102,7 +102,7 @@ export function useTransferBoard({
    * ⚠ **서버가 본 사용자와 지금 사용자가 다르면 서버 목록을 캐시에 넣지 않는다.** 행마다 관심 표시가
    *   붙는 목록이라, 보드를 연 채 로그아웃(다른 탭·세션 부정)하면 새 키(비로그인)에 이전 사용자의
    *   관심 표시가 "신선한" 데이터로 앉는다 — 그때는 관심을 지운 사본을 자리 표시로만 쓰고 새로 받는다
-   *   (`nextjs.md` 서버 프리페치 절 · 상세 댓글의 `ownsPrefetch`와 같은 규약).
+   *   (`server-data.md` 서버 프리페치 절 · 상세 댓글의 `ownsPrefetch`와 같은 규약).
    */
   const dealsQuery = useSeededDealListQuery({
     userId,
@@ -297,7 +297,7 @@ export function useTransferBoard({
     filter: { clubChips, query, watchedCount, showLoanFilter, showClubFilter, isGuest },
     /**
      * 이 보드의 쿼리 스코프(복원 전에는 서버가 본 사용자) — 같은 스코프의 쿼리를 갖는 하위(오른쪽 딜 판)까지 흘려보낸다.
-     * 판이 다른 키로 같은 딜을 찾으면 첫 렌더에 같은 데이터를 한 번 더 받는다(`nextjs.md` 서버 프리페치 절).
+     * 판이 다른 키로 같은 딜을 찾으면 첫 렌더에 같은 데이터를 한 번 더 받는다(`server-data.md` 서버 프리페치 절).
      */
     userId,
   };

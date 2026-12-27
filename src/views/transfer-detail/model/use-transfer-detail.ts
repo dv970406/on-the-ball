@@ -60,7 +60,7 @@ export function useTransferDetail({
 
   /**
    * ⚠ 딜 단건은 `ownsPrefetch`로 가르지 않는다 — 개인화 값이 `isWatched` 하나뿐이고 그 값을 그리는
-   *   `WatchToggle`이 세션으로 3분기한다(`nextjs.md` 서버 프리페치 절의 예외).
+   *   `WatchToggle`이 세션으로 3분기한다(`server-data.md` 서버 프리페치 절의 예외).
    */
   const dealQuery = useTransferDealQuery({
     dealId,
@@ -84,7 +84,7 @@ export function useTransferDetail({
   /**
    * 댓글 — 키가 userId로 스코프된다(내 표 임베딩이 "내 행만"). 딜과 같은 규약이다:
    * ⚠ 복원 전에는 서버가 본 사용자를 키로 쓰고, 프리페치가 있으면 복원을 기다리지 않는다
-   *   (닫아 두면 서버가 그린 댓글을 첫 프레임에 스켈레톤이 덮는다 — `nextjs.md`).
+   *   (닫아 두면 서버가 그린 댓글을 첫 프레임에 스켈레톤이 덮는다 — `server-data.md`).
    */
   /**
    * ⚠ **서버가 본 사용자와 지금 사용자가 다르면 서버 데이터를 캐시에 넣지 않는다.** 상세를 연 채
@@ -134,7 +134,7 @@ export function useTransferDetail({
     },
     /**
      * 보도 타임라인 — 곁다리라 실패해도 본문(선수·경로·이적료)을 가리지 않고 **그 자리에서만** 알린다
-     * (`nextjs.md`의 "곁다리 조회가 실패해도 본문은 그대로 내보낸다").
+     * (`server-data.md`의 "곁다리 조회가 실패해도 본문은 그대로 내보낸다").
      * ⚠ **`undefined`와 `[]`를 접지 않는다.** `undefined`는 "아직 조회하지 않았다 / 실패했다",
      *   `[]`는 "받았는데 보도가 없다"(재파생이 `deal_id`를 되돌린 창)로 뜻이 다르다.
      */

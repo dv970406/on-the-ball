@@ -62,7 +62,7 @@ function rumorHeat(
  *   순서를 그대로 둔다(정렬은 사용자의 뜻이고 열기는 선별 기준이다).
  * - 접힌 것은 들어온 순서(사용자 정렬) 그대로다.
  *
- * 접힌 행도 HTML에는 남긴다(`hidden`) — 색인 화면의 본문 SSR·구간 점프·스크롤 복원이 그대로다(`nextjs.md`의 탭 규약과 같다).
+ * 접힌 행도 HTML에는 남긴다(`hidden`) — 색인 화면의 본문 SSR·구간 점프·스크롤 복원이 그대로다(`server-data.md`의 탭 규약과 같다).
  */
 export function splitHotRumors<
   T extends Pick<TransferDealListItem, "reportCount" | "latestReport" | "latestReportedAt"> & CredibilityDeal,

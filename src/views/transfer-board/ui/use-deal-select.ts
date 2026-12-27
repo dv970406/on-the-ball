@@ -41,7 +41,7 @@ const isShown = (el: Element) => el.getClientRects().length > 0;
 /**
  * 행을 스크롤 영역(`main`) 안에 들인다 — 이미 보이면 그대로, 위로 벗어났으면 위에, 아래로 벗어났으면 아래에 붙인다.
  * ⚠ `scrollIntoView`가 아니라 스크롤 영역의 `scrollTo`다 — `scrollIntoView`는 조상 전부를 스크롤해 `overflow-hidden`인
- *   앱 프레임까지 밀 수 있다(`nextjs.md` 2분할 절).
+ *   앱 프레임까지 밀 수 있다(`board.md` 2분할 절).
  */
 function scrollRowIntoArea(main: HTMLElement, row: HTMLElement) {
   const view = main.getBoundingClientRect();

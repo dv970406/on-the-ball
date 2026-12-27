@@ -40,7 +40,7 @@ type DealHead =
       /**
        * 보도 타임라인(최신순).
        * ⚠ `undefined`(조회 실패)와 `[]`(받았는데 없다)를 가른다 — 곁다리 조회가 실패해도 본문은
-       *   그대로 내보내고 타임라인만 클라이언트 조회로 미룬다(`nextjs.md`).
+       *   그대로 내보내고 타임라인만 클라이언트 조회로 미룬다(`server-data.md`).
        */
       reports: TransferReport[] | undefined;
       /**

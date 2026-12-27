@@ -8,7 +8,7 @@ import { useUpdateNickname, validateNickname } from "@/features/update-profile";
  * 닉네임 편집 폼 — 서버 값과의 동기화, 검증, 제출 경합 처리.
  *
  * ⚠ **동기 가드를 두지 않는다.** 닉네임 UPDATE는 멱등이라 연타해도 행이 늘지 않는다
- *   (`data-and-state.md`의 기준: "되돌릴 수 없는 결과가 남는가"). `isPending` 확인으로 족하다.
+ *   (`mutations.md`의 기준: "되돌릴 수 없는 결과가 남는가"). `isPending` 확인으로 족하다.
  */
 export function useNicknameForm(
   userId: string | undefined,
@@ -68,7 +68,7 @@ export function useNicknameForm(
     setError(undefined);
 
     /**
-     * ⚠ 호출부 `onSuccess`는 훅의 무효화 Promise가 **끝난 뒤에야** 실행된다(data-and-state.md).
+     * ⚠ 호출부 `onSuccess`는 훅의 무효화 Promise가 **끝난 뒤에야** 실행된다(mutations.md).
      *   그 사이 사용자가 이어서 입력했을 수 있으므로, 제출 시점 값과 달라졌으면 덮지 않는다.
      * ⚠ 판정을 클로저 값으로 하지 말 것 — 함수형 업데이트로 **현재 값**과 비교해야 맞는다.
      */

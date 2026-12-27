@@ -128,7 +128,7 @@ async function fetchDeal(dealId: number): Promise<DealCard> {
     }
     return data ? { state: "found", deal: buildDeal(data) } : { state: "missing" };
   } catch (e) {
-    // 프레임워크 제어용 에러는 되던진다(`nextjs.md`)
+    // 프레임워크 제어용 에러는 되던진다(`server-data.md`)
     unstable_rethrow(e);
     console.error("[transfers/[id]/opengraph-image] 딜 조회 실패:", e);
     return { state: "unknown" };

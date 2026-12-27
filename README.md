@@ -26,7 +26,7 @@
 
 > **색인 대상 화면은 전부 SSR**입니다 — 보드와 딜 상세 모두 서버가 딜·보도 타임라인을 조립해
 > 초기 HTML에 담습니다(로그인·프로필처럼 색인하지 않는 화면만 클라이언트 쿼리). 프리페치는
-> 최적화라 실패하면 클라이언트 조회로 폴백합니다 — 자세한 규약은 [`docs/conventions/nextjs.md`](docs/conventions/nextjs.md).
+> 최적화라 실패하면 클라이언트 조회로 폴백합니다 — 자세한 규약은 [`docs/conventions/server-data.md`](docs/conventions/server-data.md).
 
 > 데이터 접근에 Route Handler를 두지 않고 **브라우저가 Supabase를 직접 호출**합니다.
 > 그래서 **RLS와 컬럼 권한이 유일한 방어선**이며, 마이그레이션이 곧 보안 설계입니다 —
@@ -170,7 +170,7 @@ supabase migration list --linked    # ③ Local/Remote 열이 일치하는지 �
 | Framework | Next.js (자동 감지) |
 | Build Command | **기본 `next build`** — ⚠ `build:prod`를 쓰면 안 됩니다(`.env.prod`는 저장소에 없습니다) |
 | Install Command | 자동 (`pnpm-lock.yaml`) |
-| Function Region | **서울(`icn1`)** — `vercel.json`이 정합니다. Supabase 리전과 같아야 서버 조회가 태평양을 왕복하지 않습니다(`docs/conventions/nextjs.md`) |
+| Function Region | **서울(`icn1`)** — `vercel.json`이 정합니다. Supabase 리전과 같아야 서버 조회가 태평양을 왕복하지 않습니다(`docs/conventions/server-data.md`) |
 
 **환경변수는 아래 표가 전부입니다.** 앱에서 `process.env`를 읽는 곳은 `src/shared/config/env.ts` 하나이고,
 운영 스크립트는 `scripts/lib/sync-db.mjs`가 읽습니다(Vercel이 아니라 GitHub Actions 시크릿으로 받습니다).
@@ -193,7 +193,7 @@ supabase migration list --linked    # ③ Local/Remote 열이 일치하는지 �
 
 빌드 로그에서 확인할 것: `/transfers`·`/transfers/[id]`가 **`ƒ`(동적)** 이어야
 합니다. `○`면 `unstable_rethrow` 가드가 `cookies()`의 내부 에러를 삼킨 것입니다
-([`docs/conventions/nextjs.md`](docs/conventions/nextjs.md)).
+([`docs/conventions/server-data.md`](docs/conventions/server-data.md)).
 **`/transfers/club`은 `○` + `30s`가 정상**입니다 — 쿠키를 읽지 않아 통째로 프리렌더되고
 `ANON_REVALIDATE`가 ISR 주기가 됩니다.
 

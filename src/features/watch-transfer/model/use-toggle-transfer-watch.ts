@@ -47,7 +47,7 @@ function withWatched<T extends Pick<TransferDeal, "id" | "isWatched">>(deal: T, 
  *   리페치를 걸면 토글 한 번에 목록 상한(`TRANSFER_DEAL_LIMIT`)만큼의 딜 행 + 임베딩 조회가 나간다. stale로만 찍어 두면 다음
  *   마운트(뒤로가기·탭 전환)에 최신화된다. 상세는 한 건이라 즉시 리페치한다.
  * ⚠ 무효화 Promise를 **반환하지 않는다** — 반환하면 리페치가 끝날 때까지 `isPending`이 유지되는데
- *   화면은 이미 정답을 보여주고 있어 연타만 막혀 반응이 둔해진다(`data-and-state.md` 표).
+ *   화면은 이미 정답을 보여주고 있어 연타만 막혀 반응이 둔해진다(`mutations.md` 표).
  * ⚠ 성공 토스트는 **여기**(훅의 `onSuccess`)가 낸다 — 호출부마다 기억해야 하는 문구는 방어가 아니다.
  */
 export function useToggleTransferWatch() {

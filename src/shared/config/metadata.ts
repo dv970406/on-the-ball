@@ -15,7 +15,7 @@ import { env } from "./env";
  *   `generateMetadata`가 `openGraph`를 직접 반환하는 순간 **통째로 대체되어 이미지가 빠진다**
  *   (실측 — 상세만 이미지 없는 카드로 나갔다). `twitter`도 마찬가지다.
  * ⚠ **딜 상세만 예외다** — 그 세그먼트는 `opengraph-image.tsx`가 딜마다 카드를 그리므로 이 상수를 쓰지 않는다
- *   (메타데이터에 `images`를 적으면 그 값이 파일 컨벤션을 이긴다 — `nextjs.md`). 보드도 주소에 딜이 실리면(`?deal=`)
+ *   (메타데이터에 `images`를 적으면 그 값이 파일 컨벤션을 이긴다 — `seo.md`). 보드도 주소에 딜이 실리면(`?deal=`)
  *   그 딜의 카드를 가리킨다(`dealCardImage`). 그 밖의 세그먼트는 이 공통 이미지다.
  * ⚠ `width`·`height`·`alt`는 **실제 파일과 갈릴 수 있는 값**이다 —
  *   `app/opengraph-image.png`의 치수와 `app/opengraph-image.alt.txt`의 문구를 바꾸면 여기도 함께 고친다.
@@ -70,7 +70,7 @@ export const NOT_FOUND_METADATA: Metadata = { title: NOT_FOUND_TITLE };
  * 색인 대상 화면의 메타데이터 — 제목·설명·canonical·공유 카드(사이트 공통 이미지).
  *
  * `openGraph`·`twitter`는 루트와 병합되지 않고 통째로 대체돼 `OG_SITE`·`OG_IMAGE`·`og:url`을 세그먼트마다 함께 실어야 한다. 하나를 빠뜨려도
- * 빌드는 통과하고 공유 프리뷰에서만 드러나므로 조립을 이 함수 하나가 갖는다. `og:url`은 canonical과 같은 경로다(`nextjs.md` 메타데이터 절).
+ * 빌드는 통과하고 공유 프리뷰에서만 드러나므로 조립을 이 함수 하나가 갖는다. `og:url`은 canonical과 같은 경로다(`seo.md` 메타데이터 절).
  * ⚠ 딜 상세·보드의 `?deal=`은 이 함수를 쓰지 않는다 — 딜마다 그린 카드를 내므로 `dealShareCard`(`entities/transfer/lib/deal-meta.ts`)다.
  */
 export function pageMetadata({ title, description, path }: { title: string; description: string; path: string }): Metadata {

@@ -28,7 +28,7 @@ interface ClubPickerSheetProps {
  *   비선택은 같은 폭의 빈칸. 체크 아이콘은 `aria-hidden`이라 sr-only "(선택됨)"을 함께 둔다.
  * ⚠ 두 조회가 **모두** 와야 줄을 그린다 — 내 응원 구단을 모르는 채로 줄을 누르면 "지금 상태"를 틀리게 넘긴다.
  * ⚠ **"지금 상태"를 prop만으로 판정하지 않는다.** 낙관적 갱신은 캐시를 곧바로 고치지만 이 컴포넌트의 값은 다음 렌더에야
- *   바뀌어, 그 사이의 두 번째 탭은 옛 값을 읽고 같은 방향 요청을 또 보낸다(`data-and-state.md` "같은 tick의 연타").
+ *   바뀌어, 그 사이의 두 번째 탭은 옛 값을 읽고 같은 방향 요청을 또 보낸다(`mutations.md` "같은 tick의 연타").
  *   마지막으로 요청한 상태를 ref에 동기로 적어 두고, 캐시가 따라오면 비운다.
  */
 export function ClubPickerSheet({ open, onClose, userId }: ClubPickerSheetProps) {

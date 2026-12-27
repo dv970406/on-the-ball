@@ -10,7 +10,7 @@ import { SERVER_QUERY_TIMEOUT_MS, withoutQueryRetry } from "./server-timeout";
  * 약속하면 같은 목록이 어느 캐시를 거쳤느냐에 따라 다르게 보인다.
  *
  * ⚠ 여기에 Next Router Cache(`staleTimes.dynamic`)를 합류시키지 않는다 — 그건 URL로만 키가
- *   잡혀 세션 데이터가 샌다(`nextjs.md`의 "Router Cache는 열지 않는다").
+ *   잡혀 세션 데이터가 샌다(`server-data.md`의 "Router Cache는 열지 않는다").
  */
 export const ANON_REVALIDATE = SHARED_DATA_TTL_SECONDS;
 
@@ -56,7 +56,7 @@ export function createSupabaseAnonClient(): SupabaseClient<Database> | null {
     global: {
       // Next가 패치한 전역 fetch가 `next.revalidate`를 읽어 Data Cache에 태운다.
       // ⚠ 키는 URL·메서드·헤더·본문이다 — 요청마다 바뀌는 값(ms 시각)을 조회 조건에 실으면
-      //   그 조회만 매번 미스가 되고 엔트리가 요청 수만큼 쌓인다(`nextjs.md`).
+      //   그 조회만 매번 미스가 되고 엔트리가 요청 수만큼 쌓인다(`server-data.md`).
       fetch: (input, init) => {
         const headers = new Headers(init?.headers);
         headers.set("x-cache-window", cacheWindow());

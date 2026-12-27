@@ -333,7 +333,7 @@ export function buildDealListItem(row: DealListSelectRow): TransferDealListItem 
  * 목록에서 **내 관심 표시만** 지운다 — 다른 사용자로 그린 목록을 잠시 보여 줄 때 쓴다.
  *
  * ⚠ 개인화가 항목마다 흩어진 목록이라, 서버가 본 사용자와 지금 사용자가 다르면 서버 목록을 그대로
- *   캐시에 넣지 않는다(`nextjs.md` 서버 프리페치 절) — 이 사본을 자리 표시로만 쓰고 새로 받는다.
+ *   캐시에 넣지 않는다(`server-data.md` 서버 프리페치 절) — 이 사본을 자리 표시로만 쓰고 새로 받는다.
  *   댓글의 `withoutMyVotes`와 같은 자리다.
  */
 export function withoutWatches(deals: TransferDealListItem[]): TransferDealListItem[] {
@@ -447,7 +447,7 @@ export function buildDaySummaries(
 
 /**
  * 사이트맵의 딜 행 — 상세 URL과 그 lastModified, 구단 화면의 lastModified를 세는 데 쓴다(구단 화면과 같은 `clubDealSide` 판정에 넘긴다).
- * ⚠ `latest_reported_at`이 lastModified다 — `updated_at`은 파생 컬럼 아무것이나 바뀐 시각이다(`nextjs.md` 사이트맵 절).
+ * ⚠ `latest_reported_at`이 lastModified다 — `updated_at`은 파생 컬럼 아무것이나 바뀐 시각이다(`seo.md` 사이트맵 절).
  */
 export const SITEMAP_DEAL_SELECT =
   `id, latest_reported_at, settled_at, stage, from_club_code, to_club_code, loan_club_code, transfer_deal_suitor(club_code)` as const;

@@ -39,7 +39,7 @@ export function WatchToggle({ dealId, watched, onSignInRequired }: WatchTogglePr
   // 세션 복원 전 — 누를 수는 없지만 **상태는 그대로 그린다.** `watched`는 서버가 쿠키 세션으로
   // 계산해 내려준 값이라 이미 정답이다(비로그인이면 false). 여기서 `false`로 접어 그리면
   // 관심 중인 사용자에게 첫 프레임이 "담기/secondary"였다가 복원 직후 "빼기/primary"로 바뀌는
-  // 시프트가 난다(`data-and-state.md` — 사용자별 상태도 끝까지 서버가 그린다).
+  // 시프트가 난다(`server-data.md` — 사용자별 상태도 끝까지 서버가 그린다).
   if (status === "loading") {
     return (
       <button

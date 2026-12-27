@@ -36,7 +36,7 @@ interface TransferClubViewProps {
 /**
  * 구단 하나의 이적시장 — 이번 창에 그 구단이 걸린 딜을 영입 · 방출 · 임대로 뛰는 선수로 가른다(`splitClubDeals`).
  *
- * 검색 착지점이다(`/transfers/club/[code]` — 닫힌 분류라 path다, `nextjs.md` 필터 절). 서버가 본문까지 그린다.
+ * 검색 착지점이다(`/transfers/club/[code]` — 닫힌 분류라 path다, `board.md` 필터 절). 서버가 본문까지 그린다.
  * - 구역이 둘 이상이면 **한 번에 한 구역만** 보인다(고르는 줄 — 가린 구역도 HTML에 남는다).
  * - 행은 보드와 같은 `DealRow`다(md+에서는 두 줄 행 — `DealTable` 안에서만 그린다). 구역이 영입·방출이라 상태가 섞인다 →
  *   행마다 상태 칸이 선다(`data-status-head`를 달지 않는다). 구역 제목이 h2, 선수 이름이 h3다(h1은 구단).
@@ -64,7 +64,7 @@ export function TransferClubView({
   const groups = deals.groups;
   /**
    * 고른 구역(영입 · 방출 · 임대로 뛰는 선수) — 고르기 전에는 첫 구역이다(빈 구역은 빠져 있어 값으로 굳히지 않는다:
-   * 낙관적 갱신·재조회로 구역이 늘고 줄 수 있다 — `nextjs.md` 탭 절).
+   * 낙관적 갱신·재조회로 구역이 늘고 줄 수 있다 — `server-data.md` 탭 절).
    */
   const [pickedSide, setPickedSide] = useState<string | null>(null);
   const side = groups?.find((g) => g.side === pickedSide)?.side ?? groups?.[0]?.side;
@@ -166,7 +166,7 @@ export function TransferClubView({
                   {/*
                     구역 고르기 — 영입과 방출을 한 줄로 이어 놓으면 "누가 오는가"를 보려는 사람이 방출까지 훑어야 했다. 한 번에 한
                     구역만 보인다. ⚠ 제자리에서 보이는 구역을 바꾸는 선택 토글이라 `aria-pressed`다(탭 역할은 화살표 키 모델을
-                    약속한다 — `code-quality.md`). ⚠ 가린 구역도 HTML에 남는다(색인 대상 화면 — `nextjs.md`): 조건부 렌더로 빼지 않는다.
+                    약속한다 — `code-quality.md`). ⚠ 가린 구역도 HTML에 남는다(색인 대상 화면 — `server-data.md`): 조건부 렌더로 빼지 않는다.
                     구역이 하나뿐이면 고를 것이 없어 그리지 않고, 그 구역의 제목이 그대로 보인다.
                   */}
                   {tabbed && (

@@ -36,7 +36,7 @@ interface SpotlightProps {
  * ⚠ 카드는 석 장이 상한이다(`SPOTLIGHT_LIMIT`) — 이 구역이 길어지면 목록이 첫 화면 밖으로 밀린다. 전부는 관심 필터·구단 칩이 갖는다.
  * ⚠ 곁의 "관심 딜만 보기"는 필터 링크다(`BoardLink` — 주소만 바꾼다). 비로그인의 "내 소식으로 보기"는 이동이 아니라 로그인
  *   안내를 여는 동작이라 `button`이다.
- * ⚠ 문구는 지금 되는 일만 말한다 — 담거나 응원하면 **여기에 모인다**. 소식을 보내 준다고 쓰지 않는다(`nextjs.md` 홈 화면 앱 절).
+ * ⚠ 문구는 지금 되는 일만 말한다 — 담거나 응원하면 **여기에 모인다**. 소식을 보내 준다고 쓰지 않는다(`seo.md` 홈 화면 앱 절).
  */
 export function Spotlight({ spotlight, nowMs, selectedId, query, watchedCount, isGuest, onSignInRequired }: SpotlightProps) {
   const { mine, entries } = spotlight;
