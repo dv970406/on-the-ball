@@ -5,6 +5,7 @@ import { Camera, LogOut } from "lucide-react";
 import { ROUTES, avatarUrl } from "@/shared/config";
 import { Avatar, Button, EmptyState, Icon, SiteInfoLinks, Skeleton, StaleBanner, TextField } from "@/shared/ui";
 import { BottomTabBar } from "@/widgets/bottom-tab-bar";
+import { InstallGuideSheet } from "@/widgets/install-app";
 import { SubHeader } from "@/widgets/sub-header";
 import { useProfileQuery } from "@/entities/profile";
 import { useSessionStore } from "@/entities/session";
@@ -15,6 +16,7 @@ import { useLinkReturn } from "../model/use-link-return";
 import { useNicknameForm } from "../model/use-nickname-form";
 import { ClubPickerSheet } from "./club-picker-sheet";
 import { FollowedClubs } from "./followed-clubs";
+import { InstallAppSection } from "./install-app-section";
 import { LinkedAccounts } from "./linked-accounts";
 import { PredictionSummary } from "./prediction-summary";
 import { ProfileSection } from "./profile-section";
@@ -60,6 +62,8 @@ export function ProfileView({
   const signOut = useSignOut();
   /** 응원 구단 고르는 시트 — 스크롤 영역 밖(프레임 직속)에 렌더해야 해서 열림 상태를 여기서 갖는다 */
   const [clubPickerOpen, setClubPickerOpen] = useState(false);
+  /** 홈 화면에 추가하는 방법 시트 — 위와 같은 이유로 여기서 갖는다 */
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
 
   const header = <SubHeader title="프로필" fallbackHref={ROUTES.transferList} shareable={false} />;
   /**
@@ -242,6 +246,8 @@ export function ProfileView({
           {/* 로그인 수단 */}
           <LinkedAccounts userId={user?.id} />
 
+          <InstallAppSection onOpenGuide={() => setInstallGuideOpen(true)} />
+
           {/*
             계정 — 공통 헤더(AppBar)에 있던 로그아웃이 내려온 자리다.
             프로필로 가는 진입점은 늘 따로 있으므로(1024px 미만은 하단 탭바, 그 이상은 데스크톱 상단 바), 계정 관련 동작은 이 화면이
@@ -279,6 +285,7 @@ export function ProfileView({
         onClose={() => setClubPickerOpen(false)}
         userId={user?.id}
       />
+      <InstallGuideSheet open={installGuideOpen} onClose={() => setInstallGuideOpen(false)} />
     </>
   );
 }

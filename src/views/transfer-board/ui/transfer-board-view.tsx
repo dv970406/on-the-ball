@@ -15,6 +15,7 @@ import { EmptyState, SignInDialog, SiteInfoLinks, StaleBanner } from "@/shared/u
 import { AppBar } from "@/widgets/app-bar";
 import { AuthStatus } from "@/widgets/auth-status";
 import { BottomTabBar } from "@/widgets/bottom-tab-bar";
+import { InstallBanner } from "@/widgets/install-app";
 import { TabScrollArea } from "@/widgets/tab-scroll-area";
 import { boardHref, withLeague } from "../lib/board-href";
 import { useBoardSearch } from "../model/use-board-search";
@@ -402,6 +403,8 @@ export function TransferBoardView({
         )}
       </TabScrollArea>
 
+      {/* 다시 온 방문자에게 홈 화면에 추가를 권한다 — 탭바 위에 뜬다 */}
+      <InstallBanner />
       <BottomTabBar />
 
       {/*

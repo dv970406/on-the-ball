@@ -2,6 +2,8 @@ export { cn } from "./cn";
 export { useScrollRestore } from "./use-scroll-restore";
 // 앱 안의 이동 기록이 있는가 — 화면의 뒤로가기가 사이트를 빠져나가지 않게 하는 판정(사유는 그 파일 주석)
 export { hasInAppHistory, useInAppNavigationTracker } from "./in-app-history";
+// 홈 화면에 추가 — 설치 이벤트는 루트가 한 번만 듣고, 화면은 `useInstallApp`으로 방법과 동작을 받는다
+export { useInstallApp, useInstallPromptCapture } from "./install-prompt";
 export { formatCount, formatRelativeTime } from "./format";
 export { useNowMs, useReferenceNowMs } from "./use-now";
 export { isPlainClick } from "./plain-click";

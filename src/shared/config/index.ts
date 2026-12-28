@@ -30,3 +30,5 @@ export {
   transferWindowByKey,
   type WindowCountdown,
 } from "./transfer-window";
+// 설치 이벤트를 하이드레이션 전에 받아 두는 인라인 스크립트 — 루트 layout이 싣는다
+export { INSTALL_EARLY_SCRIPT } from "./install-early-script";

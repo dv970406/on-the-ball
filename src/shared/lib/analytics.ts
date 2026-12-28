@@ -31,6 +31,12 @@ interface AnalyticsEvents {
    * ⚠ 관심 토글을 눌러 걷힌 것은 세지 않는다 — 그다음 걸음은 `sign_in_start`·`login`·`watch_toggle`이 센다.
    */
   share_welcome: { deal_id: number; action: "shown" | "dismissed" };
+  /**
+   * 홈 화면에 추가 — 안내가 보였다(`shown`) · 닫았다(`dismissed`) · iOS 방법을 열었다(`guide`) · 브라우저 설치 창에서
+   * 수락(`accepted`)·거절(`declined`) · 설치가 끝났다(`installed`).
+   * ⚠ iOS는 추가를 마쳤는지 알려 주지 않는다 — 홈 화면에서 연 방문은 매니페스트 `start_url`의 UTM이 센다.
+   */
+  app_install: { action: "shown" | "dismissed" | "guide" | "accepted" | "declined" | "installed" };
 }
 
 declare global {

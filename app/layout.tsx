@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import { PRETENDARD_EARLY_SCRIPT, jetbrainsMono } from "@/app/fonts";
 import { AppProviders } from "@/app/providers";
-import { TOKEN_COLORS, env } from "@/shared/config";
+import { INSTALL_EARLY_SCRIPT, TOKEN_COLORS, env } from "@/shared/config";
 import { TopBar } from "@/widgets/top-bar";
 import "@/app/styles/globals.css";
 
@@ -69,6 +69,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           첫 방문은 하이드레이션 뒤에 붙는다(`useDeferredPretendard`) — 조각들이 JS와 대역폭을 다투면 하이드레이션이 두 배로 늦었다(`src/app/fonts.ts`).
         */}
         <script dangerouslySetInnerHTML={{ __html: PRETENDARD_EARLY_SCRIPT }} />
+        {/* 설치 이벤트 — 하이드레이션보다 먼저 올 수 있어 여기서 받아 둔다 */}
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_EARLY_SCRIPT }} />
       </head>
       <body>
         <AppProviders>

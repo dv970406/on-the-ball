@@ -52,6 +52,7 @@
 - `useFocusTrap` — 오버레이(`Dialog`·`Sheet`) 안에 포커스를 가둔다. ⚠ 초기 포커스는 **`preventScroll: true`** 로 준다(사유는 `styling.md` — 화면 밖에서 올라오는 요소에 그냥 `focus()`하면 앱 프레임이 되돌릴 수 없게 밀린다)
   - ⚠ **복귀점은 "열기 직전 포커스"만이 아니다.** 사파리는 마우스 클릭으로 버튼에 포커스를 주지 않아 그 순간 `activeElement`가 `body`다 — 트랩이 문서의 마지막 `pointerdown`(1초 안)에서 포커스 가능한 조상을 찾아 복귀점으로 삼는다. 호출부가 트리거 ref를 넘기지 않는다. 그 리스너가 여는 클릭보다 먼저 있어야 하므로 **트랩을 쓰는 오버레이는 닫힌 채로도 마운트해 둔다**(`Sheet`·`Dialog`는 훅을 부른 뒤 `null`을 돌려준다 — 조건부 렌더로 감싸지 않는다).
 - **`track(name, params)`** — 분석 이벤트(GA4). **이벤트는 이것으로만 보낸다** — 이름·파라미터는 같은 파일의 `AnalyticsEvents`가 단일 소스라 없는 이름·빠진 파라미터가 컴파일 에러다. 어디서 세는지·싣지 않는 값은 `seo.md` 분석 절.
+- **`useInstallApp()` / `useInstallPromptCapture()`** — 홈 화면에 추가하는 방법(`mode`)과 동작. 듣는 훅은 루트(`AppProviders`)에 한 번만 마운트한다 — `beforeinstallprompt`를 화면에서 들으면 이미 지나가 있다. 규칙은 `seo.md` 홈 화면 앱 절.
 - `useToast` / `useToastStore` — 토스트 발행. **표시 영역(`ToastViewport`)은 `@/shared/ui`에 있고 루트에 하나만 둔다** — 상태와 UI가 레이어를 달리한다
 
 > ⚠ **이 배럴에는 호출부가 0인 export를 두지 않는다.** 검증은 `pnpm check:conventions`가 한다(화이트리스트 없이 전수 판정).
@@ -307,6 +308,7 @@
   - ⚠ 카카오 SDK는 **시트를 열 때 미리 받는다**(`model/kakao-share`의 `preloadKakao` — 버전·SRI 고정). 누른 뒤에 받으면 데스크톱의 공유 창이 팝업 차단에 걸린다. 버전을 올리면 무결성 해시도 함께 바꾼다.
   - ⚠ 시트는 도구 줄의 **형제**로 렌더한다 — 도구 줄이 `sticky`라 안에 두면 시트의 기준이 그 줄이 된다.
 - `TabScrollArea` — 목록 스크롤 영역(`<main>` 제공 + 스크롤 복원).
+- `InstallBanner` · `InstallGuideSheet` — 홈 화면에 추가 안내와 iOS 방법 시트. 둘 다 스크롤 영역 밖에 둔다.
 - `AuthShell` — 인증 화면의 공통 껍데기.
 - `AuthStatus` — **비로그인일 때의 로그인 링크**만 그린다(로그인 상태에서는 `null`). ⚠ 라벨이 "로그인"이라 `SignInDialog`를 거치지 않고 곧바로 이동한다 — 목적지가 라벨에 적혀 있어 한 단계 더 묻는 것이 방해다.
   ⚠ 계정 관련 동작(닉네임 표시·로그아웃)을 여기 되넣지 않는다 — 프로필 화면과 두 곳으로 갈린다. 프로필 진입은 하단 탭바(`lg`부터는 `TopBar`)가 상시 제공하고, **로그아웃은 `views/profile`이 단독으로 갖는다.**
