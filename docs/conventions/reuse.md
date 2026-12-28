@@ -53,6 +53,7 @@
   - ⚠ **복귀점은 "열기 직전 포커스"만이 아니다.** 사파리는 마우스 클릭으로 버튼에 포커스를 주지 않아 그 순간 `activeElement`가 `body`다 — 트랩이 문서의 마지막 `pointerdown`(1초 안)에서 포커스 가능한 조상을 찾아 복귀점으로 삼는다. 호출부가 트리거 ref를 넘기지 않는다. 그 리스너가 여는 클릭보다 먼저 있어야 하므로 **트랩을 쓰는 오버레이는 닫힌 채로도 마운트해 둔다**(`Sheet`·`Dialog`는 훅을 부른 뒤 `null`을 돌려준다 — 조건부 렌더로 감싸지 않는다).
 - **`track(name, params)`** — 분석 이벤트(GA4). **이벤트는 이것으로만 보낸다** — 이름·파라미터는 같은 파일의 `AnalyticsEvents`가 단일 소스라 없는 이름·빠진 파라미터가 컴파일 에러다. 어디서 세는지·싣지 않는 값은 `seo.md` 분석 절.
 - **`useInstallApp()` / `useInstallPromptCapture()`** — 홈 화면에 추가하는 방법(`mode`)과 동작. 듣는 훅은 루트(`AppProviders`)에 한 번만 마운트한다 — `beforeinstallprompt`를 화면에서 들으면 이미 지나가 있다. 규칙은 `seo.md` 홈 화면 앱 절.
+- **`useIosKeyboardGuard()`** — iOS에서 입력칸을 누를 때 자판이 화면을 통째로 밀어 올리는 것을 막는다(누르는 순간 칸을 투명하게 했다가 자판이 올라온 뒤 되돌리고, 자판에 가려진 칸은 그 칸의 스크롤 영역만 굴려 자판 위로 들인다). 루트(`AppProviders`)에 한 번만 마운트한다 — 입력칸을 새로 만들어도 따로 할 일이 없다. ⚠ **코드로 주는 포커스는 여기 걸리지 않는다** — `focus({ preventScroll: true })`로 준다. ⚠ 공식 API가 아니라 WebKit의 구현에 기댄 우회다 — iOS 메이저 버전이 바뀌면 실제 기기에서 다시 본다. ⚠ 입력칸에 인라인 `opacity`를 주지 않는다(이 훅이 되돌리며 지운다). 사유는 `src/shared/lib/ios-keyboard.ts` 주석.
 - `useToast` / `useToastStore` — 토스트 발행. **표시 영역(`ToastViewport`)은 `@/shared/ui`에 있고 루트에 하나만 둔다** — 상태와 UI가 레이어를 달리한다
 
 > ⚠ **이 배럴에는 호출부가 0인 export를 두지 않는다.** 검증은 `pnpm check:conventions`가 한다(화이트리스트 없이 전수 판정).

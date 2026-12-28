@@ -102,6 +102,8 @@ export function TransferBoardView({
   const { deal: requestedDeal, ...requested } = useBoardFilters();
   const nowMs = useReferenceNowMs(serverNowMs);
   const { search, applied: appliedSearch, changeSearch } = useBoardSearch(requested);
+  // 찾기 칸(`FilterRail`)을 펼쳤는가 — 펼친 동안은 칸 위의 높이가 바뀌지 않게 소식을 가린다(아래 `leadRef` 자리)
+  const [searchOpen, setSearchOpen] = useState(false);
 
   // 조회·대기 판정·파생(머리의 소식·구간·건수·필터 판정)은 `model/use-transfer-board`가 소유한다
   const { deals, spotlight, board, filter, userId } = useTransferBoard({
@@ -290,9 +292,14 @@ export function TransferBoardView({
                 />
 
                 {/* 카드 0장이면 섹션 자체를 그리지 않는다 — 빈 캡션이 첫 화면 세로 공간을 먹지 않게 */}
+                {/*
+                  ⚠ **찾기 칸을 펼친 동안은 가린다**(칸이 가운데 열에 있는 폭 — `min-[90rem]`의 칸은 왼쪽 레일에 붙어 있어 그대로 둔다).
+                    소식은 검색어가 걸리는 순간 걷히는데, 그때 걷으면 치고 있는 칸이 소식 높이만큼 튄다(390px에서 208px — 실측).
+                    누른 순간에 미리 가려, 치는 동안 칸 위의 높이가 그대로다(`board.md` 이름 검색 절).
+                */}
                 <div
                   ref={leadRef}
-                  className="contents"
+                  className={searchOpen ? "hidden min-[90rem]:contents" : "contents"}
                   onFocusCapture={() => {
                     focusInLead.current = true;
                   }}
@@ -314,7 +321,14 @@ export function TransferBoardView({
                 </div>
 
                 {/* 구간 섹션들을 담으므로 점프 훅의 ref가 여기 붙는다 */}
-                <div ref={panelRef} className="md:pt-2">
+                {/*
+                  ⚠ 찾는 동안은 화면 높이만큼의 자리를 잡아 둔다 — 결과가 몇 건으로 줄면 스크롤 범위가 사라져 스크롤 자리가 0으로
+                    당겨지고, 치고 있는 칸이 그만큼 아래로 튄다(실측 92px). 칸이 레일에 붙어 있는 폭(`min-[90rem]`)에는 필요 없다.
+                */}
+                <div
+                  ref={panelRef}
+                  className={cn("md:pt-2", (searchOpen || search !== "") && "min-h-dvh min-[90rem]:min-h-0")}
+                >
                   <GroupTabs
                     counts={counts}
                     active={activeGroup}
@@ -326,6 +340,8 @@ export function TransferBoardView({
                     query={query}
                     search={search}
                     onSearchChange={handleSearchChange}
+                    searchOpen={searchOpen}
+                    onSearchOpenChange={setSearchOpen}
                     showLoanFilter={showLoanFilter}
                     showClubFilter={showClubFilter}
                     isGuest={isGuest}

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/entities/session";
-import { useInAppNavigationTracker, useInstallPromptCapture } from "@/shared/lib";
+import { useInAppNavigationTracker, useInstallPromptCapture, useIosKeyboardGuard } from "@/shared/lib";
 import { ToastViewport } from "@/shared/ui";
 import { useDeferredPretendard } from "./use-deferred-pretendard";
 import { SHARED_DATA_TTL_SECONDS } from "@/shared/config";
@@ -14,6 +14,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
   useInAppNavigationTracker();
   // 홈 화면에 추가할 수 있는지 살핀다 — 설치 이벤트는 화면과 무관하게 한 번 온다
   useInstallPromptCapture();
+  // iOS에서 입력칸을 누를 때 자판이 화면을 통째로 밀어 올리지 않게 한다 — 어느 화면의 칸이든 여기 한 번으로 걸린다
+  useIosKeyboardGuard();
   // 첫 방문의 본문 폰트는 하이드레이션 뒤에 붙인다 — JS와 대역폭을 다투지 않게(`fonts.ts`)
   useDeferredPretendard();
   const [queryClient] = useState(

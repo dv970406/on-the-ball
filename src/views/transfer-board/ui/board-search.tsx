@@ -8,6 +8,8 @@ interface BoardSearchProps {
   onChange: (next: string) => void;
   /** 펼치자마자 커서를 두려는 호출부가 쓴다(`FilterRail`) */
   ref?: Ref<HTMLInputElement>;
+  /** 칸에 커서가 놓였다 — 자판이 가리지 않는 자리로 칸을 옮기는 호출부가 쓴다(`FilterRail`) */
+  onFocus?: () => void;
   className?: string;
 }
 
@@ -17,8 +19,10 @@ interface BoardSearchProps {
  * ⚠ 모바일 글자는 16px이다 — 그보다 작으면 iOS 사파리가 포커스할 때 화면을 확대하고 되돌리지 않는다.
  * ⚠ 엔터는 자판만 내린다(모바일) — 결과는 이미 그려져 있다. 한글 조합을 확정하는 엔터는 지나 보낸다.
  * ⚠ 브라우저가 그리는 지우기 단추는 감춘다 — 모양·크기가 브라우저마다 달라 직접 둔다.
+ * ⚠ 코드로 주는 포커스는 `preventScroll`이다 — 칸의 자리는 호출부가 정한다. 브라우저에 맡기면 iOS가 자판을 올리며 화면째 민다
+ *   (`useIosKeyboardGuard`).
  */
-export function BoardSearch({ value, onChange, ref, className }: BoardSearchProps) {
+export function BoardSearch({ value, onChange, ref, onFocus, className }: BoardSearchProps) {
   const id = useId();
   const boxRef = useRef<HTMLDivElement>(null);
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -27,7 +31,7 @@ export function BoardSearch({ value, onChange, ref, className }: BoardSearchProp
   // 지운 뒤 커서는 칸에 남긴다 — 단추가 사라지면 포커스가 문서로 빠진다
   const handleClear = () => {
     onChange("");
-    boxRef.current?.querySelector("input")?.focus();
+    boxRef.current?.querySelector("input")?.focus({ preventScroll: true });
   };
 
   return (
@@ -48,6 +52,7 @@ export function BoardSearch({ value, onChange, ref, className }: BoardSearchProp
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onFocus={onFocus}
         onKeyDown={handleKeyDown}
         placeholder="선수·구단 이름"
         autoComplete="off"

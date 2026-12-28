@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { LG_MEDIA_QUERY } from "@/shared/config";
 import { track } from "./analytics";
 import { kstDateKey } from "./date-key";
+import { isIos } from "./platform";
 
 /** 크로미움의 설치 이벤트 — 표준 타입에 없어 쓰는 표면만 적는다 */
 interface BeforeInstallPromptEvent extends Event {
@@ -51,12 +52,10 @@ function isStandalone(): boolean {
 /**
  * 공유 메뉴에 "홈 화면에 추가"가 있는 iOS 브라우저인가.
  * ⚠ 인앱 브라우저(카카오톡·인스타그램 등)에는 그 메뉴가 없다 — 할 수 없는 방법을 안내하지 않는다. iOS 웹뷰는 대개 UA에 `Safari/`가 없다.
- * ⚠ iPadOS의 UA는 맥과 같아 터치 지점 수로 가른다.
  */
 function isIosBrowser(): boolean {
   const ua = navigator.userAgent;
-  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  return ios && /Safari\//.test(ua) && !/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|GSA\//i.test(ua);
+  return isIos() && /Safari\//.test(ua) && !/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|GSA\//i.test(ua);
 }
 
 /** ⚠ 표식을 읽지 못하면 띄우지 않는다 — 닫은 적이 있는지 모르는 채로 띄우면 올 때마다 뜬다(`seo.md` 분석 절) */

@@ -4,6 +4,8 @@ export { useScrollRestore } from "./use-scroll-restore";
 export { hasInAppHistory, useInAppNavigationTracker } from "./in-app-history";
 // 홈 화면에 추가 — 설치 이벤트는 루트가 한 번만 듣고, 화면은 `useInstallApp`으로 방법과 동작을 받는다
 export { useInstallApp, useInstallPromptCapture } from "./install-prompt";
+// iOS에서 입력칸을 누를 때 화면이 통째로 밀리는 것을 막는다 — 루트가 한 번만 마운트한다(사유는 그 파일 주석)
+export { useIosKeyboardGuard } from "./ios-keyboard";
 export { formatCount, formatRelativeTime } from "./format";
 export { useNowMs, useReferenceNowMs } from "./use-now";
 export { isPlainClick } from "./plain-click";

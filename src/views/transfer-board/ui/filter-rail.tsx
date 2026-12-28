@@ -1,12 +1,13 @@
 "use client";
 
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { memo, useRef, useState, type MouseEvent } from "react";
+import { memo, useRef, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { cn } from "@/shared/lib";
 import { chipClassName, Icon } from "@/shared/ui";
 import { type BoardQuery, boardHref } from "../lib/board-href";
 import { leagueLabel } from "../lib/league-options";
+import { pinBelowStickyBar } from "../lib/scroll-area";
 import type { ClubOption } from "../model/use-transfer-board";
 import { BoardLink } from "./board-link";
 import { BoardSearch } from "./board-search";
@@ -21,6 +22,9 @@ interface FilterRailProps {
   /** 입력칸에 친 검색어(`useBoardSearch`) */
   search: string;
   onSearchChange: (next: string) => void;
+  /** 찾기 칸을 펼쳤는가 — 뷰가 갖는다(펼친 동안 뷰가 칸 위의 소식을 가린다 — 아래 주석) */
+  searchOpen: boolean;
+  onSearchOpenChange: (open: boolean) => void;
   /** 임대 칩을 그리는가 — 판정은 모델이 갖는다(왼쪽 레일과 같은 판정) */
   showLoanFilter: boolean;
   /** 구단 칩을 그리는가 — 위와 같다 */
@@ -33,6 +37,9 @@ interface FilterRailProps {
 }
 
 const CHIP_LAYOUT = "inline-flex items-center gap-1 whitespace-nowrap";
+
+/** 손가락으로 누르는 기기인가 — 글자를 치면 자판이 화면 아래쪽을 덮는다 */
+const COARSE_POINTER = "(pointer: coarse)";
 
 /**
  * md+에서 칩 줄의 넘친 쪽 끝을 흐린다 — 가로 스크롤바 대신 "더 있다"를 알리는 신호(아래 주석). 넘친 쪽에만 건다.
@@ -58,6 +65,10 @@ const PAGER =
  * 구단 칩의 범위를 고르는 상위 선택으로 남는다(리그를 바꾸면 구단 필터는 풀린다 — 뷰의 `handleLeagueSelect`).
  *
  * ⚠ 이름 찾기는 칩·리그와 달리 주소에 실리지 않는다(`useBoardSearch`) — 켜져 있으면 버튼이 켜진 칩 모양이고, 다시 누르면 지우고 접는다.
+ * ⚠ **찾기 칸은 치는 동안 제자리에 있어야 한다**(`board.md` 이름 검색 절) — 손가락으로 누르는 기기에서는 칸에 커서가 놓일 때 이 레일을
+ *   스크롤 영역 맨 위에 세운다(`pinBelowStickyBar`). 자판이 화면 아래쪽을 덮어, 칸이 제자리에 있으면 칸도 결과도 자판 뒤다. 그 뒤로
+ *   칸 위의 높이는 바뀌지 않고(뷰가 소식을 가린다) 목록이 짧아져도 그 자리가 유지된다(뷰가 목록의 최소 높이를 잡는다).
+ *   포커스는 `preventScroll`로 준다 — 자리를 여기서 잡았으니 브라우저가 화면을 밀어 다시 맞추지 않게 한다.
  * ⚠ **칩은 이동이다(`BoardLink`)** — 상태를 URL이 소유하므로 정렬 링크와 같은 형태다(`board.md` "필터는 색인
  *   대상인가": 같은 집합의 부분집합이라 색인 대상은 아니고 canonical에서 떨어진다). 누르면 서버를 부르지 않고 주소만
  *   바꾼다. 선택 표시는 `aria-current="page"`, 형태는 `chipClassName`(잉크, 에메랄드 아님).
@@ -94,6 +105,8 @@ export const FilterRail = memo(function FilterRail({
   query,
   search,
   onSearchChange,
+  searchOpen,
+  onSearchOpenChange,
   showLoanFilter,
   showClubFilter,
   isGuest,
@@ -102,22 +115,26 @@ export const FilterRail = memo(function FilterRail({
 }: FilterRailProps) {
   const { league, watch, type } = query;
   // 찾기 칸은 누를 때 펼친다 — 늘 두면 모바일 첫 화면에서 목록이 그만큼 밀린다. 찾던 이름이 있으면 접혀 있을 수 없다
-  const [searchOpen, setSearchOpen] = useState(false);
   const searchShown = searchOpen || search !== "";
+  const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const handleSearchToggle = () => {
     if (searchShown) {
-      setSearchOpen(false);
+      onSearchOpenChange(false);
       onSearchChange("");
       return;
     }
     // 누른 그 순간에 커서를 둔다 — 렌더를 기다렸다 포커스하면 iOS가 자판을 띄우지 않는다
-    flushSync(() => setSearchOpen(true));
-    searchRef.current?.focus();
+    flushSync(() => onSearchOpenChange(true));
+    searchRef.current?.focus({ preventScroll: true });
+  };
+  // 칸에 커서가 놓였다(펼쳤거나 칸을 눌렀다) — 자판이 가리지 않는 자리에 세운다. 마우스로 쓰는 화면은 옮기지 않는다(가릴 자판이 없다)
+  const handleSearchFocus = () => {
+    if (rootRef.current && window.matchMedia(COARSE_POINTER).matches) pinBelowStickyBar(rootRef.current);
   };
   // 글자를 다 지워도 칸은 남긴다 — 찾던 이름 덕에 펼쳐져 있던 칸(상세에서 돌아온 보드)은 지우는 순간 포커스째 사라진다
   const handleSearchChange = (next: string) => {
-    setSearchOpen(true);
+    onSearchOpenChange(true);
     onSearchChange(next);
   };
   const { ref: railRef, back, forward, page } = useRailOverflow<HTMLElement>();
@@ -138,7 +155,7 @@ export const FilterRail = memo(function FilterRail({
   const keepFocus = (event: MouseEvent) => event.preventDefault();
 
   return (
-    <div className="px-5 pb-2.5 pt-3 min-[90rem]:hidden">
+    <div ref={rootRef} className="px-5 pb-2.5 pt-3 min-[90rem]:hidden">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -219,7 +236,15 @@ export const FilterRail = memo(function FilterRail({
           )}
         </div>
       </div>
-      {searchShown && <BoardSearch ref={searchRef} value={search} onChange={handleSearchChange} className="mt-2.5" />}
+      {searchShown && (
+        <BoardSearch
+          ref={searchRef}
+          value={search}
+          onChange={handleSearchChange}
+          onFocus={handleSearchFocus}
+          className="mt-2.5"
+        />
+      )}
     </div>
   );
 });
