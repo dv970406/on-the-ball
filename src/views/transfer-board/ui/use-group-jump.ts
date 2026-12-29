@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { TransferGroupKey } from "@/entities/transfer";
 import { preferredScrollBehavior } from "@/shared/lib";
 import { stickyBar, stickyBarHeight } from "../lib/scroll-area";
@@ -10,6 +10,42 @@ import { stickyBar, stickyBarHeight } from "../lib/scroll-area";
  * 두 곳이 같은 규칙을 써야 점프가 닿으므로 문자열을 흩어 두지 않는다.
  */
 export const groupSectionId = (key: TransferGroupKey) => `tm-g-${key}`;
+
+/**
+ * 지금 보이는 구간을 읽는 창구 — 구간 탭(`GroupTabs`)이 `useActiveGroup`으로 구독한다.
+ * 쓰기(`set`)는 내놓지 않는다 — 판정은 `useGroupJump`만 한다.
+ */
+export interface ActiveGroupSource {
+  subscribe: (onChange: () => void) => () => void;
+  get: () => TransferGroupKey | null;
+}
+
+function createActiveGroupStore() {
+  let active: TransferGroupKey | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (onChange: () => void) => {
+      listeners.add(onChange);
+      return () => {
+        listeners.delete(onChange);
+      };
+    },
+    get: () => active,
+    set: (next: TransferGroupKey | null) => {
+      if (next === active) return;
+      active = next;
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
+/** 서버·하이드레이션 첫 렌더에는 활성 구간이 없다 — 판정은 마운트 뒤에 선다 */
+const noActiveGroup = () => null;
+
+/** 지금 보이는 구간 — 바뀌면 **부른 컴포넌트만** 다시 그려진다(`useGroupJump` 머리 주석) */
+export function useActiveGroup(source: ActiveGroupSource) {
+  return useSyncExternalStore(source.subscribe, source.get, noActiveGroup);
+}
 
 /** 점프 스크롤이 멈췄다고 보는 정지 시간(ms) — 마지막 scroll 이벤트 뒤 이만큼 조용하면 끝난 것이다 */
 const SETTLE_MS = 150;
@@ -38,11 +74,17 @@ const JUMP_TIMEOUT_MS = 1000;
  *   오프셋은 맨 위에 붙은 것들의 실제 높이다(`stickyBarHeight` — lg 미만은 앱바(safe-area가 섞여 상수로 못 둔다), lg+는 붙어 있는
  *   구간 탭 줄). 높이가 바뀌면(창 크기를 바꿔 lg 경계를 넘으면 앱바가 숨고 탭 줄이 붙는다) 관찰 띠를 다시 잰다 — 점프는 누를 때마다 잰다.
  * ⚠ `prefers-reduced-motion`이면 `behavior: "auto"`다.
+ * ⚠ **활성 구간은 이 훅의 state가 아니다** — 훅을 부르는 것은 보드 화면(섹션을 담은 패널의 ref가 거기 있다)인데, 값을 쓰는 것은
+ *   구간 탭의 밑줄 하나다. state로 두면 목록을 내려 구간이 바뀔 때마다 보드 전체(행을 감싼 것 수백 개 포함)가 다시 그려진다(실측).
+ *   그래서 값은 구독 창구(`activeGroup`)로 내놓고 탭 줄이 `useActiveGroup`으로 읽는다. 이 훅에서 값을 state로 되돌리지 않는다.
  */
 export function useGroupJump(groupKeys: readonly TransferGroupKey[]) {
   /** 섹션들을 담는 패널 — 호출부가 보드 패널 래퍼에 단다 */
   const panelRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState<TransferGroupKey | null>(null);
+  // 화면이 사는 동안 하나다 — 쓰기는 이 훅만 하고 밖에는 읽는 쪽만 내놓는다
+  const [store] = useState(createActiveGroupStore);
+  const setActive = store.set;
+  const activeGroup: ActiveGroupSource = store;
   const jumpingRef = useRef(false);
   const pressedRef = useRef<TransferGroupKey | null>(null);
   /** 이번 점프에서 scroll 이벤트가 왔는가 — 왔으면 끝 판정은 정지 타이머(`SETTLE_MS`)가 한다 */
@@ -139,7 +181,7 @@ export function useGroupJump(groupKeys: readonly TransferGroupKey[]) {
       window.clearTimeout(settleTimer);
       recomputeRef.current = () => {};
     };
-  }, [keysSignature]);
+  }, [keysSignature, setActive]);
 
   const jump = (key: TransferGroupKey) => {
     const panel = panelRef.current;
@@ -171,8 +213,8 @@ export function useGroupJump(groupKeys: readonly TransferGroupKey[]) {
 
   return {
     panelRef,
-    /** 지금 보이는 구간 — 구간이 사라졌으면(필터로 0건) `null` */
-    active: active !== null && groupKeys.includes(active) ? active : null,
+    /** 지금 보이는 구간을 읽는 창구 — 사라진 구간(필터로 0건)의 키가 남아 있을 수 있다. 탭은 건수가 있는 구간만 그려 그 키에 밑줄이 서지 않는다 */
+    activeGroup,
     jump,
   };
 }

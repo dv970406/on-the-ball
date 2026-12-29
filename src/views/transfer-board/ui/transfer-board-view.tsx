@@ -162,11 +162,7 @@ export function TransferBoardView({
   const openGuide = useCallback(() => setGuideOpen(true), []);
   const guideButton = useMemo(() => <GuideButton onClick={openGuide} />, [openGuide]);
   // 구간 점프·활성 칩 판정(DOM 메커니즘)은 `use-group-jump`가 소유한다
-  const {
-    panelRef,
-    active: activeGroup,
-    jump,
-  } = useGroupJump(groups.map((group) => group.key));
+  const { panelRef, activeGroup, jump } = useGroupJump(groups.map((group) => group.key));
   // 찾기가 끝났는가 — 목록에 걸린 검색어까지 비어야 끝이다(한 박자 늦다). 그때 칸을 펼치기 전의 자리로 돌아간다
   const searchSettled = !searchOpen && search === "" && appliedSearch === "";
   const rememberScroll = useSearchReturn(panelRef, searchSettled);
@@ -353,7 +349,7 @@ export function TransferBoardView({
                 >
                   <GroupTabs
                     counts={counts}
-                    active={activeGroup}
+                    activeGroup={activeGroup}
                     onJump={jump}
                     trailing={<SortLinks query={query} />}
                   />

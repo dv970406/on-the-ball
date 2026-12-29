@@ -5,11 +5,13 @@ import { GROUP_LABEL, GROUP_ORDER, type TransferGroupKey } from "@/entities/tran
 import { cn, preferredScrollBehavior } from "@/shared/lib";
 import { STICKY_TOP_ATTR } from "../lib/scroll-area";
 import type { GroupCounts } from "../model/use-transfer-board";
+import { type ActiveGroupSource, useActiveGroup } from "./use-group-jump";
 import { useRailOverflow } from "./use-rail-overflow";
 
 interface GroupTabsProps {
   counts: GroupCounts;
-  active: TransferGroupKey | null;
+  /** 지금 보이는 구간을 읽는 창구 — 값이 아니라 창구를 받는다. 구간이 바뀔 때 이 줄만 다시 그려진다(`useGroupJump`) */
+  activeGroup: ActiveGroupSource;
   onJump: (key: TransferGroupKey) => void;
   /** 탭 줄 오른쪽 끝에 서는 것(정렬 링크) — 탭과 헤어라인 한 토막으로 가른다 */
   trailing?: ReactNode;
@@ -48,7 +50,8 @@ const TAB_FADE = {
  *   높이는 `stickyBarHeight`가 잰다). lg 미만에서는 붙지 않는다 — 그 자리는 모바일 앱바가 쓰고, 그 높이(safe-area)를 CSS가 알 수 없다.
  *   배경은 불투명이다(행이 그 밑으로 지나간다).
  */
-export function GroupTabs({ counts, active, onJump, trailing }: GroupTabsProps) {
+export function GroupTabs({ counts, activeGroup, onJump, trailing }: GroupTabsProps) {
+  const active = useActiveGroup(activeGroup);
   const keys = GROUP_ORDER.filter((key) => counts[key] > 0);
   const { ref: railRef, back, forward } = useRailOverflow<HTMLElement>();
   const buttonsRef = useRef<Partial<Record<TransferGroupKey, HTMLButtonElement | null>>>({});
