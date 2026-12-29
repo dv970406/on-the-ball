@@ -11,7 +11,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { hasVisibleChar, useBackDismiss, useDuplicateGuard, useToast } from "@/shared/lib";
+import { hasVisibleChar, screenScroller, scrollerView, useBackDismiss, useDuplicateGuard, useToast } from "@/shared/lib";
 import type { Comment } from "@/entities/comment";
 import { commentLengthNotice, isReplyTargetMissing, useWriteComment, validateComment } from "@/features/write-comment";
 
@@ -55,21 +55,21 @@ const REVEAL_BOTTOM_CLEARANCE = 112;
 const REVEAL_TOP_CLEARANCE = 16;
 
 /**
- * 답글 칸이 스크롤 영역(`<main>`) 밖에 열렸으면 **그 영역만** 필요한 만큼 굴린다.
+ * 답글 칸이 화면의 스크롤 영역(`screenScroller`) 밖에 열렸으면 **그 영역만** 필요한 만큼 굴린다.
  *
- * ⚠ `scrollIntoView`를 쓰지 않는다 — 조상 스크롤 컨테이너를 전부 굴리는데, 루트 프레임이
+ * ⚠ `scrollIntoView`를 쓰지 않는다 — 조상 스크롤 컨테이너를 전부 굴리는데, lg+의 루트 프레임이
  *   `overflow-hidden`이라 한 번 밀리면 사용자가 되돌릴 수 없다(`useFocusTrap`의 `preventScroll`과 같은 사고).
  * ⚠ 이걸 안 하면 답글이 몇 개만 달려도 칸이 화면 아래에서 열려 아무 일도 없어 보이고, 첫 글자를 치는
  *   순간 브라우저가 캐럿을 보이려고 영역을 크게 튕긴다(QA 실측 292px).
  * ⚠ **부드럽게 굴리지 않고, 포커스보다 먼저 부른다.** 굴리는 동안 칸이 아직 화면 밖이면 WebKit이 포커스 받은 칸을 스스로 가운데로
  *   끌어와 필요한 만큼보다 훨씬 크게 튄다(실측 273px). 먼저 필요한 만큼만 들여놓으면 끌어올 것이 없다.
- * 위쪽 여백에는 위에 붙는 탭 줄의 몫(`<main>`의 `scroll-padding-top`)을 더한다 — 줄이 붙지 않는 폭에서는 0이다.
+ * 위쪽 여백에는 위에 붙는 줄의 몫(스크롤 영역의 `scroll-padding-top` — 문서가 스크롤하는 폭에서는 서브헤더와 탭 줄,
+ * `globals.css`)을 더한다 — 붙는 줄이 없는 폭에서는 0이다.
  */
 function revealInScroller(el: HTMLElement) {
-  const scroller = el.closest("main");
-  if (!scroller) return;
+  const scroller = screenScroller(el);
   const box = el.getBoundingClientRect();
-  const view = scroller.getBoundingClientRect();
+  const view = scrollerView(scroller);
   const stickyTop = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
   const overflowBottom = box.bottom - (view.bottom - REVEAL_BOTTOM_CLEARANCE);
   const overflowTop = view.top + stickyTop + REVEAL_TOP_CLEARANCE - box.top;

@@ -34,10 +34,9 @@ interface SignInDialogProps {
  *   (`AuthStatus`의 로그인 버튼) — 목적지가 라벨에 이미 적혀 있어
  *   한 단계 더 묻는 것이 방해가 된다.
  *
- * ⚠ **열림 상태는 호출부가 갖는다.** `Dialog`가 `absolute`라 가장 가까운 positioned 조상을
- *   기준으로 잡는데, 스크롤 영역(`TabScrollArea`·상세의 `<main>`) 안에 두면 스크롤한 만큼
- *   화면 밖에 뜨고 목록에서는 항목 수만큼 생긴다. 액션 컴포넌트는 콜백만 올리고
- *   **뷰가 프레임 직속 자리에 한 벌** 렌더한다.
+ * ⚠ **열림 상태는 호출부가 갖는다.** 액션 컴포넌트마다 두면 목록에서는 항목 수만큼 생기고, `Dialog`(`fixed`)는
+ *   `transform`·`backdrop-filter`가 걸린 조상(탭바) 안에서 그 조상을 기준으로 잡아 엉뚱한 자리에 뜬다.
+ *   액션 컴포넌트는 콜백만 올리고 **뷰가 프레임 직속 자리에 한 벌** 렌더한다.
  */
 export function SignInDialog({ open, onClose, action, next }: SignInDialogProps) {
   const router = useRouter();

@@ -83,11 +83,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             앱 프레임 — 768px 미만은 430px 센터 고정(모바일 화면 그대로), 768px부터는 화면 전체를 쓴다.
             넓은 화면에서 내용 폭은 각 화면이 정한다(이적 보드는 판을 늘리고, 그 밖의 화면은 가운데 열로 모은다).
 
-            ⚠ **`flex flex-col`이어야 한다.** 전에는 블록이라, 흐름에 자리를 차지하는
-              `SubHeader`(71px)와 `h-full`인 `<main>`이 형제로 놓이면 프레임이 그 높이만큼
-              넘쳤다. 프레임은 `overflow-hidden`이라 포커스가 이동해 한 번 밀리면
-              **사용자가 되돌릴 수 없다**(실측 71px). 스크롤 컨테이너는 `h-full`이 아니라
-              `min-h-0 flex-1`을 써서 남는 높이만 차지한다.
+            ⚠ **`lg`(1024px) 미만은 문서가 스크롤한다** — 프레임은 화면 높이를 최소로만 갖고(`min-h-dvh`) 내용만큼 자란다.
+              프레임을 화면 높이에 가두고 `<main>`만 굴리면 iOS가 문서 스크롤에 주는 동작(당겨서 새로 고침 · 주소창 접힘 ·
+              화면 전체의 튕김 · 상태 표시줄을 눌러 맨 위로)이 전부 죽는다. 그래서 이 폭에서 화면에 띄우는 것(탭바 · 하단 띠 ·
+              시트 · 다이얼로그 · 토스트)은 프레임 기준 `absolute`가 아니라 `fixed`다.
+              가로 넘침은 `overflow-x-clip`으로 자른다 — `hidden`은 프레임을 스크롤 컨테이너로 만들어 안의 `sticky`가 죽는다.
+            ⚠ **`lg`부터는 프레임이 화면 높이에 고정되고 화면의 `<main>`이 스크롤한다** — 상단 바 아래에서 보드의 판·레일이
+              제자리에 붙는다. 이 폭의 프레임은 `overflow-hidden`이라 포커스가 이동해 한 번 밀리면 사용자가 되돌릴 수 없다 —
+              스크롤 영역은 `h-full`이 아니라 `lg:min-h-0` + `flex-1`로 남는 높이만 차지한다.
+            ⚠ **`flex flex-col`이어야 한다** — 흐름에 자리를 차지하는 줄(`TopBar`·`SubHeader`)과 `<main>`이 형제로 놓인다.
+              스크롤을 코드로 다루는 자리는 어느 쪽이 굴리는지 `screenScroller`(`@/shared/lib`)로 얻는다.
             ⚠ 데스크톱 상단 바(`TopBar`)는 프레임의 **첫 자식**이다 — `lg`부터만 보이고(CSS로 숨김) 앱바·하단
               탭바를 대신한다. 프레임 안에 두어야 시트·다이얼로그의 스크림(`absolute inset-0`)이 그 바까지 덮는다.
           */}
@@ -95,7 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             ⚠ 좌우 safe-area — 휴대폰을 가로로 돌리면 노치·둥근 모서리 쪽으로 내용이 들어간다(`viewportFit: cover`).
               세로에서는 0이라 아무것도 바꾸지 않는다. 위아래는 각 바(헤더·탭바·하단 띠)가 받는다.
           */}
-          <div className="relative mx-auto flex h-dvh max-w-[430px] flex-col overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:border-x sm:border-hairline-cool md:max-w-none md:border-x-0">
+          <div className="relative mx-auto flex min-h-dvh max-w-[430px] flex-col overflow-x-clip bg-canvas lg:h-dvh lg:min-h-0 lg:overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:border-x sm:border-hairline-cool md:max-w-none md:border-x-0">
             <TopBar />
             {children}
           </div>

@@ -58,7 +58,8 @@ function AdUnit({ client, slot, className }: { client: string; slot: string; cla
         자리는 본문 사이에 있어 접힐 때 위쪽 내용은 움직이지 않는다.
       라벨은 애드센스가 허용하는 표기("광고")다 — 광고를 콘텐츠와 구분한다.
       ⚠ 전체 폭 반응형(`data-full-width-responsive`)을 끈다 — 켜면 모바일에서 광고가 음수 여백으로 화면 끝까지 늘어나는데,
-        이 앱의 스크롤 영역은 `overflow-y-auto`라 가로도 `auto`로 계산되어(`styling.md`) 본문에 가로 스크롤이 생긴다.
+        `lg`+의 스크롤 영역은 `overflow-y-auto`라 가로도 `auto`로 계산되어(`styling.md`) 본문에 가로 스크롤이 생기고,
+        그 미만에서는 프레임이 가로 넘침을 잘라(`overflow-x-clip`) 광고의 양 끝이 잘린다.
     */
     <aside
       className={cn(

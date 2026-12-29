@@ -89,7 +89,8 @@ export function Dialog({
   return (
     <>
       <div
-        className="absolute inset-0 z-80 bg-ink/50 motion-safe:animate-[cm-fade_0.2s_cubic-bezier(0.2,0,0,1)_both]"
+        // ⚠ `fixed` — lg 미만은 문서가 스크롤한다(`app/layout.tsx`). 프레임 기준 `absolute`면 스크롤한 만큼 화면 밖에 뜬다
+        className="fixed inset-0 z-80 bg-ink/50 motion-safe:animate-[cm-fade_0.2s_cubic-bezier(0.2,0,0,1)_both]"
         // ⚠ 열리자마자 들어온 스크림 클릭은 취소로 보지 않는다 — 여는 버튼을 더블탭하면 두 번째 탭이
         //   막 뜬 스크림에 떨어져 다이얼로그가 열리자마자 닫혔다(QA 실측). Escape·취소 버튼은 그대로다.
         onClick={() => {
@@ -109,10 +110,10 @@ export function Dialog({
         aria-describedby={descId}
         tabIndex={-1}
         className={cn(
-          "absolute inset-x-6 top-1/2 z-[82] rounded-xl bg-canvas outline-none",
-          // 넓은 프레임(768px~)에서 좌우로 끝까지 늘어나지 않게 가운데 카드로 묶는다 — inset-x + max-w + mx-auto가
-          // 가운데 정렬이다(translateX를 쓰지 않는다 — 아래 transform과 합성된다)
-          "md:mx-auto md:max-w-[400px]",
+          "fixed inset-x-6 top-1/2 z-[82] rounded-xl bg-canvas outline-none",
+          // 좌우로 끝까지 늘어나지 않게 가운데 카드로 묶는다(768px 미만은 프레임 430px에서 좌우 24px을 뺀 폭) —
+          // inset-x + max-w + mx-auto가 가운데 정렬이다(translateX를 쓰지 않는다 — 아래 transform과 합성된다)
+          "mx-auto max-w-[382px] md:max-w-[400px]",
           // ⚠ -translate-y-1/2 표준 유틸이 아니라 arbitrary property다 — 같은 요소에 animation이
           //   있으면 `translate` 개별 프로퍼티가 `transform`과 합성되어 조용히 어긋난다(styling.md).
           //   이 자리는 globals.css 주석이 이미 translateY 충돌을 경고한 곳이다.

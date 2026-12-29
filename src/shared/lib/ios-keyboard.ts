@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { isIos } from "./platform";
+import { screenScroller } from "./screen-scroll";
 
 /**
  * 자판이 올라왔다고 보는, 보이는 화면(visual viewport) 높이의 감소폭(px).
@@ -25,25 +26,24 @@ function typingField(target: EventTarget | null): HTMLInputElement | HTMLTextAre
   return field;
 }
 
-/** 칸을 담은 스크롤 영역 — 넘쳐서 실제로 굴릴 수 있는 가장 가까운 조상 */
-function scrollerOf(el: HTMLElement): HTMLElement | null {
+/** 칸을 담은 스크롤 영역 — 넘쳐서 실제로 굴릴 수 있는 가장 가까운 조상(시트 안의 목록 등). 없으면 화면의 스크롤 영역이다 */
+function scrollerOf(el: HTMLElement): HTMLElement {
   for (let node = el.parentElement; node; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
     if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
   }
-  return null;
+  return screenScroller(el);
 }
 
 /**
- * 자판에 가려진 칸을 자판 바로 위로 들인다 — **칸을 담은 스크롤 영역만** 굴린다(프레임은 그대로다).
+ * 자판에 가려진 칸을 자판 바로 위로 들인다 — **칸을 담은 스크롤 영역만** 굴린다(보이는 화면을 밀지 않는다).
  * 칸의 자리(`getBoundingClientRect`)는 레이아웃 기준 화면의 좌표라, 보이는 범위의 아래 끝은 `offsetTop + height`다.
  * ⚠ 굴릴 여지가 모자라면(칸이 내용의 맨 끝) 닿는 데까지만 간다 — 그때는 글자를 치는 순간 iOS가 화면을 옮긴다.
  */
 function revealAboveKeyboard(field: HTMLElement, viewport: VisualViewport) {
   const covered = field.getBoundingClientRect().bottom + REVEAL_MARGIN_PX - (viewport.offsetTop + viewport.height);
   if (covered <= 0) return;
-  const scroller = scrollerOf(field);
-  if (scroller) scroller.scrollTop += covered;
+  scrollerOf(field).scrollTop += covered;
 }
 
 /**
@@ -51,8 +51,8 @@ function revealAboveKeyboard(field: HTMLElement, viewport: VisualViewport) {
  * 입력칸에 걸린다.
  *
  * iOS는 자판이 올라와도 레이아웃 기준 화면(layout viewport)은 그대로 두고 보이는 화면만 줄인 뒤, 커서가 놓인 칸을 보이려고
- * **보이는 화면을 칸 쪽으로 옮긴다.** 이 앱의 프레임은 화면 높이에 고정돼 있어(`app/layout.tsx`) 그렇게 밀리면 위에 붙은 바가
- * 화면 밖으로 나간다. 글자가 16px보다 작은 칸은 같은 동작이 확대까지 한다.
+ * **보이는 화면을 칸 쪽으로 옮긴다.** 그렇게 밀리면 위에 붙은 바(앱바·서브헤더)가 화면 밖으로 나가고, 아래에 띄운 바가
+ * 화면 한가운데에 남는다. 글자가 16px보다 작은 칸은 같은 동작이 확대까지 한다.
  *
  * - 그 동작은 **투명한 칸에는 하지 않는다**(WebKit `_zoomToRevealFocusedElement` — 숨은 칸으로 입력을 받는 앱을 위한 분기다).
  *   그래서 누르는 순간 칸을 투명하게 했다가, 자판이 다 올라온 뒤(판단이 끝난 뒤) 되돌린다.

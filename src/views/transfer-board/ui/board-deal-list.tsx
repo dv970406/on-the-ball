@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { DealRow, DealTable, type TransferDealListItem } from "@/entities/transfer";
+import { observerRoot, screenScroller } from "@/shared/lib";
 import { Button, Skeleton } from "@/shared/ui";
 
 /** 이어 받기가 쥐는 값 — 목록 조회(`useBoardDealsQuery`)의 상태를 뷰가 옮겨 준다 */
@@ -49,7 +50,8 @@ const PRELOAD_PX = 600;
  * ⚠ **행마다 상태 뱃지를 그린다**— "전체" 탭은 구간이 섞이고, 구간 탭도 진행 중·결렬·부인은
  *   상태가 여럿이다. 탭에 따라 행의 칸이 생겼다 사라지면 같은 딜의 자리가 탭마다 달라진다.
  * ⚠ 표지에 높이를 준다(1px) — 높이가 0이면 일부 브라우저가 교차를 알리지 않는다.
- * ⚠ 관찰의 기준은 스크롤 영역(`main`)이다 — 문서가 아니라 그 안에서 스크롤된다(`TabScrollArea`).
+ * ⚠ 관찰의 기준은 화면의 스크롤 영역이다(`observerRoot` — lg 미만은 문서라 화면, 그 이상은 `main`). 좁은 화면에서 `main`을
+ *   기준으로 주면 내용 전체가 "보이는 것"이 되어 장을 끝까지 줄줄이 받는다.
  */
 export function BoardDealList({ title, deals, nowMs, selectedId, more }: BoardDealListProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -64,7 +66,7 @@ export function BoardDealList({ title, deals, nowMs, selectedId, more }: BoardDe
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) load();
       },
-      { root: sentinel.closest("main"), rootMargin: `0px 0px ${PRELOAD_PX}px 0px` },
+      { root: observerRoot(screenScroller(sentinel)), rootMargin: `0px 0px ${PRELOAD_PX}px 0px` },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();

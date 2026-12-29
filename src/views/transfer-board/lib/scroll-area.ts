@@ -1,5 +1,8 @@
+import { screenScroller, scrollerView } from "@/shared/lib";
+
 /**
- * 보드 스크롤 영역의 sticky 앱바 — 스크롤 컨테이너는 `TabScrollArea`의 `<main>`이고 앱바는 그 바로 아래 `<header>`다.
+ * 보드의 sticky 앱바 — 앱바는 `TabScrollArea`의 `<main>` 바로 아래 `<header>`다. 굴리는 것은 lg 미만은 문서, 그 이상은 그
+ * `<main>`이다 — 스크롤 자리와 화면에서의 범위는 `screenScroller`·`scrollerView`로 얻는다(`main`을 직접 굴리지 않는다).
  * J/K·찾기 칸 세우기·필터를 바꾼 뒤의 자리 잡기가 같은 DOM 지식을 쓴다 — 구조가 바뀌면 여기만 고친다.
  */
 export function stickyBar(main: HTMLElement): HTMLElement | null {
@@ -34,13 +37,14 @@ export const isTouchInput = () => window.matchMedia("(pointer: coarse)").matches
 /**
  * 요소를 스크롤 영역 맨 위(붙어 있는 줄 바로 아래)에 세운다 — 곧바로 옮긴다(부드럽게 굴리지 않는다. 자판이 올라오는 동안
  * 화면이 함께 미끄러지면 두 움직임이 겹친다).
- * ⚠ `scrollIntoView`가 아니라 스크롤 영역의 `scrollTop`이다 — `scrollIntoView`는 조상 전부를 스크롤해 `overflow-hidden`인
+ * ⚠ `scrollIntoView`가 아니라 스크롤 영역의 `scrollTop`이다 — `scrollIntoView`는 조상 전부를 스크롤해 lg+의 `overflow-hidden`인
  *   앱 프레임까지 민다(`board.md` 2분할 절).
  */
 export function pinBelowStickyBar(el: HTMLElement) {
   const main = el.closest("main");
   if (!main) return;
-  main.scrollTop += el.getBoundingClientRect().top - main.getBoundingClientRect().top - stickyBarHeight(main);
+  const scroller = screenScroller(main);
+  scroller.scrollTop += el.getBoundingClientRect().top - scrollerView(scroller).top - stickyBarHeight(main);
 }
 
 /**
@@ -59,7 +63,8 @@ export function revealPanelTop(panel: HTMLElement, grownAbove = 0) {
   const main = panel.closest("main");
   if (!main) return;
   const tabsTop = panel.getBoundingClientRect().top + parseFloat(getComputedStyle(panel).paddingTop);
-  const offset = tabsTop - main.getBoundingClientRect().top - pinnedHeight(stickyBar(main));
+  const scroller = screenScroller(main);
+  const offset = tabsTop - scrollerView(scroller).top - pinnedHeight(stickyBar(main));
   // 반올림 — 붙은 자리에 정확히 서 있던 화면(소수점 오차)도 "내려가 있었다"로 본다. 위에 새로 선 것이 없으면 0은 옮길 것이 없다
-  if (Math.round(offset - grownAbove) <= 0) main.scrollTop += offset;
+  if (Math.round(offset - grownAbove) <= 0) scroller.scrollTop += offset;
 }

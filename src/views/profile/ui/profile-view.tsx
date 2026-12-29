@@ -79,15 +79,15 @@ export function ProfileView({
   const tabBar = <BottomTabBar />;
   /**
    * 탭바는 떠 있으므로 스크롤 영역 하단을 비운다 — `TabScrollArea`와 같은 계산(72+18+여유).
-   * ⚠ `h-full`이 아니라 `min-h-0 flex-1` — SubHeader와 형제라 `h-full`이면 프레임이 헤더
-   *   높이(71px)만큼 넘쳐, 하단 버튼에 포커스가 가는 순간 화면이 밀리고 되돌릴 수 없다.
+   * ⚠ `h-full`이 아니라 `flex-1`(+ `lg:min-h-0`) — SubHeader와 형제라 `h-full`이면 프레임이 헤더
+   *   높이(71px)만큼 넘친다. 스스로 스크롤하는 것은 `lg`부터다(그 미만은 문서 — `app/layout.tsx`).
    * ⚠ `relative` — 숨은 파일 input의 `sr-only`(position:absolute)가 프레임까지 새지 않게 한다.
    * `lg`부터는 탭바가 없어(데스크톱 상단 바가 대신한다) 바닥 여백을 탭바 몫만큼 걷는다.
-   * `md:[scrollbar-gutter:stable]` — 768px부터는 스크롤바가 보이므로 넘침이 생겼다 사라질 때(스켈레톤 ↔ 내용)
-   * 가운데 열이 스크롤바 폭만큼 흔들리지 않게 그 자리를 늘 잡아 둔다.
+   * `lg:[scrollbar-gutter:stable]` — 넘침이 생겼다 사라질 때(스켈레톤 ↔ 내용) 가운데 열이 스크롤바 폭만큼 흔들리지 않게
+   * 그 자리를 늘 잡아 둔다(lg 미만은 문서가 같은 자리를 잡는다 — `globals.css`).
    */
   const mainClassName =
-    "no-scrollbar relative min-h-0 flex-1 overflow-y-auto pb-[calc(122px+env(safe-area-inset-bottom))] md:[scrollbar-gutter:stable] lg:pb-12";
+    "relative flex-1 pb-[calc(122px+env(safe-area-inset-bottom))] lg:min-h-0 lg:overflow-y-auto lg:pb-12 lg:[scrollbar-gutter:stable]";
 
   /*
    * ⚠ **로딩을 화면 전체의 조기 반환으로 두지 않는다.**

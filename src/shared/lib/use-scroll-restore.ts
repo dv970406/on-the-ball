@@ -3,9 +3,11 @@
 import { usePathname } from "next/navigation";
 import { useEffect, type RefObject } from "react";
 import { isFreshArrival } from "./in-app-history";
+import { screenScroller, scrollEventTarget } from "./screen-scroll";
 
 /**
- * 탭 스크롤 영역의 위치를 sessionStorage에 저장/복원한다.
+ * 화면의 스크롤 위치를 sessionStorage에 저장/복원한다. 굴리는 것은 `ref`의 `<main>`이 스스로 스크롤하면 그것, 아니면 문서다
+ * (`screenScroller` — 좁은 화면은 문서가 스크롤한다).
  * 디테일 화면이 별도 라우트라 탭 레이아웃이 unmount되므로,
  * 리스트 → 디테일 → 뒤로가기 왕복 시 스크롤 위치를 유지하기 위해 필요하다.
  *
@@ -37,9 +39,11 @@ export function useScrollRestore(ref: RefObject<HTMLElement | null>, screen?: st
   const place = screen ?? pathname;
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    // 아래 함수 선언들은 호이스팅되어 TS가 el의 null 좁힘을 잃는다 — 좁혀진 값을 따로 잡는다
+    if (!ref.current) return;
+    // 굴리는 요소와 그 스크롤 이벤트가 오는 곳 — 문서면 이벤트는 `window`에 온다
+    const el = screenScroller(ref.current);
+    const scrollTarget = scrollEventTarget(el);
+    // 아래 함수 선언들은 호이스팅되어 TS가 좁힘을 잃는다 — 값을 따로 잡는다
     const node = el;
 
     const key = scrollKey(place);
@@ -83,6 +87,9 @@ export function useScrollRestore(ref: RefObject<HTMLElement | null>, screen?: st
       pending = null;
     };
     const onScroll = () => {
+      // ⚠ 화면을 떠난 뒤의 스크롤은 세지 않는다. 문서는 다음 화면과 함께 쓰는 스크롤 영역이라, 이동하며 맨 위로 올라간 것(0)이
+      //   cleanup보다 먼저 도착하면 그 값이 이 화면의 자리로 저장돼 뒤로 가기가 맨 위로 튄다
+      if (!ref.current) return;
       // ⚠ 위치는 **스크롤 이벤트 시점에** 읽어 둔다. 쓰는 시점(타이머·cleanup)에 읽으면 화면을 떠난 뒤
       //   **detached 엘리먼트의 scrollTop(0)이 저장되어** 뒤로가기 시 맨 위로 튄다(실제로 그랬다).
       pending = el.scrollTop;
@@ -92,7 +99,7 @@ export function useScrollRestore(ref: RefObject<HTMLElement | null>, screen?: st
     let saverAttached = false;
     const attachSaver = () => {
       if (disposed) return;
-      el.addEventListener("scroll", onScroll, { passive: true });
+      scrollTarget.addEventListener("scroll", onScroll, { passive: true });
       // 새로고침·다른 사이트로 떠날 때는 cleanup이 돌지 않는다 — 문서를 떠나는 순간 남은 값을 쓴다
       window.addEventListener("pagehide", flush);
       saverAttached = true;
@@ -133,7 +140,7 @@ export function useScrollRestore(ref: RefObject<HTMLElement | null>, screen?: st
     if (saved > 0) {
       schedule();
     } else {
-      // 공유 스크롤 컨테이너라 직전 탭의 오프셋이 남아 있을 수 있어 0으로 리셋
+      // 문서는 화면이 바뀌어도 그대로라 직전 화면의 오프셋이 남아 있을 수 있어 0으로 리셋
       el.scrollTop = 0;
       attachSaver();
     }
@@ -143,7 +150,7 @@ export function useScrollRestore(ref: RefObject<HTMLElement | null>, screen?: st
       unschedule();
       // 멎기 전에 화면을 떠났으면 마지막 위치를 지금 쓴다(이벤트 때 읽어 둔 값이다 — 엘리먼트를 다시 읽지 않는다)
       if (saverAttached) flush();
-      el.removeEventListener("scroll", onScroll);
+      scrollTarget.removeEventListener("scroll", onScroll);
       window.removeEventListener("pagehide", flush);
     };
   }, [place, ref]);

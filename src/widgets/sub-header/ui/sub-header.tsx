@@ -65,7 +65,8 @@ export function SubHeader({ title, fallbackHref = ROUTES.transferList, shareable
           수용한다(제목은 각 뷰의 h1이, 두 버튼은 자기 이름으로 찾힌다).
         ⚠ 위 safe-area는 1024px부터 상단 바가 받는다 — 여기서 한 번 더 받지 않게 `lg:pt-4`로 되돌린다.
       */}
-      <div className="sticky top-0 z-20 flex items-center gap-0.5 border-b border-hairline-cool bg-canvas px-2 pb-2.5 pt-[max(16px,env(safe-area-inset-top))] lg:pt-4">
+      {/* `data-sub-header` — 문서가 스크롤하는 폭에서 scroll-padding이 이 줄만큼 비켜 선다(`globals.css` — 높이를 바꾸면 거기도) */}
+      <div data-sub-header className="sticky top-0 z-20 flex items-center gap-0.5 border-b border-hairline-cool bg-canvas px-2 pb-2.5 pt-[max(16px,env(safe-area-inset-top))] lg:pt-4">
         <button
           type="button"
           onClick={handleBack}
@@ -77,7 +78,7 @@ export function SubHeader({ title, fallbackHref = ROUTES.transferList, shareable
 
         {/* 지금은 `section-title`과 같은 모양이지만 쓰지 않는다 — 섹션 제목이 아니라 크롬(도구 줄)의 화면 이름이라
             섹션 제목의 모양을 바꿀 때 함께 바뀌면 안 된다 */}
-        {/* 누르면 맨 위로 — 화면마다의 `<main>`이 스크롤해 iOS의 상태 표시줄 탭이 듣지 않는다. 터치·마우스의 지름길일 뿐이라
+        {/* 누르면 맨 위로 — 홈 화면 앱·안드로이드에는 상태 표시줄을 눌러 올라가는 길이 없다. 터치·마우스의 지름길일 뿐이라
             버튼으로 만들지 않는다(키보드는 Home 키가 있고, 화면 이름이 버튼으로 읽히면 무엇을 하는지 알 수 없다).
             가운데 빈 자리까지 받도록 남는 폭을 채운다 */}
         <div
@@ -100,8 +101,7 @@ export function SubHeader({ title, fallbackHref = ROUTES.transferList, shareable
       </div>
 
       {/*
-        공유 시트 — 도구 줄의 **형제**다. 도구 줄이 `sticky`라 안에 두면 시트(`absolute`)의 기준이 그 줄이 되어 줄 안에 뜬다
-        (탭바의 로그인 안내를 `<nav>`의 형제로 두는 것과 같은 이유). 트랩이 여는 클릭보다 먼저 있어야 해 닫힌 채로도 마운트한다.
+        공유 시트 — 도구 줄의 **형제**로 둔다(탭바의 로그인 안내를 `<nav>`의 형제로 두는 것과 같은 자리). 트랩이 여는 클릭보다 먼저 있어야 해 닫힌 채로도 마운트한다.
         ⚠ 카카오 항목에 카카오의 노란색을 칠하지 않는다 — 브랜드 색 예외는 로그인 화면뿐이다(`styling.md`). 글자가 뜻을 진다.
       */}
       <Sheet open={sheet !== null} onClose={() => setSheet(null)} label="공유">

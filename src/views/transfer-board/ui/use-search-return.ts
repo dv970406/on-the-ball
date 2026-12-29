@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
+import { screenScroller } from "@/shared/lib";
 import { isTouchInput } from "../lib/scroll-area";
 
 /**
@@ -23,12 +24,11 @@ export function useSearchReturn(panelRef: RefObject<HTMLElement | null>, settled
     const origin = originRef.current;
     if (!settled || origin === null) return;
     originRef.current = null;
-    const main = panelRef.current?.closest("main");
-    if (main) main.scrollTop = origin;
+    if (panelRef.current) screenScroller(panelRef.current).scrollTop = origin;
   }, [settled, panelRef]);
 
   return useCallback(() => {
     if (!settled || !isTouchInput()) return;
-    originRef.current = panelRef.current?.closest("main")?.scrollTop ?? null;
+    originRef.current = panelRef.current ? screenScroller(panelRef.current).scrollTop : null;
   }, [settled, panelRef]);
 }

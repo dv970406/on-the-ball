@@ -89,7 +89,7 @@ export function TransferClubView({
         ⚠ `relative` — 행 안의 `sr-only`(position:absolute)가 프레임까지 새지 않게 한다(`TabScrollArea` 주석과 같은 사정).
         넓은 화면에서는 안쪽을 가운데 열로 모은다 — 스크롤 영역은 전체 폭으로 둬야 열 밖에서도 휠이 먹는다(`styling.md`).
       */}
-      <RestoringSubScrollArea className="overflow-x-hidden px-0">
+      <RestoringSubScrollArea className="overflow-x-clip px-0">
         <div className="md:mx-auto md:max-w-[960px] md:pt-4">
           {clubs.isLoading ? (
             <div aria-hidden className="flex items-center gap-3.5 px-5 pt-5">

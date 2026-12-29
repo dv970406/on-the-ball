@@ -20,11 +20,11 @@ interface AuthShellProps {
  */
 export function AuthShell({ title, description, children, belowForm }: AuthShellProps) {
   return (
-    // ⚠ `min-h-dvh`가 아니라 `min-h-0 flex-1` — 프레임이 flex 컬럼이고 overflow-hidden이라,
-    //   화면이 작아 내용이 넘치면 잘린 부분에 **도달할 방법이 없다**. 넘칠 때만 스크롤시킨다.
-    // ⚠ `md:[scrollbar-gutter:stable]` — 768px부터는 스크롤바가 보이므로, 창 높이에 따라 넘침이 생겼다 사라져도
-    //   가운데 열이 스크롤바 폭만큼 흔들리지 않게 그 자리를 늘 잡아 둔다.
-    <main className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-7 pb-[max(34px,env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))] md:[scrollbar-gutter:stable]">
+    // ⚠ `min-h-dvh`가 아니라 `flex-1` — 프레임이 flex 컬럼이라 남는 높이를 채운다. lg 미만은 내용이 넘치면 문서가 스크롤하고,
+    //   `lg`부터는 프레임이 화면 높이에 고정돼(`overflow-hidden`) 이 요소가 스스로 스크롤한다 — 안 그러면 잘린 부분에 닿을 방법이 없다.
+    // ⚠ `lg:[scrollbar-gutter:stable]` — 창 높이에 따라 넘침이 생겼다 사라져도 가운데 열이 스크롤바 폭만큼 흔들리지 않게
+    //   그 자리를 늘 잡아 둔다(lg 미만은 문서가 같은 자리를 잡는다 — `globals.css`).
+    <main className="flex flex-1 flex-col px-7 pb-[max(34px,env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))] lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-gutter:stable]">
       {/*
         넓은 화면(768px~)에서는 가운데 열로 모은다 — 버튼이 화면 끝까지 늘어나면 한 동작을 고르는 화면으로 읽히지 않는다.
         스크롤 영역(`<main>`)은 전체 폭으로 두고 안쪽만 좁힌다(열 밖에서도 휠이 먹는다). 모바일에서는 `<main>`과 같은

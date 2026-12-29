@@ -60,7 +60,14 @@ export function DetailTabs({ tabs, selected, onSelect, rowRef, className }: Deta
   return (
     <div
       ref={rowRef}
-      className={cn("sticky top-0 z-10 -mx-5 mt-7 bg-canvas px-5 md:static md:mx-0 md:px-0", className)}
+      // 붙는 동안(768px 미만) 문서의 scroll-padding이 이 줄만큼 더 비켜 선다(`globals.css`)
+      data-detail-tabs
+      // ⚠ 붙는 자리는 서브헤더 바로 아래다 — 그 줄의 높이를 그대로 적는다(위 여백 `max(16px, safe-area)` + 버튼 44 + 아래 여백 10
+      //   + 밑줄 1). 768px 미만은 문서가 스크롤해 서브헤더도 같은 스크롤 영역의 위에 붙어 있다 — 0에 붙이면 그 밑에 묻힌다
+      className={cn(
+        "sticky top-[calc(max(16px,env(safe-area-inset-top))+55px)] z-10 -mx-5 mt-7 bg-canvas px-5 md:static md:mx-0 md:px-0",
+        className,
+      )}
     >
       <div role="tablist" className="flex gap-5 border-b border-hairline-cool">
         {tabs.map((tab, index) => {

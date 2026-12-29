@@ -219,24 +219,24 @@ export function TransferDetailView({
       <SubHeader title="딜 상세" fallbackHref={ROUTES.transferList} />
 
       {/*
-        ⚠ **스크롤 영역이 여기 있어야 한다** — 루트 프레임이 `h-dvh … overflow-hidden`이라 `<main>`이
-          스스로 스크롤하지 않으면 넘친 내용에 닿을 방법이 없다.
+        ⚠ **`lg`부터는 이 `<main>`이 스크롤한다** — 그 폭의 루트 프레임은 `h-dvh … overflow-hidden`이라 `<main>`이
+          스스로 스크롤하지 않으면 넘친 내용에 닿을 방법이 없다. 그 미만은 문서가 스크롤한다(`app/layout.tsx`).
         ⚠ `pt-*`를 두지 않는다 — 위쪽 여백은 각 분기의 첫 요소가 진다.
         ⚠ 아래 `pb`는 하단 고정 바(관심 토글) 높이 + safe-area다 — 본문이 바에 가려지지 않게. 넓은 화면은 바가 없다.
           좁은 화면은 바 높이(약 86px)보다 넉넉히 비운다 — 맨 아래 줄이 바에 붙어 보이지 않게.
-          `scroll-pb`는 바를, `scroll-pt`는 위에 붙는 탭 줄(`DetailTabs`)을 피한다 — Tab으로 옮긴 포커스가 그 뒤에 멈추지 않게 한다(WCAG 2.4.11).
+          Tab으로 옮긴 포커스가 바·위에 붙는 줄 뒤에 멈추지 않게 하는 scroll-padding은 문서가 갖는다(`globals.css` — 덮는 것이 표지를 단다).
       */}
       <main
         ref={scrollerRef}
         className={cn(
           // `lg:[container-type:size]` — 곁 칸의 높이 상한(`100cqh`)이 이 스크롤 영역의 높이를 잰다(아래 곁 칸 주석).
           //   높이는 flex가 정하므로(`flex-1 min-h-0`) 크기 봉쇄가 배치를 바꾸지 않는다
-          "no-scrollbar min-h-0 flex-1 overflow-y-auto scroll-pt-14 px-5 md:scroll-pt-0 lg:scroll-pb-0 lg:px-8 lg:pb-12 lg:[container-type:size]",
+          "flex-1 px-5 lg:min-h-0 lg:overflow-y-auto lg:px-8 lg:pb-12 lg:[container-type:size]",
           // 공유 담기 안내가 뜨면 하단 바가 그만큼 높아진다 — 본문 끝이 바에 가려지지 않게 함께 늘린다.
           // 안내는 두 줄이 기본이고 좁은 폰(360px 아래)에서 세 줄로 접힌다 — 세 줄 높이로 잡는다(남는 여백은 무해하다)
           welcome.show
-            ? "scroll-pb-[calc(164px+env(safe-area-inset-bottom))] pb-[calc(180px+env(safe-area-inset-bottom))] md:pb-[calc(164px+env(safe-area-inset-bottom))]"
-            : "scroll-pb-[calc(110px+env(safe-area-inset-bottom))] pb-[calc(112px+env(safe-area-inset-bottom))] md:pb-[calc(96px+env(safe-area-inset-bottom))]",
+            ? "pb-[calc(180px+env(safe-area-inset-bottom))] md:pb-[calc(164px+env(safe-area-inset-bottom))]"
+            : "pb-[calc(112px+env(safe-area-inset-bottom))] md:pb-[calc(96px+env(safe-area-inset-bottom))]",
         )}
       >
         <div className="md:mx-auto md:max-w-[720px] lg:max-w-[1240px]">
@@ -434,9 +434,12 @@ export function TransferDetailView({
       */}
       {deal && (
         <footer
-          // 안내 줄로 바가 높아진 동안 토스트가 그 위로 뜨게 하는 표지(`ToastViewport` 주석)
-          data-bottom-bar={welcome.show ? "tall" : undefined}
-          className="absolute inset-x-0 bottom-0 z-[60] border-t border-hairline-cool bg-canvas px-4 pb-[max(30px,env(safe-area-inset-bottom))] pt-2.5 lg:hidden">
+          // 하단 바의 표지 — 문서의 scroll-padding이 이 바만큼 비켜 서고(`globals.css`), 안내 줄로 높아진 동안(`tall`)은
+          // 토스트가 그 위로 뜬다(`ToastViewport` 주석)
+          data-bottom-bar={welcome.show ? "tall" : ""}
+          // ⚠ `fixed` — 이 바가 보이는 폭(lg 미만)은 문서가 스크롤한다. 프레임 기준 `absolute`로 두면 문서 맨 끝에 놓인다.
+          //   768px 미만은 프레임(430px) 폭에 맞춘다 — 그 폭에서 화면은 프레임보다 넓을 수 있다
+          className="fixed inset-x-0 bottom-0 z-[60] mx-auto max-w-[430px] border-t md:max-w-none border-hairline-cool bg-canvas px-4 pb-[max(30px,env(safe-area-inset-bottom))] pt-2.5 lg:hidden">
           <div className="md:mx-auto md:max-w-[720px]">
             {/* 공유 링크로 처음 온 비로그인 방문자에게 한 번(`useShareWelcome` 주석) — 토글 위 */}
             {welcome.show && <ShareWelcome className="mb-2.5" onDismiss={welcome.dismiss} />}
@@ -446,8 +449,7 @@ export function TransferDetailView({
       )}
 
       {/*
-        로그인 안내 — 프레임 직속 자리에 한 벌. `<main>`·하단 바 밖이라야 `absolute` 기준이
-        프레임이 된다(`SignInDialog` 주석). 로그인 뒤 이 상세로 돌아온다.
+        로그인 안내 — 프레임 직속 자리에 한 벌(`SignInDialog` 주석). 로그인 뒤 이 상세로 돌아온다.
       */}
       <SignInDialog
         open={signInAction !== null}

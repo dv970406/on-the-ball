@@ -43,15 +43,16 @@
 - **`useItemGuard<K>()`** — 목록의 **항목별** 중복 실행 가드(`run(id, task)` · `isBusy(id)`). 뮤테이션 하나를 여러 항목이 나눠 쓰는 자리(댓글 삭제)용이다. ⚠ `ref` + `state` + `.finally()`를 호출부마다 다시 짜지 말 것 — 사유는 그 파일 주석과 `mutations.md`. ⚠ "항목 수 자체가 불변조건"인 목록(로그인 수단 해제)에는 쓰지 않는다.
 - **`serverToClientTime(serverMs)`** — 서버 시각을 **이 기기 시계** 기준으로 옮긴다(잰 오차의 최솟값을 쓴다 — 지연은 늘 양수라 최솟값이 참 오차에 가깝다). TanStack `initialDataUpdatedAt`처럼 기기 시계와 빼서 신선도를 재는 자리에 쓴다 — 서버 시각을 그대로 넣으면 기기 시계 오차만큼 방금 그린 SSR이 stale이 되거나 옛 페이로드가 신선해진다. ⚠ **화면에 그리는 값에는 쓰지 않는다** — 잰 오차가 기기마다 달라 서버 HTML과 갈린다. 신선도처럼 그려지지 않는 값에만 쓰고, 부르는 자리는 옵션 함수(`initialDataUpdatedAt: () => …` — Query가 만들어질 때 한 번)다. ⚠ **예외는 하이드레이션 뒤에만 도는 시계**다 — 마감 카운트다운(`views/transfer-board`의 `useDeadline`)은 첫 렌더를 서버 시각으로 그리고, 구독이 시작된 뒤의 틱부터 이 오차를 빼 기기 시계를 서버 시계로 옮긴다. 서버 HTML이 그 값을 담지 않으므로 갈릴 것이 없다 — 렌더 중에는 여전히 부르지 않는다.
 - **`preferredScrollBehavior()`** — 코드로 굴리는 스크롤(`scrollTo`·`scrollBy`)의 `behavior`. 동작 줄이기를 켰으면 `auto`, 아니면 `smooth`. ⚠ `matchMedia("(prefers-reduced-motion: reduce)")`를 호출부가 다시 적지 말 것 — CSS 전역 블록은 JS가 넘기는 `behavior`에 닿지 않아, 한 곳만 빠뜨려도 그 스크롤만 미끄러진다. 브라우저에서만 부른다(이벤트 핸들러·effect).
-- **`scrollScreenToTop()`** — 지금 화면의 스크롤 영역(`<main>`)을 맨 위로 굴린다. 활성 탭을 다시 누를 때(`BottomTabBar`)와 서브헤더의 화면 이름을 누를 때(`SubHeader`)가 쓴다 — 이 앱은 문서가 아니라 화면마다의 `<main>`이 스크롤해 iOS의 "상태 표시줄을 누르면 맨 위로"가 듣지 않는다. ⚠ **화면의 스크롤 영역은 `<main>` 하나여야 한다** — 다른 요소가 스크롤하는 화면을 만들면 이 지름길이 듣지 않는다.
+- **`screenScroller(from?)` · `scrollerView(scroller)` · `observerRoot(scroller)`** — 화면의 스크롤 영역과 그것을 다루는 값. **`lg` 미만은 문서가, 그 이상은 화면의 `<main>`이 스크롤한다**(`app/layout.tsx` — 좁은 화면에서 문서가 스크롤해야 iOS의 당겨서 새로 고침·주소창 접힘·화면 전체의 튕김·상태 표시줄 탭이 산다). ⚠ **스크롤을 코드로 다루는 자리는 `<main>`을 직접 굴리지 않는다** — `main.scrollTop`은 좁은 화면에서 아무 일도 하지 않고, `main.getBoundingClientRect()`는 화면이 아니라 내용 전체의 상자를 주며, `IntersectionObserver`의 `root`로 `<main>`을 주면 내용 전체가 보이는 것이 되어 무한 스크롤이 장을 끝까지 받는다. 굴리는 요소는 `screenScroller`, 화면에서의 범위는 `scrollerView`, 관찰 기준은 `observerRoot`로 얻는다. 브라우저에서만 부른다(이벤트 핸들러·effect).
+- **`scrollScreenToTop()`** — 지금 화면의 스크롤 영역(`screenScroller`)을 맨 위로 굴린다. 활성 탭을 다시 누를 때(`BottomTabBar`)와 서브헤더의 화면 이름을 누를 때(`SubHeader`)가 쓴다 — 홈 화면 앱·안드로이드에는 "상태 표시줄을 누르면 맨 위로"가 없다. ⚠ **`lg`+에서 화면의 스크롤 영역은 `<main>` 하나여야 한다** — 다른 요소가 스크롤하는 화면을 만들면 이 지름길이 듣지 않는다.
 - **`useReferenceNowMs(serverNowMs)`** — 화면의 기준 시각(`serverNowMs ?? useNowMs()`). ⚠ 호출부가 두 줄을 다시 짜지 말 것 — 순서를 뒤집은 실측 사고와 조건부 훅, 두 함정을 이 훅이 갖는다.
 - **`serverUpdatedAt(serverNowMs)`** — 쿼리의 `initialDataUpdatedAt` 옵션 값(함수). ⚠ 서버 시각을 그대로 넣지 말 것 — 기기 시계로 옮기는 것까지 이 함수가 한다.
 - **`isPlainClick(e)`** — 앱이 가로채도 되는 일반 클릭인가(수정 키·가운데 버튼 제외). ⚠ 조건을 호출부가 다시 적지 말 것 — 하나만 빠져도 그 링크의 새 탭 열기가 깨진다.
 - **`hasPendingMutation(queryClient, mutationKey, matches?)`** — 낙관적 쓰기의 중복 실행 가드. 같은 대상의 쓰기가 끝나기 전이면 `true`이고 호출부가 조기 반환한다. 뮤테이션 캐시를 **동기로** 읽어 같은 tick의 연타도 걸리고, 끝나면 스스로 풀려 해제 코드가 없다. 소비자는 `useToggleTransferWatch`·`useToggleClubFollow`·`useVoteComment`·`usePredictDeal` — 네 훅 모두 맨 `mutate`를 내보내지 않고 가드를 거친 함수만 돌려준다. ⚠ 여러 항목이 키 하나를 나눠 쓰면 `matches`로 대상을 좁힌다(안 좁히면 다른 항목까지 막힌다). ⚠ 렌더 중에 읽지 않는다. 행을 만들거나 지우는 쓰기는 `useDuplicateGuard`·`useItemGuard`다(`mutations.md` 가드 표).
 - **`createPendingOverlay({ isEntry, apply })`** — 줄 세운 낙관적 쓰기의 조회 쪽 덮어 넣기(아직 끝나지 않은 쓰기 + 조회 뒤 커밋된 쓰기). 도메인은 엔티티의 래퍼가 갖는다(`applyPendingVotes`·`applyPendingPicks`). 뮤테이션 옵션은 묶지 않는다(`code-quality.md`).
-- `useScrollRestore(ref, screen?)` — 목록 스크롤 위치 저장/복원. 키는 기본이 경로이고, **화면이 그대로인데 경로가 바뀌는 화면**(이적 보드 — 고른 딜이 상세 경로로 실린다)은 고정된 이름을 넘긴다(`TabScrollArea`의 `screen`) — 경로를 키로 두면 고를 때마다 목록이 맨 위로 튄다. 저장은 스크롤이 멎은 뒤 한 번이고(프레임마다 sessionStorage에 쓰지 않는다), 남은 값은 화면을 떠날 때·`pagehide`에 마저 쓴다. ⚠ 위치는 **스크롤 이벤트 때** 읽어 둔다 — 쓰는 시점에 엘리먼트를 다시 읽으면 떠난 뒤의 detached 엘리먼트가 0을 준다. ⚠ **복원은 "돌아온 것"일 때만 한다**(뒤로·앞으로·새로 고침·`router.replace`로 온 것 — 로그인 복귀가 여기다). 링크를 눌러 새로 들어온 화면은 저장값이 있어도 맨 위에서 시작한다 — 같은 경로라고 지난번 자리로 보내면 방금 누른 화면이 중간부터 그려진다. 판정은 훅이 갖는다(`in-app-history.ts`의 `isFreshArrival`) — 화면이 `navigation.type`을 다시 읽지 않는다. 뒤로 돌아왔을 때 자리를 잃으면 안 되는 화면은 스크롤 영역에 이 훅을 단다(서브헤더 화면은 `RestoringSubScrollArea`).
+- `useScrollRestore(ref, screen?)` — 목록 스크롤 위치 저장/복원(`ref`는 화면의 `<main>` — 굴리는 요소는 훅이 `screenScroller`로 정한다). 키는 기본이 경로이고, **화면이 그대로인데 경로가 바뀌는 화면**(이적 보드 — 고른 딜이 상세 경로로 실린다)은 고정된 이름을 넘긴다(`TabScrollArea`의 `screen`) — 경로를 키로 두면 고를 때마다 목록이 맨 위로 튄다. 저장은 스크롤이 멎은 뒤 한 번이고(프레임마다 sessionStorage에 쓰지 않는다), 남은 값은 화면을 떠날 때·`pagehide`에 마저 쓴다. ⚠ 위치는 **스크롤 이벤트 때** 읽어 둔다 — 쓰는 시점에 엘리먼트를 다시 읽으면 떠난 뒤의 detached 엘리먼트가 0을 준다. ⚠ **복원은 "돌아온 것"일 때만 한다**(뒤로·앞으로·새로 고침·`router.replace`로 온 것 — 로그인 복귀가 여기다). 링크를 눌러 새로 들어온 화면은 저장값이 있어도 맨 위에서 시작한다 — 같은 경로라고 지난번 자리로 보내면 방금 누른 화면이 중간부터 그려진다. 판정은 훅이 갖는다(`in-app-history.ts`의 `isFreshArrival`) — 화면이 `navigation.type`을 다시 읽지 않는다. 뒤로 돌아왔을 때 자리를 잃으면 안 되는 화면은 스크롤 영역에 이 훅을 단다(서브헤더 화면은 `RestoringSubScrollArea`).
 - **`hasInAppHistory()` / `useInAppNavigationTracker()`** — 이 탭에 앱 안의 이동으로 쌓인 기록이 있는가. 화면의 뒤로가기(`SubHeader`)가 `router.back()`을 써도 되는지를 이것으로만 가른다. ⚠ **`window.history.length`로 판정하지 말 것** — 탭 전체의 기록이라, 검색 결과에서 같은 탭으로 들어온 사용자를 `back()`이 사이트 밖으로 내보낸다. 추적 훅은 루트(`AppProviders`)에 한 번만 마운트한다 — `history.pushState` 호출을 센다(Next의 이동도, 이적 보드의 `navigateBoard`도 이 메서드를 지난다). ⚠ **경로 변화로 세지 말 것** — `router.replace`(가드의 이동·OAuth 복귀 뒤 목적지)는 경로를 바꾸지만 기록을 쌓지 않아, 세면 복귀 화면의 `back()`이 프로바이더 페이지로 간다. ⚠ **오버레이가 쌓은 표지 칸(`useBackDismiss`)은 세지 않는다** — 세면 주소로 바로 들어온 화면에서 시트를 한 번 열었다 닫은 것만으로 헤더의 뒤로가 사이트 밖으로 나간다. `history.pushState`를 직접 부르는 자리를 더하면 그것이 "화면 이동"인지부터 가른다.
-- `useFocusTrap` — 오버레이(`Dialog`·`Sheet`) 안에 포커스를 가둔다. ⚠ 초기 포커스는 **`preventScroll: true`** 로 준다(사유는 `styling.md` — 화면 밖에서 올라오는 요소에 그냥 `focus()`하면 앱 프레임이 되돌릴 수 없게 밀린다). 닫을 때의 복귀 포커스도 `preventScroll: true`다 — 트리거가 sticky 바·하단 띠 아래에 있으면 브라우저가 그것을 보이게 하려고 본문을 굴려 읽던 자리가 튄다
+- `useFocusTrap` — 오버레이(`Dialog`·`Sheet`) 안에 포커스를 가둔다. ⚠ 초기 포커스는 **`preventScroll: true`** 로 준다(사유는 `styling.md` — 화면 밖에서 올라오는 요소에 그냥 `focus()`하면 화면이 밀린다 — `lg`+는 앱 프레임이 되돌릴 수 없게 밀린다). 닫을 때의 복귀 포커스도 `preventScroll: true`다 — 트리거가 sticky 바·하단 띠 아래에 있으면 브라우저가 그것을 보이게 하려고 본문을 굴려 읽던 자리가 튄다
   - ⚠ **복귀점은 "열기 직전 포커스"만이 아니다.** 사파리는 마우스 클릭으로 버튼에 포커스를 주지 않아 그 순간 `activeElement`가 `body`다 — 트랩이 문서의 마지막 `pointerdown`(1초 안)에서 포커스 가능한 조상을 찾아 복귀점으로 삼는다. 호출부가 트리거 ref를 넘기지 않는다. 그 리스너가 여는 클릭보다 먼저 있어야 하므로 **트랩을 쓰는 오버레이는 닫힌 채로도 마운트해 둔다**(`Sheet`·`Dialog`는 훅을 부른 뒤 `null`을 돌려준다 — 조건부 렌더로 감싸지 않는다).
 - **`track(name, params)`** — 분석 이벤트(GA4). **이벤트는 이것으로만 보낸다** — 이름·파라미터는 같은 파일의 `AnalyticsEvents`가 단일 소스라 없는 이름·빠진 파라미터가 컴파일 에러다. 어디서 세는지·싣지 않는 값은 `seo.md` 분석 절.
 - **`useInstallApp()` / `useInstallPromptCapture()`** — 홈 화면에 추가하는 방법(`mode`)과 동작. 듣는 훅은 루트(`AppProviders`)에 한 번만 마운트한다 — `beforeinstallprompt`를 화면에서 들으면 이미 지나가 있다. 규칙은 `seo.md` 홈 화면 앱 절.
@@ -302,13 +303,13 @@
   - ⚠ 그래버는 `button aria-label="닫기"`다 — 터치 스크린리더·키보드의 유일한 탈출구라 `div`로 되돌리지 말 것(사유는 `styling.md` 바텀시트 절).
   - ⚠ 진입·퇴장 애니메이션은 **바깥 요소**, 드래그 오프셋은 **안쪽 래퍼**가 갖는다. 한 요소에 겹치면 CSS animation이 캐스케이드에서 inline style을 이겨 드래그가 통째로 무시된다. 새 오버레이에 드래그를 붙일 때 같은 함정을 밟지 말 것.
   - ⚠ 시트 위에 시트를 겹치지 않는다 — `useFocusTrap`이 이중이 되어 Escape·Tab 가둠이 둘이 되고 `aria-modal` 노드도 둘이 된다. 한 시트의 **children만 바꾼다**(한 상태로 `"none" | "menu" | …`를 갖는다).
-  - ⚠ 시트 안 스크롤 영역은 `overscroll-contain`이고, 오버레이가 열린 동안에는 문서의 당김도 끈다(`globals.css`의 `html:has([aria-modal="true"])`) — 안 그러면 시트 안 목록을 당길 때 당겨서 새로 고침이 걸린다. **오버레이를 새로 만들면 `aria-modal="true"`를 단다** — 그 규칙이 이 속성을 듣는다.
+  - ⚠ 시트 안 스크롤 영역은 `overscroll-contain`이고, 오버레이가 열린 동안에는 문서의 스크롤과 당김을 끈다(`globals.css`의 `html:has([aria-modal="true"])`) — 안 그러면 스크림 뒤의 화면이 손가락을 따라 굴러가고, 시트 안 목록을 당길 때 당겨서 새로 고침이 걸린다. **오버레이를 새로 만들면 `aria-modal="true"`를 단다** — 그 규칙이 이 속성을 듣는다.
   - ⚠ **항목·확인 버튼이 주소를 바꾸면 `dismissOverlaysThen`으로 감싼다**(`@/shared/lib` — 사유는 그 항목). 닫기만 하는 동작은 감쌀 것이 없다.
 - **`SignInDialog`** — "로그인이 필요해요" 안내. **로그인이 필요한 액션을 비로그인이 눌렀을 때 `router.push(signInWithNext(...))`로 곧바로 화면을 갈아치우지 않는다** — 무엇 때문에 화면을 잃는지 모른 채 이동하게 되고, 되돌아올 길도 없다. 문구는 `action`(`"관심 목록에 담으려면"`처럼 **`~하려면`으로 끝나는 구절**) 하나만 받고 나머지 문장은 컴포넌트가 갖는다.
   - ⚠ **예외는 대놓고 "로그인"이라고 쓰인 컨트롤이다** — `AuthStatus`·`TopBar`의 로그인 버튼은 목적지가 라벨에 적혀 있어 한 단계 더 묻는 것이 방해다. 곧바로 보낸다(`SignInLink`).
   - 기본 복귀 경로(`next` 미지정)는 **쿼리까지 포함한** 지금 주소다 — 이적 보드의 필터·고른 딜은 주소에만 있다. 주소는 누르는 순간에 읽는다.
   - ⚠ **화면을 떠나는 동작에는 `next`를 준다**(프로필 탭 → `/profile`). 기본값(지금 화면)으로 두면 로그인하고 돌아와서 그 동작을 처음부터 다시 눌러야 한다.
-  - ⚠ **열림 상태는 호출부가 갖고, 렌더 자리는 스크롤 영역 밖이다.** `Dialog`가 `absolute`라 스크롤 컨테이너 안에 두면 스크롤한 만큼 화면 밖에 뜨고, 목록에서는 항목 수만큼 생긴다 → 액션 컴포넌트(`WatchToggle`)는 `onSignInRequired` 콜백만 올리고 **뷰가 한 벌** 렌더한다. 한 화면의 여러 액션은 **문구만 다른 한 벌**을 공유한다.
+  - ⚠ **열림 상태는 호출부가 갖고, 렌더 자리는 프레임 직속이다.** 액션 컴포넌트마다 두면 목록에서는 항목 수만큼 생기고, `Dialog`(`fixed`)는 `transform`·`backdrop-filter`가 걸린 조상 안에서 그 조상을 기준으로 뜬다 → 액션 컴포넌트(`WatchToggle`)는 `onSignInRequired` 콜백만 올리고 **뷰가 한 벌** 렌더한다. 한 화면의 여러 액션은 **문구만 다른 한 벌**을 공유한다.
   - ⚠ **앵커는 앵커로 남긴다.** 크롤 가능한 링크(프로필 탭)는 `<Link>`를 유지하고 `onClick`에서 비로그인일 때만 `preventDefault`한다 — 그 앵커가 크롤러의 발견 경로이고 `robots.txt`가 아무것도 막지 않는 근거다(`seo.md`).
   - ⚠ 세션 `status`는 **3분기**한다 — `loading`에 가로채면 복원 중인 로그인 사용자가 안내를 본다.
 - **`SignInLink`** — 라벨이 "로그인"인 링크(`AuthStatus`·`TopBar`). 로그인 후 **쿼리까지 포함한** 지금 주소로 돌아온다. ⚠ `href`는 경로만 싣고(서버 HTML과 같게) 쿼리는 클릭 순간에 `location.search`로 더한다 — href에 쿼리를 넣으려고 `useSearchParams`를 쓰면 프리렌더가 CSR로 떨어지고, 렌더 중 `location`을 읽으면 하이드레이션이 갈린다. ⚠ 그 보정은 일반 클릭만이 아니라 **브라우저가 href를 그대로 쓰는 모든 길**(수정 키 클릭·가운데 클릭 = `auxclick`·우클릭 복사·hover)에서, **쿼리 유무와 무관하게** 한다 — React는 prop이 같으면 DOM 속성을 되돌리지 않아 한 번 고친 href가 남는다. 로그인 링크를 새로 그릴 때 `signInWithNext(pathname)` 링크를 직접 짜지 말 것.
@@ -327,29 +328,30 @@
   - 활성 내비는 **잉크 밑줄**이다(에메랄드 자리 표 밖). 판정은 `activeNavHref`(`@/shared/config`).
   - 비로그인의 로그인 링크는 `AuthStatus`와 같은 `SignInLink`다(라벨이 "로그인"이라 곧바로 이동한다).
 - `AppBar` — 목록 화면 상단(워드마크 + `leading` 슬롯). `lg`부터 숨는다(`TopBar`가 대신한다).
-- `BottomTabBar` — 하단 탭바. **`backdrop-blur`가 허용된 유일한 요소**다(`styling.md`). 넓은 프레임(768px~)에서는 가운데 최대폭 알약이고, `lg`부터 숨는다(`TopBar`의 내비가 대신한다).
-  - ⚠ 탭바를 렌더하는 화면은 스크롤 영역 하단을 탭바 몫만큼 비우는데, 그 여백도 `lg`에서 걷는다(`TabScrollArea`가 선례).
+- `BottomTabBar` — 하단 탭바. **`backdrop-blur`가 허용된 유일한 요소**다(`styling.md`). 화면 바닥에 `fixed`로 뜨는 가운데 최대폭 알약이고, `lg`부터 숨는다(`TopBar`의 내비가 대신한다).
+  - ⚠ 탭바를 렌더하는 화면은 본문 하단을 탭바 몫만큼 비우는데, 그 여백도 `lg`에서 걷는다(`TabScrollArea`가 선례).
   - 탭 목록은 이적시장(`ROUTES.transferList`, 아이콘 `ArrowLeftRight`)·프로필 순이다.
   - ⚠ **로그인해야 열리는 탭을 추가하면 `signInAction` 문구를 함께 적는다.** 그 값이 있는 탭만 비로그인의 이동을 가로채 `SignInDialog`를 띄운다 — 앵커는 그대로 두고 `preventDefault`만 한다. 빠뜨리면 그 탭은 안내 없이 이동했다가 `AuthRequired`에 막혀 로그인 화면으로 떨궈진다.
-  - ⚠ 그 다이얼로그는 `<nav>`의 **형제**여야 한다. 탭바가 `absolute`라 자기 안의 `Dialog`에게 컨테이닝 블록이 되어, 안에 두면 알약 한가운데에 뜬다.
+  - ⚠ 그 다이얼로그는 `<nav>`의 **형제**여야 한다. 탭바의 `backdrop-filter`가 자기 안의 `Dialog`(`fixed`)에게 컨테이닝 블록이 되어, 안에 두면 알약 한가운데에 뜬다.
   - **지금 화면의 탭을 다시 누르면 맨 위로 굴린다**(`scrollScreenToTop`). 주소가 탭의 주소 그대로면 이동은 막고, 필터가 걸린 보드처럼 주소가 다르면 이동도 그대로 한다. 탭에는 `LinkPending`이 달려 있다 — 탭을 더할 때 `relative`와 함께 유지한다.
+  - **아래로 굴리는 동안 숨고, 조금이라도 위로 굴리면 다시 보인다**(위젯 안의 `useHideOnScrollDown` — 함정은 그 파일 주석). ⚠ 숨길 때 화면 밖으로 밀어내지 않는다 — 제자리에서 흐려진다(밖으로 나간 탭에 포커스가 가면 브라우저가 그것을 보이려고 화면을 굴린다). 숨은 동안 바는 `data-tab-bar="hidden"`을 단다 — **탭바 위에 띄우는 것**(`InstallBanner`)은 그 표지를 듣고 함께 숨는다.
 - `SubHeader` — 상세 화면 상단(뒤로가기 + 공유). 공유는 카카오 키(`env.kakaoJsKey`)가 있으면 시트(카카오톡 · 링크 복사 · OS 공유 시트가 있으면 "다른 앱으로")를 열고, 없으면 곧바로 OS 공유(없으면 복사)로 간다. 화면 이름을 누르면 맨 위로 굴린다(`scrollScreenToTop` — 버튼으로 만들지 않는다. 터치의 지름길일 뿐이라 화면 이름이 버튼으로 읽히면 뜻을 알 수 없다). OS 공유에 싣는 제목은 헤더의 화면 이름이 아니라 **문서 제목**(`document.title`)이다 — 받는 사람이 보는 글자다.
   - ⚠ **공유하는 주소에는 UTM을 붙인다**(`model/share-url`의 `shareUrl` — `utm_medium=share` + 경로별 `utm_source`) — GA4가 공유로 들어온 방문을 채널로 센다. 이미 붙은 UTM·OAuth 복귀 파라미터는 걷고 다시 붙인다. 공유 주소를 만드는 자리가 새로 생기면 이 함수를 쓴다.
     `utm_medium`의 값은 배럴의 **`SHARE_UTM_MEDIUM`** 이 갖는다 — 딜 상세의 공유 담기 안내(`useShareWelcome`)가 같은 값으로 공유 방문을 알아본다. 문자열 `"share"`를 따로 적지 않는다.
   - ⚠ **화면 안의 자리만 뜻하는 쿼리는 공유 주소에서 걷는다**(딜 상세의 `?tab=` — `share-url.ts`의 `IN_SCREEN_KEYS`). 무엇을 보여 줄지 고르는 쿼리(보드 필터·구단 화면의 `?side=`)는 남긴다. 화면 안 상태를 주소에 새로 실으면 어느 쪽인지 정해 그 목록에 적는다.
   - ⚠ 카카오 SDK는 **시트를 열 때 미리 받는다**(`model/kakao-share`의 `preloadKakao` — 버전·SRI 고정). 누른 뒤에 받으면 데스크톱의 공유 창이 팝업 차단에 걸린다. 버전을 올리면 무결성 해시도 함께 바꾼다.
   - ⚠ 시트는 도구 줄의 **형제**로 렌더한다 — 도구 줄이 `sticky`라 안에 두면 시트의 기준이 그 줄이 된다.
-- `TabScrollArea` — 목록 스크롤 영역(`<main>` 제공 + 스크롤 복원).
-- `InstallBanner` · `InstallGuideSheet` — 홈 화면에 추가 안내와 iOS 방법 시트. 둘 다 스크롤 영역 밖에 둔다.
+- `TabScrollArea` — 목록 화면의 본문(`<main>` 제공 + 스크롤 복원). 스스로 스크롤하는 것은 `lg`부터다.
+- `InstallBanner` · `InstallGuideSheet` — 홈 화면에 추가 안내와 iOS 방법 시트. 안내는 흐름에 끼우지 않고 탭바 위에 `fixed`로 띄운다.
 - `AuthShell` — 인증 화면의 공통 껍데기.
 - `AuthStatus` — **비로그인일 때의 로그인 링크**만 그린다(로그인 상태에서는 `null`). ⚠ 라벨이 "로그인"이라 `SignInDialog`를 거치지 않고 곧바로 이동한다 — 목적지가 라벨에 적혀 있어 한 단계 더 묻는 것이 방해다.
   ⚠ 계정 관련 동작(닉네임 표시·로그아웃)을 여기 되넣지 않는다 — 프로필 화면과 두 곳으로 갈린다. 프로필 진입은 하단 탭바(`lg`부터는 `TopBar`)가 상시 제공하고, **로그아웃은 `views/profile`이 단독으로 갖는다.**
-- **`SubScrollArea` / `RestoringSubScrollArea`**(`@/widgets/sub-header`) — 서브헤더 화면의 스크롤 영역. 항목을 눌렀다 돌아오는 목록은 복원 변형을 쓴다. ⚠ 목차 앵커가 있는 문서 화면에는 복원을 켜지 않는다.
+- **`SubScrollArea` / `RestoringSubScrollArea`**(`@/widgets/sub-header`) — 서브헤더 화면의 본문(`<main>` — 스스로 스크롤하는 것은 `lg`부터다). 항목을 눌렀다 돌아오는 목록은 복원 변형을 쓴다. ⚠ 목차 앵커가 있는 문서 화면에는 복원을 켜지 않는다.
 - `DealPanel({ deal, userId, nowMs, active, onSignInRequired })` — 넓은 화면의 이적 보드에서 고른 딜을 오른쪽에 펼치는 판. 부모 높이를 채우고 본문은 스스로 스크롤(스크롤바를 숨기지 않는다), 아래에 "전체 화면" 링크와 관심 토글을 고정한다.
   - 상세로 가는 링크("전체 보기"·"전체 화면")는 `prefetch={false}`다 — 보드 행(`DealRow`)과 같은 사유(loading 경계 없는 동적 상세라 뷰포트 프리페치가 받아 오는 것이 없다).
   - `deal`은 **보드 목록 캐시의 딜**이다 — 관심 토글의 낙관적 갱신이 목록 캐시를 고치므로 판이 곧바로 따라온다. 판이 딜을 다시 받지 않는다.
   - **보드가 판을 늘 렌더한다(SSR 포함 — 좁은 화면은 CSS로 숨긴다).** 그래서 판의 머리(뱃지·이름·정보줄·경로·이적료·계약·관심 구단)는 `deal`만으로 그리고, 렌더 중에 창 폭·미디어 쿼리·시계를 읽지 않는다 — 시각은 `nowMs` prop뿐이다. 판에 무엇을 더하든 서버 HTML과 첫 클라이언트 렌더가 같아야 한다.
   - 판 안의 조회(보도 타임라인·성사 예측)는 프리페치 없는 **클라이언트 조회**이고, **`active`가 참인 채 같은 딜에 잠깐 머문 뒤에만** 연다(`DWELL_MS` — 판 옆 `useDwell`). `active`는 "판이 실제로 보이는가"(2분할 폭)다 — 거짓이면 조회가 하나도 나가지 않는다. 머무는 시간은 목록을 키보드로 훑을 때 지나가는 딜마다 조회가 쌓이지 않게 하는 장치다. 열리기 전에는 Skeleton이고, 받아 둔 캐시가 있으면 기다리지 않고 그린다. ⚠ 판에 조회를 더하면 같은 `enabled`에 묶는다.
   - 판 안 제목은 판 제목(h2) 아래 단계(h3)다 — 제목을 갖는 조각을 넣으면 단계를 맞춘다(`PredictionCard`의 `headingLevel`).
-  - ⚠ 로그인 안내를 판 안에 그리지 않는다 — `onSignInRequired`로 올리고 보드 뷰가 `SignInDialog` 한 벌을 연다(`Dialog`가 `absolute`라 판 기준으로 뜬다).
+  - ⚠ 로그인 안내를 판 안에 그리지 않는다 — `onSignInRequired`로 올리고 보드 뷰가 `SignInDialog` 한 벌을 연다(판마다 두면 판 수만큼 생긴다).
   - 판의 에메랄드는 관심 토글 하나다 — 다른 CTA를 더하면 잉크로 둔다.

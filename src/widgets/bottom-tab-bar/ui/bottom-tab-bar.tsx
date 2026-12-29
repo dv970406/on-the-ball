@@ -9,6 +9,7 @@ import { cn, isPlainClick, scrollScreenToTop } from "@/shared/lib";
 import { ROUTES, activeTabHref } from "@/shared/config";
 import { Icon, LinkPending, SignInDialog } from "@/shared/ui";
 import { useSessionStore } from "@/entities/session";
+import { useHideOnScrollDown } from "./use-hide-on-scroll-down";
 
 interface TabItem {
   label: string;
@@ -38,6 +39,12 @@ const TABS: TabItem[] = [
  * ⚠ 활성 탭은 흰 글자 + 흰 반투명 배경이고 **아이콘만 에메랄드**다.
  *   이 자리가 허용되는 근거는 원칙이 아니라 `styling.md`의 **에메랄드 자리 표**다 —
  *   같은 선택 상태인 구간 칩(`chipClassName`)은 잉크인데, 그 차이를 문장으로는 그을 수 없다.
+ * ⚠ **`fixed`다** — 이 바가 보이는 폭(lg 미만)은 문서가 스크롤한다(`app/layout.tsx`). 프레임 기준 `absolute`로 두면
+ *   문서 맨 끝에 놓인다. 폭은 프레임(430px)에서 좌우 12px을 뺀 406px이 상한이다.
+ * ⚠ 아래로 굴리는 동안은 숨는다(`useHideOnScrollDown`). **화면 밖으로 밀어내지 않고 제자리에서 흐려진다** — 밖으로 나간 탭에
+ *   포커스가 가면 브라우저가 그것을 보이려고 화면을 굴린다. 숨은 동안은 누름을 받지 않고(뒤의 행이 눌린다), 포커스가 들어오면 다시 보인다.
+ *   `data-tab-bar="hidden"` — 바 위에 뜬 안내(`InstallBanner`)가 이 표지를 듣고 함께 숨는다.
+ *   `data-bottom-bar` — 문서의 scroll-padding이 이 바만큼 비켜 선다(`globals.css`).
  */
 export function BottomTabBar() {
   /**
@@ -61,15 +68,20 @@ export function BottomTabBar() {
    */
   const sessionStatus = useSessionStore((s) => s.status);
   const [askSignIn, setAskSignIn] = useState<TabItem | null>(null);
+  const { barRef, hidden, reveal } = useHideOnScrollDown();
 
   return (
     <>
       <nav
+        ref={barRef}
         aria-label="주요 메뉴"
+        data-bottom-bar=""
+        data-tab-bar={hidden ? "hidden" : undefined}
+        onFocusCapture={reveal}
         className={cn(
-          "absolute inset-x-3 bottom-[max(18px,env(safe-area-inset-bottom))] z-70",
-          // 넓은 프레임(768px~)에서 화면 끝까지 늘어나지 않게 가운데 알약으로 묶는다(transform 없이 — 가운데는 mx-auto)
-          "md:mx-auto md:max-w-[406px]",
+          "fixed inset-x-3 bottom-[max(18px,env(safe-area-inset-bottom))] z-70",
+          // 화면 끝까지 늘어나지 않게 가운데 알약으로 묶는다(가운데는 translate가 아니라 mx-auto)
+          "mx-auto max-w-[406px]",
           // `lg`부터는 데스크톱 상단 바(`widgets/top-bar`)의 내비가 대신한다
           "lg:hidden",
           "flex items-center justify-between rounded-[28px] bg-ink/92 p-2",
@@ -78,6 +90,9 @@ export function BottomTabBar() {
           // 유틸이 없어 arbitrary로 쓰는 속성에 해당하고, 여기서는 병기가 중복이다.
           "backdrop-blur-[20px] backdrop-saturate-[160%]",
           "shadow-[0_12px_32px_rgba(0,0,0,0.18),inset_0_0_0_1px_rgba(255,255,255,0.06)]",
+          // 숨김 — 12px만 내려앉으며 흐려진다(바닥 여백 18px 안이라 화면을 벗어나지 않는다)
+          "transition-[opacity,transform] duration-200 ease-otb",
+          hidden && "pointer-events-none opacity-0 [transform:translateY(12px)]",
         )}
       >
         {TABS.map((tab) => {
@@ -128,7 +143,7 @@ export function BottomTabBar() {
       </nav>
 
       {/*
-        ⚠ `<nav>`의 **형제**여야 한다. 탭바가 `absolute`라 자기 안의 `Dialog`에게
+        ⚠ `<nav>`의 **형제**여야 한다. 탭바의 `backdrop-filter`가 자기 안의 `Dialog`(`fixed`)에게
           컨테이닝 블록이 되어, 안에 두면 72px짜리 알약 한가운데에 뜬다.
         ⚠ 목적지를 그 탭으로 준다 — 지금 화면으로 되돌리면 로그인하고 와서 다시 눌러야 한다.
       */}

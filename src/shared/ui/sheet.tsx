@@ -69,7 +69,8 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
       */}
       <div
         className={cn(
-          "absolute inset-0 z-80 bg-ink/50",
+          // ⚠ `fixed` — lg 미만은 문서가 스크롤한다(`app/layout.tsx`). 프레임 기준 `absolute`면 스크롤한 만큼 화면 밖에 뜬다
+          "fixed inset-0 z-80 bg-ink/50",
           closing
             ? "pointer-events-none animate-[cm-fade-out_0.14s_cubic-bezier(0.4,0,1,1)_both]"
             : "animate-[cm-fade_0.2s_cubic-bezier(0.2,0,0,1)_both]",
@@ -89,11 +90,11 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
         inert={closing || undefined}
         onAnimationEnd={exit.onAnimationEnd}
         className={cn(
-          "absolute inset-x-0 bottom-0 z-[81] flex max-h-[85%] flex-col outline-none",
-          // 넓은 프레임(768px~)에서는 화면 전체 폭으로 깔지 않고 하단 가운데 패널로 둔다.
+          "fixed inset-x-0 bottom-0 z-[81] flex max-h-[85%] flex-col outline-none",
+          // 768px 미만은 프레임(430px) 폭에 맞추고, 넓은 프레임(768px~)에서는 하단 가운데 패널로 둔다 — 화면 전체 폭으로 깔지 않는다.
           // ⚠ 센터링은 `mx-auto` + `max-w`다 — 이 요소는 transform 키프레임(cm-sheet-in/out)을 돌리므로
           //   translate 유틸로 가운데를 잡으면 합성되어 어긋난다(styling.md transform 절)
-          "md:mx-auto md:max-w-[480px]",
+          "mx-auto max-w-[430px] md:max-w-[480px]",
           // ⚠ 퇴장은 **accelerate**(0.4,0,1,1)다 — 진입용 ease-otb는 감속 커브라 마지막 10%에
           //   전체 시간의 절반을 써서, 다 닫힌 것처럼 보이는 잔상이 100ms 가까이 남았다(styling.md).
           closing

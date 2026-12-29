@@ -67,9 +67,8 @@ function keyboardToastBottom(): number {
 /**
  * 토스트 표시 영역 — 루트(AppProviders)에 하나만 둔다.
  *
- * ⚠ 위치 기준은 앱 프레임이 **아니다.** 루트 layout(`app/layout.tsx`)의 프레임 div와 *형제*로
- *   렌더되므로 absolute의 기준은 초기 컨테이닝 블록(뷰포트)이다. 프레임이 가운데 정렬(`mx-auto`,
- *   768px 미만은 430px 열 · 그 이상은 전체 폭)에 `h-dvh`라 가로 가운데와 아래 기준이 결과적으로
+ * ⚠ 위치 기준은 앱 프레임이 아니라 **화면**이다(`fixed`) — lg 미만은 문서가 스크롤해 프레임이 화면보다 길다.
+ *   프레임이 가운데 정렬(`mx-auto`, 768px 미만은 430px 열 · 그 이상은 전체 폭)이라 가로 가운데가 결과적으로
  *   일치한다 — 프레임 정렬을 바꾸면 여기도 봐야 한다.
  *
  * ⚠ 하단 고정 바(탭바·딜 상세의 관심 토글 바)가 있는 화면에서는 토스트를 그 위로 올려야 가리지 않는다(112px / 40px).
@@ -111,7 +110,7 @@ export function ToastViewport() {
       aria-live="polite"
       className={cn(
         // 빈 상태에서도 남아 있으므로 탭을 가로채지 않게 한다(아래 탭바·하단 고정 바가 이 영역에 있다)
-        "pointer-events-none absolute left-1/2 z-[95]",
+        "pointer-events-none fixed left-1/2 z-[95]",
         // ⚠ translate 표준 유틸이 아니라 arbitrary property다 — 같은 요소에 animation이 있으면
         //   `translate` 개별 프로퍼티가 `transform`과 합성되어 조용히 어긋난다(styling.md).
         "[transform:translateX(-50%)]",

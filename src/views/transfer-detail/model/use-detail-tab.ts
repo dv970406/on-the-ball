@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
-import { clearBackEntriesThen, replaceAddress } from "@/shared/lib";
+import { clearBackEntriesThen, replaceAddress, screenScroller } from "@/shared/lib";
 
 export type DetailTabKey = "comments" | "reports";
 
@@ -34,7 +34,7 @@ function withTab(href: string, tab: DetailTabKey): string {
  */
 export function useDetailTab() {
   const tab: DetailTabKey = useSearchParams().get(TAB_PARAM) === "comments" ? "comments" : "reports";
-  /** 스크롤 영역(`<main>`) · 위에 붙는 탭 줄 · 두 패널을 감싼 상자 */
+  /** 화면의 `<main>`(굴리는 것은 `screenScroller`가 정한다) · 위에 붙는 탭 줄 · 두 패널을 감싼 상자 */
   const scrollerRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
@@ -47,7 +47,7 @@ export function useDetailTab() {
     const panels = panelsRef.current;
     if (row && panels && scrollerRef.current) {
       const hidden = row.getBoundingClientRect().bottom - panels.getBoundingClientRect().top;
-      if (hidden > 1) scrollerRef.current.scrollTop -= hidden;
+      if (hidden > 1) screenScroller(scrollerRef.current).scrollTop -= hidden;
     }
     clearBackEntriesThen(() => replaceAddress(withTab(window.location.href, next)));
   };

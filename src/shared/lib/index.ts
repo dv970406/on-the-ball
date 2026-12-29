@@ -16,6 +16,8 @@ export { useFocusTrap } from "./use-focus-trap";
 export { clearBackEntriesThen, dismissOverlaysThen, replaceAddress, useBackDismiss } from "./overlay-history";
 // 코드로 굴리는 스크롤의 behavior(동작 줄이기면 즉시) — 브라우저에서만 부른다
 export { preferredScrollBehavior, scrollScreenToTop } from "./scroll-behavior";
+// 화면의 스크롤 영역 — lg 미만은 문서, 그 이상은 `<main>`. 스크롤을 코드로 다루는 자리는 여기를 거친다(사유는 그 파일 주석)
+export { observerRoot, screenScroller, scrollerView } from "./screen-scroll";
 export { useToast, useToastStore } from "./toast-store";
 // 연결이 끊기고 돌아오는 순간을 토스트로 알린다 — 루트가 한 번만 마운트한다(사유는 그 파일 주석)
 export { useOfflineNotice } from "./offline-notice";
