@@ -7,12 +7,13 @@ import {
   parseTransferClub,
   parseTransferLeague,
   parseTransferSort,
+  parseTransferStage,
   parseTransferType,
   parseTransferWatch,
 } from "@/entities/transfer";
 import { type BoardQuery, dealIdOfBoardPath } from "../lib/board-href";
 
-/** 보드 필터 — 리그·정렬·구단·관심·형태(`BoardQuery`) + 판에 연 딜. **URL이 소유한다**(공유 링크·뒤로가기가 필터를 잃지 않게) */
+/** 보드 필터 — 구간 탭·리그·정렬·구단·관심·형태(`BoardQuery`) + 판에 연 딜. **URL이 소유한다**(공유 링크·뒤로가기가 필터를 잃지 않게) */
 interface BoardFilters extends BoardQuery {
   /**
    * 목록·상세 2분할(lg+)에서 오른쪽 판에 연 딜 — `null`이면 화면 순서상 첫 딜이다.
@@ -25,9 +26,11 @@ interface BoardFilters extends BoardQuery {
 }
 
 /**
- * 보드 URL을 **서버를 부르지 않고** 바꾼다 — 필터·정렬은 뷰가 이미 가진 전체 목록으로 계산하므로 서버가 새로 줄 것이 없다.
+ * 보드 URL을 **Next 서버 렌더를 부르지 않고** 바꾼다 — 바뀐 조건의 목록은 보드의 조회(`useBoardDealsQuery`)가 직접 받는다.
+ * 화면 전체를 서버에서 다시 그릴 것이 없다(머리·탭 줄·판은 그대로고 목록만 바뀐다).
  *
- * ⚠ `router.push`·`<Link>`로 되돌리지 않는다 — 동적 라우트라 클릭마다 서버 렌더 왕복을 기다린 뒤에야 화면이 바뀐다.
+ * ⚠ `router.push`·`<Link>`로 되돌리지 않는다 — 동적 라우트라 클릭마다 서버 렌더 왕복(보드의 모든 프리페치)을 기다린 뒤에야 화면이
+ *   바뀌고, 그동안 누른 탭·칩이 켜지지 않는다. 주소를 먼저 바꾸면 선택 표시는 그 자리에서 바뀌고 목록만 받는 동안 흐려진다.
  * ⚠ `window.history`를 쓴다 — Next가 이 두 메서드를 감싸 라우터 상태에 반영하므로(`next/dist/client/components/app-router.js`)
  *   `useSearchParams`가 새 주소를 돌려주고, 뒤로가기·상세 왕복도 Next의 기록으로 복원된다.
  * ⚠ 지금 주소와 같으면 기록을 쌓지 않는다(`<Link>`가 같은 URL에서 그러듯).
@@ -82,6 +85,7 @@ export function useBoardFilters(): BoardFilters {
   return useMemo(() => {
     const pathDeal = dealIdOfBoardPath(pathname);
     return {
+      stage: parseTransferStage(searchParams.get("stage")),
       league: parseTransferLeague(searchParams.get("league") ?? undefined),
       sort: parseTransferSort(searchParams.get("sort") ?? undefined),
       club: parseTransferClub(searchParams.get("club") ?? undefined),

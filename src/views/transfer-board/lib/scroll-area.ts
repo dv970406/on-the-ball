@@ -1,6 +1,6 @@
 /**
  * 보드 스크롤 영역의 sticky 앱바 — 스크롤 컨테이너는 `TabScrollArea`의 `<main>`이고 앱바는 그 바로 아래 `<header>`다.
- * 구간 점프와 J/K가 같은 DOM 지식을 쓴다 — 구조가 바뀌면 여기만 고친다.
+ * J/K·찾기 칸 세우기·필터를 바꾼 뒤의 자리 잡기가 같은 DOM 지식을 쓴다 — 구조가 바뀌면 여기만 고친다.
  */
 export function stickyBar(main: HTMLElement): HTMLElement | null {
   return main.querySelector<HTMLElement>(":scope > header");
@@ -13,10 +13,9 @@ export function stickyBar(main: HTMLElement): HTMLElement | null {
 export const STICKY_TOP_ATTR = "data-sticky-top";
 
 /**
- * 스크롤 영역 맨 위에서 내용을 가리는 높이 — 앱바(lg 미만) + 붙어 있는 구간 탭 줄. 구간 점프의 도착 자리·활성 판정의 띠·
- * J/K와 첫 로드의 행 들이기가 이 값만큼 비켜 선다.
- * ⚠ 탭 줄은 아직 붙지 않은 자리(목록 위쪽)에서도 높이를 센다 — 그때는 행이 전부 그 줄 아래에 있어 이 값이 쓰일 일이 없고,
- *   점프는 도착한 뒤의 자리(붙은 뒤)를 재야 한다.
+ * 스크롤 영역 맨 위에서 내용을 가리는 높이 — 앱바(lg 미만) + 붙어 있는 구간 탭 줄. J/K와 첫 로드의 행 들이기·찾기 칸 세우기가
+ * 이 값만큼 비켜 선다.
+ * ⚠ 탭 줄은 아직 붙지 않은 자리(목록 위쪽)에서도 높이를 센다 — 그때는 행이 전부 그 줄 아래에 있어 이 값이 쓰일 일이 없다.
  */
 export function stickyBarHeight(main: HTMLElement): number {
   const bar = stickyBar(main);
@@ -42,4 +41,25 @@ export function pinBelowStickyBar(el: HTMLElement) {
   const main = el.closest("main");
   if (!main) return;
   main.scrollTop += el.getBoundingClientRect().top - main.getBoundingClientRect().top - stickyBarHeight(main);
+}
+
+/**
+ * 목록 영역(`panel` — 구간 탭 줄이 그 머리다)의 머리보다 아래로 내려가 있으면 **그 머리로 되올린다** — 탭·칩을 눌러 목록이 통째로
+ * 바뀐 뒤에는 새 목록을 처음부터 보인다(읽던 자리는 이전 목록의 것이다). 아직 그 머리까지 내려가지 않았으면 그대로 둔다(머리의 소식을
+ * 보던 사람의 화면을 밀지 않는다).
+ *
+ * @param grownAbove 같은 커밋에서 이 영역 **위에 새로 선** 높이(px — 머리의 소식이 다시 섰다). 그만큼은 방금 밀려 내려온 것이라, 그 전의
+ *   자리로 판정한다 — 탭 줄이 붙어 있던 화면이면 붙은 자리로 다시 맞춘다(누른 탭이 손가락 밑에서 밀려나지 않는다).
+ *
+ * ⚠ 곧바로 옮긴다(굴리지 않는다) — 새 목록이 들어오는 것과 화면이 미끄러지는 것이 겹치면 무엇이 바뀌었는지 읽히지 않는다.
+ * ⚠ 붙은 탭 줄이 아니라 **그 줄을 담은 영역**의 자리로 잰다 — 붙어 있는 요소의 자리는 늘 맨 위라 본래 자리를 말해 주지 않는다.
+ *   영역의 위 여백(`md:pt-2`)만큼은 탭 줄의 본래 자리가 아래다.
+ */
+export function revealPanelTop(panel: HTMLElement, grownAbove = 0) {
+  const main = panel.closest("main");
+  if (!main) return;
+  const tabsTop = panel.getBoundingClientRect().top + parseFloat(getComputedStyle(panel).paddingTop);
+  const offset = tabsTop - main.getBoundingClientRect().top - pinnedHeight(stickyBar(main));
+  // 반올림 — 붙은 자리에 정확히 서 있던 화면(소수점 오차)도 "내려가 있었다"로 본다. 위에 새로 선 것이 없으면 0은 옮길 것이 없다
+  if (Math.round(offset - grownAbove) <= 0) main.scrollTop += offset;
 }

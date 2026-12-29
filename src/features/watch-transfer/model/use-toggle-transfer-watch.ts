@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { SIGN_IN_REQUIRED_MESSAGE, requireBrowserSupabase, toWriteErrorMessage } from "@/shared/api";
 import { hasPendingMutation, track, useToast } from "@/shared/lib";
 import { useSessionStore } from "@/entities/session";
@@ -12,12 +12,18 @@ interface ToggleWatchVariables {
   watched: boolean;
 }
 
+/** 보드의 딜 목록 캐시 — 장으로 나뉜 모양이다(`useBoardDealsQuery`) */
+type BoardDealPages = InfiniteData<TransferDealListItem[], number>;
+
 /**
- * 롤백용 스냅샷 — 목록은 범위·유저 조합마다, 상세는 유저마다 키가 달라 **여러 개**다. 전부 담는다.
+ * 롤백용 스냅샷 — 목록은 범위·유저·조건 조합마다, 상세는 유저마다 키가 달라 **여러 개**다. 전부 담는다.
  * (그래서 setQueryData가 아니라 setQueriesData를 쓴다)
+ * `isWatched`를 담은 캐시는 모양이 셋이다 — 딜 배열(`transferKeys.lists()` 아래: 구단 화면·머리의 소식·내 소식·내가 담은 딜) ·
+ * 장으로 나뉜 딜(`transferKeys.boardDealsAll()` 아래: 보드의 목록) · 딜 한 건(상세).
  */
 interface WatchSnapshot {
   lists: [QueryKey, TransferDealListItem[] | undefined][];
+  boards: [QueryKey, BoardDealPages | undefined][];
   details: [QueryKey, TransferDeal | null | undefined][];
 }
 
@@ -44,8 +50,11 @@ function withWatched<T extends Pick<TransferDeal, "id" | "isWatched">>(deal: T, 
  *
  * 낙관적 업데이트: onMutate(취소+스냅샷) → onError(롤백) → onSettled(재동기화).
  * ⚠ **목록은 `refetchType: "none"`** — `onMutate`가 이미 정답(`isWatched`)을 그려 놨는데 활성
- *   리페치를 걸면 토글 한 번에 목록 상한(`TRANSFER_DEAL_LIMIT`)만큼의 딜 행 + 임베딩 조회가 나간다. stale로만 찍어 두면 다음
+ *   리페치를 걸면 토글 한 번에 받아 둔 장 전부가 앞에서부터 다시 나간다(보드의 목록은 장으로 나뉜 조회다). stale로만 찍어 두면 다음
  *   마운트(뒤로가기·탭 전환)에 최신화된다. 상세는 한 건이라 즉시 리페치한다.
+ * ⚠ **구성원이 바뀌는 캐시만 곧바로 다시 받는다** — 관심 필터가 켜진 보드의 목록·건수, 내가 담은 딜(왼쪽 레일), 내 소식(머리의 소식).
+ *   낙관적 값은 "이 딜이 담겼는가"만 고치고 그 목록에 딜을 넣거나 빼지 못한다(뺀 딜은 읽는 쪽이 `isWatched`로 거른다).
+ *   ⚠ 키의 가지가 그렇게 나뉘어 있다(`transferKeys`의 `"watched"`·`"mine"` 조각) — 새 캐시를 더할 때 구성원이 관심에 걸리면 그 가지에 둔다.
  * ⚠ **같은 딜의 요청이 끝나기 전에는 다시 보내지 않는다**(`hasPendingMutation` — 조기 반환). 그래서 맨 `mutate`를 내보내지
  *   않고 가드를 거친 함수 하나만 돌려준다(`code-quality.md` "훅이 감춘 것은 다시 새어 나오면 안 된다").
  * ⚠ 무효화 Promise를 **반환하지 않는다** — 반환하면 리페치가 끝날 때까지 pending이 유지되어, 화면은 이미 정답을
@@ -93,16 +102,20 @@ export function useToggleTransferWatch() {
 
     onMutate: async ({ dealId, watched }) => {
       // 진행 중인 리페치가 낙관적 값을 덮어쓰지 못하게 먼저 취소한다.
-      // ⚠ `isWatched`를 담은 두 캐시(목록·상세)만 취소한다 — `transferKeys.all`로 넓히면 관심과 무관한 조회
-      //   (보도 타임라인·구단 목록·응원 구단)까지 되돌려, 처음 받던 중이던 조회가 데이터 없이 멈춘다.
+      // ⚠ `isWatched`를 담은 캐시(딜 배열·보드의 목록·상세)만 취소한다 — `transferKeys.all`로 넓히면 관심과 무관한 조회
+      //   (보도 타임라인·구단 목록·응원 구단·보드의 건수와 칩)까지 되돌려, 처음 받던 중이던 조회가 데이터 없이 멈춘다.
       await Promise.all([
         queryClient.cancelQueries({ queryKey: transferKeys.lists() }),
+        queryClient.cancelQueries({ queryKey: transferKeys.boardDealsAll() }),
         queryClient.cancelQueries({ queryKey: transferKeys.details() }),
       ]);
 
       const snapshot: WatchSnapshot = {
         lists: queryClient.getQueriesData<TransferDealListItem[]>({
           queryKey: transferKeys.lists(),
+        }),
+        boards: queryClient.getQueriesData<BoardDealPages>({
+          queryKey: transferKeys.boardDealsAll(),
         }),
         details: queryClient.getQueriesData<TransferDeal | null>({
           queryKey: transferKeys.details(),
@@ -112,6 +125,10 @@ export function useToggleTransferWatch() {
       // setQueryData가 아니라 setQueriesData(복수형) — 캐시가 여러 키에 존재할 수 있다
       queryClient.setQueriesData<TransferDealListItem[]>({ queryKey: transferKeys.lists() }, (old) =>
         old ? old.map((deal) => withWatched(deal, dealId, !watched)) : old,
+      );
+      // 보드의 목록은 장으로 나뉘어 있다 — 장의 수·순서(`pageParams`)는 그대로 두고 딜만 고친다
+      queryClient.setQueriesData<BoardDealPages>({ queryKey: transferKeys.boardDealsAll() }, (old) =>
+        old ? { ...old, pages: old.pages.map((page) => page.map((deal) => withWatched(deal, dealId, !watched))) } : old,
       );
       queryClient.setQueriesData<TransferDeal | null>({ queryKey: transferKeys.details() }, (old) =>
         old ? withWatched(old, dealId, !watched) : old,
@@ -129,6 +146,7 @@ export function useToggleTransferWatch() {
 
     onError: (error, _vars, snapshot) => {
       snapshot?.lists.forEach(([key, value]) => queryClient.setQueryData(key, value));
+      snapshot?.boards.forEach(([key, value]) => queryClient.setQueryData(key, value));
       snapshot?.details.forEach(([key, value]) => queryClient.setQueryData(key, value));
       // 롤백은 버튼을 조용히 되돌릴 뿐이라, 알리지 않으면 **눌린 적이 없는 것처럼 보인다** →
       // 앱의 유일한 알림 채널로 보낸다(`code-quality.md` — 뮤테이션 실패는 `onError`에서 토스트)
@@ -136,7 +154,14 @@ export function useToggleTransferWatch() {
     },
 
     onSettled: () => {
+      // 낙관적 값이 정답인 캐시는 stale 표시만 한다
       queryClient.invalidateQueries({ queryKey: transferKeys.lists(), refetchType: "none" });
+      queryClient.invalidateQueries({ queryKey: transferKeys.boardDealsAll(), refetchType: "none" });
+      // 구성원이 바뀌는 캐시는 지금 보고 있으면 곧바로 다시 받는다(위 주석)
+      queryClient.invalidateQueries({ queryKey: transferKeys.watchedDealsAll() });
+      queryClient.invalidateQueries({ queryKey: transferKeys.myDealsAll() });
+      queryClient.invalidateQueries({ queryKey: transferKeys.boardWatchedDealsAll() });
+      queryClient.invalidateQueries({ queryKey: transferKeys.boardWatchedStatsAll() });
       queryClient.invalidateQueries({ queryKey: transferKeys.details() });
     },
   });

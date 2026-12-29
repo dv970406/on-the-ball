@@ -9,15 +9,44 @@ import { firstParam } from "@/shared/lib/search-params";
 // ⚠ 배럴이 아니라 직접 경로 — 매퍼·빌더·파서는 "use client"가 없어 서버에서 쓸 수 있다.
 //   select 문자열·정렬·상한을 클라이언트 훅과 **공유해야** 같은 목록이 나온다.
 import {
-  buildDealListQuery,
+  buildBoardDealsQuery,
   buildDealQuery,
   buildFollowedClubsQuery,
+  buildMyDealsQuery,
   buildReportsQuery,
+  buildWatchedDealsQuery,
+  queryBoardClubs,
+  queryBoardStats,
+  querySpotlightDeals,
+  spotlightSinceIso,
 } from "@/entities/transfer/api/list-query";
-import { buildDeal, buildDealListItem, buildFollowedClubs, buildReport } from "@/entities/transfer/api/mappers";
+import {
+  TRANSFER_SPOTLIGHT_WINDOW_MS,
+  buildBoardStats,
+  buildDeal,
+  buildDealListItem,
+  buildFollowedClubs,
+  buildMyDeal,
+  buildReport,
+} from "@/entities/transfer/api/mappers";
 import { dealCardImage, dealShareCard } from "@/entities/transfer/lib/deal-meta";
-import type { TransferClub, TransferDeal, TransferDealListItem, TransferReport } from "@/entities/transfer/model/types";
-import { TransferBoardView } from "@/views/transfer-board";
+import { type TransferTypeFilter, parseTransferType } from "@/entities/transfer/lib/deal-form";
+import {
+  parseTransferClub,
+  parseTransferLeague,
+  parseTransferSort,
+  parseTransferWatch,
+} from "@/entities/transfer/lib/league";
+import { parseTransferStage } from "@/entities/transfer/lib/stage";
+import type {
+  TransferBoardFilter,
+  TransferDeal,
+  TransferGroupKey,
+  TransferLeague,
+  TransferReport,
+  TransferSort,
+} from "@/entities/transfer/model/types";
+import { type BoardPrefetch, TransferBoardView } from "@/views/transfer-board";
 import { prefetchedRows } from "@/shared/api/prefetch";
 
 const TITLE = "이적시장";
@@ -81,16 +110,14 @@ export async function generateMetadata(props: PageProps<"/transfers">): Promise<
 }
 
 interface TransferBoard {
-  /** 프리페치 결과 — 실패하면 undefined를 넘겨 클라이언트 조회로 폴백한다(server-data.md) */
-  deals?: TransferDealListItem[];
   /**
-   * 내 응원 구단 — 보드의 구단 칩 순서가 이 값을 본다. 로그인 사용자에게만 읽고, 비로그인·조회 실패면 `undefined`다
-   * (클라이언트가 조회한다 — 실패해도 보드는 그대로이고 칩 순서만 딜 수 순으로 남는다).
+   * 주소의 필터로 미리 받은 보드 — 조회마다 따로 실패할 수 있고, 실패한 것은 `undefined`로 넘겨 클라이언트 조회로 폴백한다
+   * (`server-data.md`). 클라이언트를 만들지 못했으면 통째로 `undefined`다.
    */
-  followedClubs?: TransferClub[];
+  prefetch?: BoardPrefetch;
   userId: string | undefined;
   /**
-   * 이 보드를 읽은 시각 — 상대시각·머리의 소식 판정·개장/마감까지 남은 날의 첫 값.
+   * 이 보드를 읽은 시각 — 상대시각·개장/마감까지 남은 날의 첫 값.
    * ⚠ 렌더 본문이 아니라 여기서 찍는다(`react-hooks/purity`가 서버 컴포넌트에서도 막는다).
    *   React `cache()`는 **요청 단위**라 Data Cache 나이와 무관하게 요청마다 새 값이다.
    */
@@ -101,82 +128,164 @@ interface TransferBoard {
    *   지금 값은 직전 창의 마감 시각(분 단위)이라 내릴 것이 없지만, 호출부가 그 규약을 진다.
    */
   scopeStartIso: string;
+  /** "지금 주목할 소식"의 창 시작(ISO) — **시간 단위로 내린 값**이다(같은 이유). 클라이언트가 같은 문자열을 키로 쓴다 */
+  sinceIso: string;
+}
+
+/** 곁다리 조회의 실패를 값으로 접는다 — 던지는 조회(건수·칩·소식)도 실패하면 `undefined`로 넘겨 클라이언트가 받게 한다 */
+async function settled<T>(label: string, query: Promise<T>): Promise<T | undefined> {
+  try {
+    return await query;
+  } catch (e) {
+    unstable_rethrow(e);
+    console.error(`${label} 실패:`, e);
+    return undefined;
+  }
 }
 
 /**
+ * 보드의 첫 화면에 필요한 것을 **주소의 필터로** 미리 받는다 — 목록의 첫 장 · 구간 탭의 건수 · 구단 칩 재료 · 머리의 소식 ·
+ * (로그인) 내 소식 · 내가 담은 딜 · 내 응원 구단 · 주소가 고른 딜.
+ *
  * ⚠ `cache()`로 감싼다 — 지금은 소비자가 `Page` 하나라 필수는 아니지만(`generateMetadata`는 공유 딜만 따로 읽는다),
  *   **메타데이터가 이 조회를 쓰게 되는 순간 요청당 2회가 된다.** 그때 잊지 않도록 미리 감싼다(다른 목록과 같다).
- *   인자가 없는 이유: 범위 시작이 `nowMs`에서 파생되는데 그 값을 렌더 본문에서 찍을 수 없어
- *   (`react-hooks/purity`) 둘 다 안에서 만든다 — 인자를 받게 되면 **원시값**으로 받는다.
+ * ⚠ 인자는 **원시값**이다 — 필터를 객체로 받으면 호출마다 새 참조라 `cache()`가 같은 호출로 보지 않는다(`server-data.md`).
+ *   범위 시작은 `nowMs`에서 파생되는데 그 값을 렌더 본문에서 찍을 수 없어(`react-hooks/purity`) 안에서 만든다.
+ * ⚠ **조립은 전부 클라이언트 훅과 같은 함수다**(`api/list-query`) — 서버가 조건·정렬·select를 다시 짜면 하이드레이션 직후 목록이
+ *   재배열되거나 캐시에 닿지 못한다. 필터 객체의 모양도 훅과 같아야 한다(이름 검색은 주소에 없어 빈 값).
  */
-const fetchTransferBoard = cache(async (): Promise<TransferBoard> => {
-  const nowMs = Date.now();
-  const scopeStartIso = boardScopeStartIso(nowMs);
-  try {
-    /*
-     * ⚠ **세션이 없으면 익명 클라이언트로 갈아탄다**(`hasSessionCookie()` 갈림).
-     *   비로그인에게 이 보드는 모든 요청에 동일하다 — 관심 임베딩(`transfer_deal_watch`, "내 행만")이
-     *   빈 배열이고 나머지 정책은 전부 `using (true)`다. 그래서 Data Cache를 태워 크롤러·비로그인의
-     *   조회가 캐시 히트에서 DB를 타지 않게 한다.
-     * ⚠ 판정은 쿠키만 본다 — 헛짚어도 평소 경로로 갈 뿐이다(사유는 `hasSessionCookie` 주석).
-     * ⚠ `nowMs`는 Data Cache 밖(요청마다)이다 — 상대시각·3일 판정이 캐시 나이만큼 뒤처지지 않는다.
-     */
-    const signedIn = await hasSessionCookie();
-    const supabase = signedIn ? await createSupabaseServerClient() : createSupabaseAnonClient();
-    if (!supabase) return { userId: undefined, nowMs, scopeStartIso };
+const fetchTransferBoard = cache(
+  async (
+    stage: TransferGroupKey | null,
+    league: TransferLeague | null,
+    club: string | null,
+    watch: boolean,
+    type: TransferTypeFilter | null,
+    sort: TransferSort,
+    dealId: number | null,
+  ): Promise<TransferBoard> => {
+    const nowMs = Date.now();
+    const scopeStartIso = boardScopeStartIso(nowMs);
+    const sinceIso = spotlightSinceIso(nowMs, TRANSFER_SPOTLIGHT_WINDOW_MS);
+    const empty: TransferBoard = { userId: undefined, nowMs, scopeStartIso, sinceIso };
+    const filter: TransferBoardFilter = { stage, league, club, watch, type, sort, search: "" };
+    try {
+      /*
+       * ⚠ **세션이 없으면 익명 클라이언트로 갈아탄다**(`hasSessionCookie()` 갈림).
+       *   비로그인에게 이 보드는 같은 주소의 모든 요청에 동일하다 — 관심 임베딩(`transfer_deal_watch`, "내 행만")이
+       *   빈 배열이고 나머지 정책은 전부 `using (true)`다. 그래서 Data Cache를 태워 크롤러·비로그인의
+       *   조회가 캐시 히트에서 DB를 타지 않게 한다.
+       * ⚠ 판정은 쿠키만 본다 — 헛짚어도 평소 경로로 갈 뿐이다(사유는 `hasSessionCookie` 주석).
+       * ⚠ `nowMs`는 Data Cache 밖(요청마다)이다 — 상대시각이 캐시 나이만큼 뒤처지지 않는다.
+       */
+      const signedIn = await hasSessionCookie();
+      const supabase = signedIn ? await createSupabaseServerClient() : createSupabaseAnonClient();
+      if (!supabase) return empty;
 
-    // ⚠ 두 요청은 서로의 결과를 쓰지 않는다 → **병렬로** 보낸다. 사용자 확인은 세션이 있을 때만이고 `getUser()`가 아니라
-    //   `getClaims()`다 — 서명 키로 토큰을 로컬 검증해 GoTrue 왕복이 붙지 않는다(사유는 `proxy.ts` 주석). 여기서 얻는 것은
-    //   쿼리 스코프(`userId`)뿐이고, 서버가 세션을 부정한 경우의 정리는 클라이언트의 1회 서버 확인이 갖는다(`data-and-state.md`).
-    // ⚠ 목록 조립은 `buildDealListQuery`가 소유한다 — 서버가 정렬·상한·select를 다시 짜면
-    //   하이드레이션 직후 목록이 재배열된다.
-    // ⚠ 응원 구단은 **세션이 있을 때만** 읽는다 — 익명에는 그 표의 SELECT grant가 없고(42501), 익명 경로의
-    //   조회는 Data Cache를 타므로 사용자별 값을 실으면 안 된다. 칩 순서를 서버가 그려야 하이드레이션 뒤에 칩이
-    //   자리를 바꾸지 않는다(`server-data.md` "사용자별 상태도 끝까지 서버가 그린다").
-    const [auth, dealsResult, followsResult] = await Promise.all([
-      signedIn ? supabase.auth.getClaims() : null,
-      buildDealListQuery(supabase, scopeStartIso),
-      signedIn ? buildFollowedClubsQuery(supabase) : null,
-    ]);
-    const userId = auth?.data?.claims.sub;
-    // 곁다리 조회다 — 실패해도 본문(딜 목록)은 그대로 내보낸다. 세션 쿠키가 헛짚인 경우(로그인이 아닌데 쿠키만
-    // 남았다)도 여기로 와서 `undefined`가 된다.
-    // ⚠ `userId`가 없으면 내리지 않는다 — 사용자 확인(`getClaims`)은 실패했는데 조회는 통과하는 구간이 있고, 그 값을
-    //   내리면 클라이언트가 비로그인 키에 그 사람의 응원 구단을 앉힌다.
-    const follows = followsResult && prefetchedRows("[transfers] 응원 구단 조회", followsResult);
-    const followedClubs = userId && follows ? buildFollowedClubs(follows) : undefined;
-    return {
-      deals: prefetchedRows("[transfers] 보드 조회", dealsResult)?.map((row) => buildDealListItem(row)),
-      followedClubs,
-      userId,
-      nowMs,
-      scopeStartIso,
-    };
-  } catch (e) {
-    // cookies()가 던지는 프레임워크 내부 에러를 삼키면 페이지가 스켈레톤 상태로 정적
-    // 프리렌더되어 조용히 망가진다.
-    unstable_rethrow(e);
-    console.error("[transfers] 보드 조회 실패:", e);
-    return { userId: undefined, nowMs, scopeStartIso };
-  }
-});
+      // 머리의 소식은 필터 없는 보드에만 선다(정렬은 필터가 아니다 — 뷰의 `unfiltered`와 같은 판정) — 서지 않는 주소에서는 받지 않는다
+      const unfiltered = stage === null && league === null && club === null && !watch && type === null;
+      // 비로그인의 관심 필터는 정책상 늘 빈 응답이다 — 요청 없이 같은 모양의 빈 결과를 내린다(훅도 같은 판정이다 — 근거는 세션 쿠키)
+      const guestWatch = watch && !signedIn;
+      /*
+       * ⚠ 서로의 결과를 쓰지 않는 조회라 **병렬로** 보낸다. 사용자 확인은 세션이 있을 때만이고 `getUser()`가 아니라
+       *   `getClaims()`다 — 서명 키로 토큰을 로컬 검증해 GoTrue 왕복이 붙지 않는다(사유는 `proxy.ts` 주석). 여기서 얻는 것은
+       *   쿼리 스코프(`userId`)뿐이고, 서버가 세션을 부정한 경우의 정리는 클라이언트의 1회 서버 확인이 갖는다(`data-and-state.md`).
+       * ⚠ 내 소식·내가 담은 딜·응원 구단은 **세션이 있을 때만** 읽는다 — 익명에는 응원 구단 표의 SELECT grant가 없고(42501),
+       *   익명 경로의 조회는 Data Cache를 타므로 사용자별 값을 실으면 안 된다. 서버가 그려야 하이드레이션 뒤에 머리의 소식과
+       *   칩이 자리를 바꾸지 않는다(`server-data.md` "사용자별 상태도 끝까지 서버가 그린다").
+       * ⚠ "지금 주목할 소식"은 로그인 사용자에게도 함께 받는다 — 내 소식이 비었을 때 그 자리에 서는데, 비었는지 보고 나서
+       *   부르면 왕복이 직렬로 쌓인다.
+       * ⚠ 주소가 고른 딜(`?deal=`)은 목록의 첫 장에 없을 수 있어 따로 받는다 — 판의 머리가 서버 HTML에 실린다.
+       */
+      const [
+        auth,
+        pageResult,
+        stats,
+        clubs,
+        spotlight,
+        myDealsResult,
+        watchedResult,
+        followsResult,
+        dealResult,
+      ] = await Promise.all([
+        signedIn ? supabase.auth.getClaims() : null,
+        guestWatch ? null : buildBoardDealsQuery(supabase, scopeStartIso, filter, 0),
+        guestWatch ? buildBoardStats([]) : settled("[transfers] 보드 건수 조회", queryBoardStats(supabase, scopeStartIso, filter)),
+        settled("[transfers] 보드 구단 조회", queryBoardClubs(supabase, scopeStartIso, league)),
+        unfiltered ? settled("[transfers] 주목할 소식 조회", querySpotlightDeals(supabase, scopeStartIso, sinceIso)) : undefined,
+        signedIn && unfiltered ? buildMyDealsQuery(supabase, scopeStartIso) : null,
+        signedIn ? buildWatchedDealsQuery(supabase, scopeStartIso) : null,
+        signedIn ? buildFollowedClubsQuery(supabase) : null,
+        dealId === null ? null : buildDealQuery(supabase, dealId),
+      ]);
+      const userId = auth?.data?.claims.sub;
+      // ⚠ 사용자에 걸린 값은 `userId`가 없으면 내리지 않는다 — 사용자 확인(`getClaims`)은 실패했는데 조회는 통과하는 구간이 있고,
+      //   그 값을 내리면 클라이언트가 비로그인 키에 그 사람의 값을 앉힌다. 세션 쿠키가 헛짚인 경우(로그인이 아닌데 쿠키만 남았다)도 여기다.
+      const own = <T,>(value: T | null | undefined): T | undefined => (userId ? (value ?? undefined) : undefined);
+      const follows = own(followsResult && prefetchedRows("[transfers] 응원 구단 조회", followsResult));
+      // 고른 딜 — 조회 실패(`undefined`: 클라이언트가 받는다)와 없는 딜(`null`: 주소를 걷는다)을 가른다
+      if (dealResult?.error) console.error("[transfers] 고른 딜 조회 실패:", dealResult.error);
+      const deal = !dealResult || dealResult.error ? undefined : dealResult.data ? buildDeal(dealResult.data) : null;
+      return {
+        prefetch: {
+          filter,
+          firstPage: guestWatch
+            ? []
+            : pageResult
+              ? prefetchedRows("[transfers] 보드 조회", pageResult)?.map((row) => buildDealListItem(row))
+              : undefined,
+          stats,
+          clubs,
+          spotlight,
+          myDeals: own(myDealsResult && prefetchedRows("[transfers] 내 소식 조회", myDealsResult))?.map((row) => buildMyDeal(row)),
+          watchedDeals: own(watchedResult && prefetchedRows("[transfers] 관심 딜 조회", watchedResult))?.map((row) =>
+            buildDealListItem(row),
+          ),
+          followedClubs: follows && buildFollowedClubs(follows),
+          deal,
+        },
+        userId,
+        nowMs,
+        scopeStartIso,
+        sinceIso,
+      };
+    } catch (e) {
+      // cookies()가 던지는 프레임워크 내부 에러를 삼키면 페이지가 스켈레톤 상태로 정적
+      // 프리렌더되어 조용히 망가진다.
+      unstable_rethrow(e);
+      console.error("[transfers] 보드 조회 실패:", e);
+      return empty;
+    }
+  },
+);
 
 /**
- * ⚠ 필터(`?league=`·`?sort=`·`?club=`·`?watch=`·`?type=`)를 여기서 읽지 않는다 — 뷰가 **주소에서 직접** 읽는다(`useBoardFilters`). 서버는
- *   필터와 무관하게 범위 안 딜 전체를 내리고, 공유 링크·새로고침의 첫 렌더도 뷰가 같은 주소로 계산한다. 화면 안에서
- *   필터를 바꾸면 서버를 부르지 않는다.
- * ⚠ 그 훅이 `useSearchParams`라 이 라우트는 **동적(`ƒ`)이어야 한다** — 지금은 `hasSessionCookie()`가 쿠키를 읽어
- *   동적이다. 쿠키를 읽지 않게 바꾸면 빌드가 Suspense 누락으로 실패한다(경계를 씌워 덮지 말고 `connection()`을 부른다).
+ * ⚠ **필터를 뷰와 같은 파서로 읽는다**(`?stage=`·`?league=`·`?sort=`·`?club=`·`?watch=`·`?type=`·`?deal=`) — 뷰는 주소에서 직접 읽고
+ *   (`useBoardFilters`), 서버는 같은 조건으로 첫 장을 미리 받는다. 판정이 갈리면 서버가 받은 것이 캐시에 닿지 못해 첫 화면이
+ *   스켈레톤이 된다(같은 키가 여러 번 오면 첫 값 — `firstParam`).
+ * ⚠ **화면 안에서 필터를 바꾸면 이 page는 다시 돌지 않는다** — 주소만 바뀌고(`navigateBoard`) 바뀐 조건의 목록은 클라이언트
+ *   조회가 받는다. 여기서 받는 것은 처음 들어온 주소의 것뿐이다.
+ * ⚠ 뷰의 그 훅이 `useSearchParams`라 이 라우트는 **동적(`ƒ`)이어야 한다** — `searchParams`와 쿠키를 읽어 동적이다. 읽지 않게
+ *   바꾸면 빌드가 Suspense 누락으로 실패한다(경계를 씌워 덮지 말고 `connection()`을 부른다).
  */
-export default async function Page() {
-  const { deals, followedClubs, userId, nowMs, scopeStartIso } = await fetchTransferBoard();
+export default async function Page(props: PageProps<"/transfers">) {
+  const params = await props.searchParams;
+  const { prefetch, userId, nowMs, scopeStartIso, sinceIso } = await fetchTransferBoard(
+    parseTransferStage(firstParam(params.stage)),
+    parseTransferLeague(firstParam(params.league) ?? undefined),
+    parseTransferClub(firstParam(params.club) ?? undefined),
+    parseTransferWatch(firstParam(params.watch) ?? undefined),
+    parseTransferType(firstParam(params.type)),
+    parseTransferSort(firstParam(params.sort) ?? undefined),
+    parsePostId(firstParam(params.deal) ?? ""),
+  );
   return (
     <TransferBoardView
-      initialDeals={deals}
-      initialFollowedClubs={followedClubs}
+      prefetch={prefetch}
       initialUserId={userId}
       serverNowMs={nowMs}
       scopeStartIso={scopeStartIso}
+      spotlightSinceIso={sinceIso}
     />
   );
 }

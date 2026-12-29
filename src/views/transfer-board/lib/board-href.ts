@@ -1,12 +1,15 @@
-import type { TransferLeague, TransferSort, TransferTypeFilter } from "@/entities/transfer";
+import type { TransferGroupKey, TransferLeague, TransferSort, TransferTypeFilter } from "@/entities/transfer";
 import { ROUTES } from "@/shared/config";
 import { parsePostId } from "@/shared/lib";
 
 /**
- * 보드의 주소 상태 — 리그 · 정렬 · 구단 · 관심 · 형태. **한 객체로 넘긴다** — 필드가 늘 때 링크를 만드는 자리마다 위치 인자를 하나씩
- * 더하면 빠뜨린 자리가 그 필터를 조용히 떨어뜨린다. 필드가 전부 필수라 빠뜨리면 컴파일 에러다.
+ * 보드의 주소 상태 — 구간 탭 · 리그 · 정렬 · 구단 · 관심 · 형태. **한 객체로 넘긴다** — 필드가 늘 때 링크를 만드는 자리마다 위치 인자를
+ * 하나씩 더하면 빠뜨린 자리가 그 필터를 조용히 떨어뜨린다. 필드가 전부 필수라 빠뜨리면 컴파일 에러다.
+ * 여기에 이름 검색어를 더한 것이 서버에 거는 조건이다(`TransferBoardFilter` — 검색어는 주소에 싣지 않는다).
  */
 export interface BoardQuery {
+  /** 구간 탭 — `null`은 "전체"(구간을 가르지 않고 최신순으로 잇는다) */
+  stage: TransferGroupKey | null;
   league: TransferLeague | null;
   sort: TransferSort;
   /** `null` = 전체 구단 */
@@ -18,8 +21,8 @@ export interface BoardQuery {
 }
 
 /**
- * 보드 URL — 리그·정렬·구단·관심·형태를 쿼리(`?league=`·`?sort=`·`?club=`·`?watch=`·`?type=`)로 싣는다. 상태는 **URL이 소유한다**
- * (로컬 state면 뒤로가기·공유 링크가 필터를 잃는다).
+ * 보드 URL — 구간 탭·리그·정렬·구단·관심·형태를 쿼리(`?stage=`·`?league=`·`?sort=`·`?club=`·`?watch=`·`?type=`)로 싣는다. 상태는
+ * **URL이 소유한다**(로컬 state면 뒤로가기·공유 링크가 필터를 잃는다).
  *
  * ⚠ **기본값에는 파라미터를 붙이지 않는다** — `?sort=latest`·빈 `?league=`라는 중복 URL을
  *   만들지 않는다(`board.md` "필터는 색인 대상인가"). canonical은 서버 page가 쿼리 없이 적는다.
@@ -28,6 +31,8 @@ export interface BoardQuery {
  *   (`parsePostId`·`safeNextPath`와 같은 이유로 함수 하나가 갖는다).
  * ⚠ 리그명은 한글이라 `encodeURIComponent`로 싣는다 — 공백이 든 `세리에 A`도 `%20`으로 간다.
  *   해석은 뷰가 주소에서 한다(`useBoardFilters` → `parseTransferLeague`). 모르는 값은 전체로 폴백한다.
+ * ⚠ 구간 탭(`?stage=`)은 구간 키(`official`·`hwg`·`prog`·`rumor`·`dead`)다 — 해석은 `parseTransferStage`, 모르는 값은 전체다.
+ *   다른 필터와 함께 걸린다(AND) — 탭을 바꿔도 리그·구단·관심·형태·정렬은 그대로다.
  * ⚠ 구단(`?club=`)은 구단 코드(slug)다 — 해석은 `parseTransferClub`, 소식이 없는 구단이면 빈 화면이 그렇게 말한다(전체로 바꾸지 않는다).
  * ⚠ 관심(`?watch=1`)은 켜졌을 때만 붙는다 — 해석은 `parseTransferWatch`. 다른 필터와 함께 걸린다(AND).
  * ⚠ 형태(`?type=loan`)도 켜졌을 때만 붙는다 — 해석은 `parseTransferType`. 다른 필터와 함께 걸린다(AND).
@@ -40,7 +45,7 @@ export function boardHref(query: BoardQuery, deal: number | null = null): string
   return withFilters(ROUTES.transferList, query, deal);
 }
 
-/** 리그를 바꾼 보드 — 구단 필터는 푼다(다른 리그의 구단이다). 시트·레일이 같은 판정을 쓴다 */
+/** 리그를 바꾼 보드 — 구단 필터는 푼다(다른 리그의 구단이다). 구간 탭은 그대로 둔다. 시트·레일이 같은 판정을 쓴다 */
 export function withLeague(query: BoardQuery, league: BoardQuery["league"]): BoardQuery {
   return { ...query, league, club: null };
 }
@@ -63,8 +68,9 @@ export function dealIdOfBoardPath(pathname: string): number | null {
   return pathname.startsWith(prefix) ? parsePostId(pathname.slice(prefix.length)) : null;
 }
 
-function withFilters(path: string, { league, sort, club, watch, type }: BoardQuery, deal: number | null): string {
+function withFilters(path: string, { stage, league, sort, club, watch, type }: BoardQuery, deal: number | null): string {
   const params: string[] = [];
+  if (stage !== null) params.push(`stage=${stage}`);
   if (league !== null) params.push(`league=${encodeURIComponent(league)}`);
   if (sort !== "latest") params.push(`sort=${sort}`);
   if (club !== null) params.push(`club=${encodeURIComponent(club)}`);

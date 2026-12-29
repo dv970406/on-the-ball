@@ -2,9 +2,21 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 // ⚠ 직접 경로 — 이 파일은 서버 page가 import한다(`"use client"`를 담은 배럴을 거치지 않는다)
 import { DAY_MS, type KstDay, kstDateKey, parseKstDateKey } from "@/shared/lib/date-key";
-import { DEAD_STAGES } from "../lib/stage";
-import type { TransferDay, TransferDaySummary } from "../model/types";
+import { searchPatterns } from "../lib/deal-search";
+import { DEAD_STAGES, stagesOfGroup } from "../lib/stage";
+import type {
+  TransferBoardClub,
+  TransferBoardFilter,
+  TransferBoardStats,
+  TransferDay,
+  TransferDaySummary,
+  TransferDealListItem,
+  TransferLeague,
+} from "../model/types";
 import {
+  BOARD_CLUBS_SELECT,
+  BOARD_STATS_SELECT,
+  CLUB_DEAL_COUNT_SELECT,
   CLUB_DEAL_SELECT,
   CLUB_LIST_SELECT,
   DAY_REPORT_SELECT,
@@ -12,13 +24,21 @@ import {
   DEAL_DETAIL_SELECT,
   DEAL_LIST_SELECT,
   FOLLOWED_CLUB_SELECT,
+  MY_DEAL_SELECT,
   REPORT_SELECT,
+  TRANSFER_BOARD_PAGE,
+  TRANSFER_BOARD_TALLY_LIMIT,
   TRANSFER_DAY_LIST_DAYS,
   TRANSFER_DAY_REPORT_LIMIT,
   TRANSFER_DAY_STAMP_MAX_PAGES,
   TRANSFER_DAY_STAMP_PAGE,
   TRANSFER_DEAL_LIMIT,
+  TRANSFER_SPOTLIGHT_LIMIT,
+  TRANSFER_WATCHED_LIMIT,
+  buildBoardClubs,
+  buildBoardStats,
   buildDaySummaries,
+  buildDealListItem,
   buildTransferDay,
   type DayStampSelectRow,
   SITEMAP_DEAL_SELECT,
@@ -34,31 +54,262 @@ import { parseTransferClub } from "../lib/league";
  */
 
 /**
- * 보드의 딜 목록 — 범위 시작 이후, **결과가 난 딜(합의 완료·오피셜) 먼저** 그다음 최신 보도순.
- *
- * ⚠ 이 순서는 화면의 순서가 아니라 **상한에서 무엇이 남는가**다(화면은 `sortDeals`·`groupDeals`가 다시 줄 세운다). 최신 보도순으로만
- *   자르면 오피셜은 발표 뒤 보도가 끊겨 새 루머에 밀려난다 — 오피셜 16건 중 2건만 보드에 남은 적이 있다.
- * ⚠ **범위 시작을 인자로 받는다.** 값은 `boardScopeStartMs(nowMs)`(`@/shared/config`)를
- *   ISO로 만든 것인데, 안에서 시계를 읽으면 훅과 서버가 다른 순간을 보게 된다. ⚠ 서버는
- *   그 값을 **분 단위로 내려서** 넘긴다 — ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다
- *   (`server-data.md` "요청 시각을 조회 조건에 그대로 싣지 않는다").
- * ⚠ **직전 창에서 결과가 난 딜(`settled_at`이 범위 시작 이전)은 뺀다** — 마감 뒤의 후속 기사 하나가 지난 창의 오피셜을 다음 창 보드에
- *   올린다. 같은 선수의 새 이적이 시작되면 파생이 결과 시각을 비우므로 그때 다시 실린다. 사이트맵도 같은 조건이다(`app/sitemap.ts`).
- * ⚠ **최신 보도 임베딩의 정렬·상한을 여기서 건다.** select 문자열에는 임베딩 정렬을 적을 수
- *   없고, 이걸 빠뜨리면 `latest`가 "임의의 한 건"이 된다(빌드도 타입도 못 잡는다).
- *   별칭(`latest`)으로 `referencedTable`을 지정할 수 있다(로컬 PostgREST에 실측).
+ * 리그 조건이 묻는 자리 — 출발 · 행선지 · 임대 구단 · 관심 구단. 그 리그의 구단일 때만 자리가 남고(`applyLeague`), 하나라도 남은 딜이 통과한다.
+ * ⚠ 관심 구단은 자식 행이라 구단을 `!inner`로 물린다 — 그 리그가 아닌 관심 구단 행이 빈 구단으로 남으면 "있다"로 읽힌다.
  */
-export function buildDealListQuery(supabase: SupabaseClient<Database>, scopeStartIso: string) {
+const LEAGUE_EMBEDS =
+  ", lf:transfer_club!from_club_code(code), lt:transfer_club!to_club_code(code), ll:transfer_club!loan_club_code(code), ls:transfer_deal_suitor(club:transfer_club!inner(code))";
+/** 구단 조건이 묻는 자리 — 그 구단의 관심 구단 행(`buildClubDealsQuery`의 `mine`과 같다) */
+const CLUB_EMBEDS = ", mine:transfer_deal_suitor(club_code)";
+/** 이름 검색이 묻는 자리 — 리그 조건과 **따로** 둔다(한 자리에 두 조건을 걸면 "그 리그이면서 이름이 맞는 구단"이 된다) */
+const SEARCH_EMBEDS =
+  ", qf:transfer_club!from_club_code(code), qt:transfer_club!to_club_code(code), ql:transfer_club!loan_club_code(code), qs:transfer_deal_suitor(club:transfer_club!inner(code))";
+/** 관심 조건이 묻는 자리 — 목록 select에는 이미 있다. 건수 select에만 덧붙인다 */
+const WATCH_EMBED = ", transfer_deal_watch(user_id)";
+
+/** 보드 조건에서 **어떤 딜인가**를 가르는 부분 — 정렬은 순서일 뿐이라 건수·구단 조회에는 쓰지 않는다 */
+type BoardScopeFilter = Omit<TransferBoardFilter, "sort">;
+
+/**
+ * 보드의 조건을 건 조회 — **목록과 건수가 이 함수 하나를 지난다.** 조건이 갈리면 탭에 적힌 수와 그 탭의 목록이 어긋난다.
+ *
+ * - 범위: 범위 시작 이후에 보도가 있고, 직전 창에서 결과가 난 딜이 아니다(`settled_at` — 마감 뒤의 후속 기사 하나가 지난 창의
+ *   오피셜을 다음 창 보드에 올린다. 같은 선수의 새 이적이 시작되면 파생이 결과 시각을 비우므로 그때 다시 실린다. 사이트맵도 같다).
+ * - 구간 탭: 그 구간의 단계들(`stagesOfGroup` — 화면의 구간 판정과 같은 표).
+ * - 리그·구단: 출발 · 행선지 · 임대 구단 · 관심 구단 어느 자리든 걸리면 포함(두 조건이 **같은 자리**를 본다 — 갈리면 구단 칩을 눌러도
+ *   딜이 나오지 않는다. 구단 화면의 `clubDealSide`와도 같은 자리다).
+ * - 관심: 내가 담은 딜만(`transfer_deal_watch`의 SELECT 정책이 "내 행만"이라 임베딩이 남은 딜이 곧 내가 담은 딜이다. 비로그인은 0건).
+ * - 형태: 임대 계열(`isLoanForm`과 같은 판정 — 형태를 아는 딜 중 완전 이적이 아닌 것).
+ * - 이름 검색: 선수 이름(영문·한국어)이나 걸린 구단의 이름·약칭·코드·다른 표기(`searchPatterns`).
+ *
+ * ⚠ **조건이 묻는 자리(임베딩)는 그 조건이 켜졌을 때만 select에 덧붙인다** — 꺼진 조건의 자리까지 실으면 행마다 쓰지 않는 값이 붙는다.
+ *   그래서 select가 런타임 문자열이 된다: 타입은 `select` 인자(리터럴)의 것으로 단언한다(덧붙인 자리는 매퍼가 읽지 않는다).
+ * ⚠ **범위 시작을 인자로 받는다**(`boardScopeStartIso` — 분 단위로 내린 값). 안에서 시계를 읽으면 훅과 서버가 다른 순간을 보고,
+ *   ms 시각이 URL에 실리면 익명 Data Cache가 매번 미스다(`server-data.md`).
+ * ⚠ 조건 문자열에 싣는 값은 형식이 정해진 것뿐이다 — 구단 코드는 `parseTransferClub`을 지난 값, 정규식은 `searchPatterns`가 만든 값
+ *   (따옴표·역슬래시가 없다), 리그·단계는 `.eq`·`.in`이 값으로 싣는다.
+ */
+function boardQuery<S extends string>(
+  supabase: SupabaseClient<Database>,
+  select: S,
+  scopeStartIso: string,
+  { stage, league, club, watch, type, search }: BoardScopeFilter,
+  /** 관심 임베딩이 select에 이미 있는가 — 없으면(건수) 조건이 켜졌을 때 덧붙인다 */
+  hasWatchEmbed: boolean,
+) {
+  const patterns = searchPatterns(search);
+  const embeds = [
+    league !== null ? LEAGUE_EMBEDS : "",
+    club !== null ? CLUB_EMBEDS : "",
+    patterns !== null ? SEARCH_EMBEDS : "",
+    watch && !hasWatchEmbed ? WATCH_EMBED : "",
+  ].join("");
+  let query = supabase
+    .from("transfer_deal")
+    .select(`${select}${embeds}` as S)
+    .gte("latest_reported_at", scopeStartIso)
+    .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`);
+  if (stage !== null) query = query.in("stage", stagesOfGroup(stage));
+  if (league !== null) {
+    query = query
+      .eq("lf.league", league)
+      .eq("lt.league", league)
+      .eq("ll.league", league)
+      .eq("ls.club.league", league)
+      .or("lf.not.is.null,lt.not.is.null,ll.not.is.null,ls.not.is.null");
+  }
+  if (club !== null) {
+    query = query
+      .eq("mine.club_code", club)
+      .or(`from_club_code.eq.${club},to_club_code.eq.${club},loan_club_code.eq.${club},mine.not.is.null`);
+  }
+  if (watch) query = query.not("transfer_deal_watch", "is", null);
+  if (type === "loan") query = query.not("form", "is", null).neq("form", "permanent");
+  if (patterns !== null) {
+    const quoted = (pattern: string) => `"${pattern}"`;
+    // 구단 하나가 맞는가 — 이름 · 약칭 · 코드(영문 검색어만) · 다른 표기로 맞은 코드
+    const clubMatch = [
+      `name.imatch.${quoted(patterns.plain)}`,
+      `short_name.imatch.${quoted(patterns.plain)}`,
+      ...(patterns.code === null ? [] : [`code.imatch.${quoted(patterns.code)}`]),
+      ...(patterns.aliasCodes.length === 0 ? [] : [`code.in.(${patterns.aliasCodes.join(",")})`]),
+    ].join(",");
+    query = query
+      .or(clubMatch, { referencedTable: "qf" })
+      .or(clubMatch, { referencedTable: "ql" })
+      .or(clubMatch, { referencedTable: "qt" })
+      .or(clubMatch, { referencedTable: "qs.club" })
+      .or(
+        `player.imatch.${quoted(patterns.accented)},player_ko.imatch.${quoted(patterns.plain)},qf.not.is.null,qt.not.is.null,ql.not.is.null,qs.not.is.null`,
+      );
+  }
+  return query;
+}
+
+/**
+ * 보드의 딜 한 장 — 조건(`boardQuery`)을 건 뒤 정렬해 `from`번째부터 받는다.
+ *
+ * - `latest`: 최신 보도순. `fee`: 이적료 높은 순, 금액이 없는 딜은 뒤(값이 없는 것을 0으로 세지 않는다), 같은 금액은 최신 보도순.
+ *   ⚠ 통화가 섞여도 금액만 비교한다 — 환율을 하드코딩하지 않는다. 같은 창의 딜은 대부분 €라 어긋나도 순서일 뿐이다.
+ * ⚠ **정렬 끝에 `id`를 둔다** — 같은 시각·같은 금액의 딜이 장 경계에서 빠지거나 두 번 실리지 않게.
+ * ⚠ **한 건 더 받는다**(`TRANSFER_BOARD_PAGE + 1`) — 그 한 건이 오면 다음 장이 있다(`boardPageHasMore`). 건수 조회와 견줘 판정하면
+ *   두 조회의 시점이 달라 마지막 장에서 헛요청이 나가거나 끝을 일찍 말한다.
+ * ⚠ **최신 보도 임베딩의 정렬·상한을 여기서 건다.** select 문자열에는 임베딩 정렬을 적을 수 없고, 빠뜨리면 `latest`가 "임의의 한 건"이
+ *   된다(빌드도 타입도 못 잡는다). 별칭(`latest`)으로 `referencedTable`을 지정할 수 있다(로컬 PostgREST에 실측).
+ * ⚠ 훅과 SSR 페이지가 같은 함수를 부른다 — 서버가 정렬·select를 다시 짜면 하이드레이션 직후 목록이 재배열된다.
+ */
+export function buildBoardDealsQuery(
+  supabase: SupabaseClient<Database>,
+  scopeStartIso: string,
+  filter: TransferBoardFilter,
+  from: number,
+) {
+  const scoped = boardQuery(supabase, DEAL_LIST_SELECT, scopeStartIso, filter, true);
+  const sorted = filter.sort === "fee" ? scoped.order("fee_amount", { ascending: false, nullsFirst: false }) : scoped;
+  return sorted
+    .order("latest_reported_at", { ascending: false })
+    .order("id", { ascending: false })
+    .order("published_at", { ascending: false, referencedTable: "latest" })
+    .limit(1, { referencedTable: "latest" })
+    .range(from, from + TRANSFER_BOARD_PAGE);
+}
+
+/**
+ * 보드의 건수 — **구간 탭을 뺀** 지금 조건의 딜에서 단계·형태만 받아 구간마다 센다(`buildBoardStats`). 탭을 바꿔도 이 조회는 그대로다.
+ * ⚠ 집계 함수를 쓰지 않는다(PostgREST 집계는 꺼져 있다) — 좁은 행을 받아 센다. 행 상한에 닿으면 `truncated`다.
+ * ⚠ select가 런타임에 넓어지므로(`boardQuery`) 행 타입은 `BOARD_STATS_SELECT`의 것으로 읽는다.
+ */
+export async function queryBoardStats(
+  supabase: SupabaseClient<Database>,
+  scopeStartIso: string,
+  filter: TransferBoardFilter,
+): Promise<TransferBoardStats> {
+  const { data, error } = await boardQuery(supabase, BOARD_STATS_SELECT, scopeStartIso, { ...filter, stage: null }, false).limit(
+    TRANSFER_BOARD_TALLY_LIMIT,
+  );
+  if (error) throw error;
+  return buildBoardStats(data ?? []);
+}
+
+/**
+ * 보드의 구단 칩 재료 — 그 리그의 딜에 걸린 구단과 딜 수(`buildBoardClubs`). 리그 말고는 조건을 걸지 않는다 — 칩은 "보드에 어떤 구단이
+ * 있는가"이고, 관심·형태·검색을 켰다고 칩이 사라지면 켜기 전에 고른 구단을 풀 길이 없어진다.
+ */
+export async function queryBoardClubs(
+  supabase: SupabaseClient<Database>,
+  scopeStartIso: string,
+  league: TransferLeague | null,
+): Promise<TransferBoardClub[]> {
+  const { data, error } = await boardQuery(
+    supabase,
+    BOARD_CLUBS_SELECT,
+    scopeStartIso,
+    { stage: null, league, club: null, watch: false, type: null, search: "" },
+    false,
+  ).limit(TRANSFER_BOARD_TALLY_LIMIT);
+  if (error) throw error;
+  return buildBoardClubs(data ?? []);
+}
+
+/** 머리의 소식이 쓰는 목록 조회의 공통부 — 범위 안의 살아 있는 딜(결렬·부인은 보드의 그 탭이 갖는다) + 최신 보도 임베딩 */
+function liveDealsQuery(supabase: SupabaseClient<Database>, scopeStartIso: string) {
   return supabase
     .from("transfer_deal")
     .select(DEAL_LIST_SELECT)
     .gte("latest_reported_at", scopeStartIso)
     .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`)
-    .order("settled_at", { ascending: false, nullsFirst: false })
+    .not("stage", "in", `(${DEAD_STAGES.join(",")})`)
+    .order("published_at", { ascending: false, referencedTable: "latest" })
+    .limit(1, { referencedTable: "latest" });
+}
+
+/**
+ * "지금 주목할 소식" — **`sinceIso` 이후에 새 보도가 나온 살아 있는 딜을 보도가 많은 순으로**, 모자라면 그 전의 딜을 최신 보도순으로
+ * 채운다(최대 `TRANSFER_SPOTLIGHT_LIMIT`건).
+ *
+ * ⚠ 조건에 맞는 딜이 없어도 비우지 않는다 — 이적 창이 닫힌 조용한 주에도 보드의 머리는 "가장 최근에 움직인 딜"을 말한다.
+ * ⚠ 두 조회를 함께 보낸다 — 앞의 것이 모자란지 보고 뒤의 것을 보내면 왕복이 둘이 된다. 둘 다 몇 건뿐이다.
+ * ⚠ `sinceIso`는 호출부가 **내려서** 넘긴다(`spotlightSinceIso`) — 요청 시각을 그대로 실으면 익명 캐시가 매번 미스다.
+ */
+export async function querySpotlightDeals(
+  supabase: SupabaseClient<Database>,
+  scopeStartIso: string,
+  sinceIso: string,
+): Promise<TransferDealListItem[]> {
+  const [hot, rest] = await Promise.all([
+    liveDealsQuery(supabase, scopeStartIso)
+      .gte("latest_reported_at", sinceIso)
+      .order("report_count", { ascending: false })
+      .order("latest_reported_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(TRANSFER_SPOTLIGHT_LIMIT),
+    liveDealsQuery(supabase, scopeStartIso)
+      .lt("latest_reported_at", sinceIso)
+      .order("latest_reported_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(TRANSFER_SPOTLIGHT_LIMIT),
+  ]);
+  const error = hot.error ?? rest.error;
+  if (error) throw error;
+  return [...(hot.data ?? []), ...(rest.data ?? [])].slice(0, TRANSFER_SPOTLIGHT_LIMIT).map((row) => buildDealListItem(row));
+}
+
+/** "지금 주목할 소식"의 창 시작 — 기준 시각에서 창만큼 앞, **시간 단위로 내린다**(조회 조건·쿼리 키가 요청마다 바뀌지 않게) */
+export function spotlightSinceIso(nowMs: number, windowMs: number): string {
+  const HOUR_MS = 60 * 60 * 1000;
+  return new Date(Math.floor((nowMs - windowMs) / HOUR_MS) * HOUR_MS).toISOString();
+}
+
+/**
+ * "내 소식" — **내가 담은 딜과 내 응원 구단이 걸린 딜**을 최신 보도순으로(최대 `TRANSFER_SPOTLIGHT_LIMIT`건). 걸리는 자리는 구단
+ * 필터와 같다(출발 · 행선지 · 임대 구단 · 관심 구단). 결렬·부인도 싣는다 — 담아 둔 딜이 깨진 것은 그 사람에게 소식이다.
+ * ⚠ **세션이 실린 클라이언트로만 부른다** — 응원 구단 표는 anon에 SELECT grant가 없어 42501이고, 결과가 사용자마다 다르다.
+ */
+export function buildMyDealsQuery(supabase: SupabaseClient<Database>, scopeStartIso: string) {
+  return supabase
+    .from("transfer_deal")
+    .select(MY_DEAL_SELECT)
+    .gte("latest_reported_at", scopeStartIso)
+    .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`)
+    .or("transfer_deal_watch.not.is.null,ff.not.is.null,ft.not.is.null,fl.not.is.null,fs.not.is.null")
     .order("latest_reported_at", { ascending: false })
+    .order("id", { ascending: false })
     .order("published_at", { ascending: false, referencedTable: "latest" })
     .limit(1, { referencedTable: "latest" })
-    .limit(TRANSFER_DEAL_LIMIT);
+    .limit(TRANSFER_SPOTLIGHT_LIMIT);
+}
+
+/**
+ * 내가 담은 딜 — 보드 범위 안, 최신 보도순. 왼쪽 레일의 관심 딜 목록과 "담은 딜이 있는가" 판정이 읽는다(필터와 무관하다).
+ * ⚠ 비로그인은 부르지 않는다 — 정책상 늘 빈 응답이다(`data-and-state.md` "응답이 정책상 늘 비는 조회는 보내지 않는다").
+ */
+export function buildWatchedDealsQuery(supabase: SupabaseClient<Database>, scopeStartIso: string) {
+  return supabase
+    .from("transfer_deal")
+    .select(DEAL_LIST_SELECT)
+    .gte("latest_reported_at", scopeStartIso)
+    .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`)
+    .not("transfer_deal_watch", "is", null)
+    .order("latest_reported_at", { ascending: false })
+    .order("id", { ascending: false })
+    .order("published_at", { ascending: false, referencedTable: "latest" })
+    .limit(1, { referencedTable: "latest" })
+    .limit(TRANSFER_WATCHED_LIMIT);
+}
+
+/**
+ * 구단별 딜 수의 재료 — 보드와 같은 범위의 딜에서 구단이 걸린 자리와 단계만 받는다(`countClubDeals`가 구단 화면과 같은 판정으로 센다).
+ * ⚠ 결렬·부인은 조건으로 뺀다 — 구단 화면이 싣지 않는 딜이라(`clubDealSide`) 받아도 세지 않는다.
+ * ⚠ 행 상한에 닿으면 수가 실제보다 작다 — 이 수는 "소식 있는 구단을 앞에" 세우는 순서일 뿐이라 그대로 쓴다(구단 화면이 정확한 목록을 갖는다).
+ */
+export function buildClubDealCountsQuery(supabase: SupabaseClient<Database>, scopeStartIso: string) {
+  return supabase
+    .from("transfer_deal")
+    .select(CLUB_DEAL_COUNT_SELECT)
+    .gte("latest_reported_at", scopeStartIso)
+    .or(`settled_at.is.null,settled_at.gte."${scopeStartIso}"`)
+    .not("stage", "in", `(${DEAD_STAGES.join(",")})`)
+    .limit(TRANSFER_BOARD_TALLY_LIMIT);
 }
 
 /**
@@ -100,7 +351,7 @@ const RELATED_DEAL_LIMIT = 6;
  *   필터 문법을 깨는 글자(`,`·`(`·`)`)가 섞이면 조건이 바뀌므로 그 형식만 통과시킨다.
  * ⚠ 관심 구단 자리(`transfer_deal_suitor`)로는 찾지 않는다 — 임베딩 필터는 부모 행을 거르지 않아(`!inner` 없이) 조건이 되지 않는다.
  *   출발·행선지만으로 같은 구단 딜이 충분히 잡힌다.
- * ⚠ 최신 보도 임베딩의 정렬·상한은 목록과 같다(`buildDealListQuery` 주석) — 같은 select·매퍼를 쓴다.
+ * ⚠ 최신 보도 임베딩의 정렬·상한은 목록과 같다(`buildBoardDealsQuery` 주석) — 같은 select·매퍼를 쓴다.
  */
 export function buildRelatedDealsQuery(
   supabase: SupabaseClient<Database>,

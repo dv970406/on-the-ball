@@ -41,6 +41,27 @@ export type TransferLoanClause = Database["public"]["Enums"]["transfer_loan_clau
 export type TransferSort = "latest" | "fee";
 
 /**
+ * 보드 목록의 조건 — 구간 탭 · 리그 · 구단 · 관심 · 형태 · 정렬 · 이름 검색. **서버가 이 조건으로 거르고 정렬해 한 페이지씩 준다**
+ * (`buildBoardDealsQuery`). 주소가 소유하는 것은 검색어를 뺀 나머지다(`views/transfer-board`의 `BoardQuery`).
+ * ⚠ 필드를 더하면 쿼리 키(`boardFilterKey`)·조건(`boardQuery`)·주소(`boardHref`)가 함께 넓어져야 한다 — 전부 필수 필드라
+ *   리터럴로 만드는 자리는 컴파일 에러로 드러나지만, 키·조건은 그 함수들이 직접 챙긴다.
+ */
+export interface TransferBoardFilter {
+  /** 구간 탭 — `null`은 전체(구간을 가르지 않는다) */
+  stage: TransferGroupKey | null;
+  league: TransferLeague | null;
+  /** 구단 코드 — `null`은 전체 구단 */
+  club: string | null;
+  /** 관심 딜만 */
+  watch: boolean;
+  /** 형태 — `loan`이면 임대 계열만 */
+  type: "loan" | null;
+  sort: TransferSort;
+  /** 이름 검색(`searchTerm`이 다듬은 값) — 빈 문자열이면 걸지 않는다 */
+  search: string;
+}
+
+/**
  * 상세 보도 타임라인의 정렬 — 화면 안 토글이라 URL에 싣지 않는다(댓글 정렬과 같은 성격). 계산은 `lib/sort.ts`의 `sortReports`
  * - `credibility`: 출처의 공신력이 높은 순, 같은 등급끼리는 최신순
  * - `latest`: 게시 시각 최신순(서버가 준 순서와 같다)
@@ -79,7 +100,7 @@ export interface TransferClub {
   name: TransferClubRow["name"];
   /** 약칭 — 목록 행·미니 카드·경로 블록이 쓴다. 정식명은 상세의 경로 카드만 */
   shortName: TransferClubRow["short_name"];
-  /** 5대 리그 밖은 `null` — 리그 필터는 출발·행선지·관심 구단·임대 구단 중 하나가 일치하면 통과시킨다(`dealInLeague`) */
+  /** 5대 리그 밖은 `null` — 리그 필터는 출발·행선지·관심 구단·임대 구단 중 하나가 일치하면 통과시킨다(`boardQuery`) */
   league: TransferLeague | null;
 }
 
@@ -208,6 +229,36 @@ export interface TransferDeal {
  */
 export interface TransferDealListItem extends TransferDeal {
   latestReport: TransferLatestReport | null;
+}
+
+/**
+ * "내 소식"의 딜 — 내가 담았거나 내 응원 구단이 걸린 딜이다. `followedClub`은 그 딜에 걸린 내 응원 구단이고, 담아 두기만 한
+ * 딜이면 `null`이다. 목록 항목과 같은 모양이라 관심 토글의 낙관적 갱신이 함께 닿는다.
+ */
+export interface TransferMyDeal extends TransferDealListItem {
+  followedClub: TransferClub | null;
+}
+
+/** 보드의 건수 — 구간 탭과 임대 필터가 읽는다(`buildBoardStats`). 조건은 구간 탭을 뺀 지금 필터다 */
+export interface TransferBoardStats {
+  counts: Record<TransferGroupKey, number>;
+  /** 구간을 가르지 않은 전체 건수("전체" 탭) */
+  total: number;
+  /** 그 조건 안에 임대 계열 딜이 있는가 */
+  hasLoan: boolean;
+  /** 조회가 행 상한에 닿았다 — 센 값이 실제보다 작으므로 건수를 말하지 않는다 */
+  truncated: boolean;
+}
+
+/** 보드의 구단 칩 재료 — 구단 하나에 걸린 딜 수(`buildBoardClubs`) */
+export interface TransferBoardClub {
+  code: string;
+  /** 칩에 적는 약칭 */
+  label: string;
+  /** 그 구단이 걸린 딜 수(출발 · 행선지 · 임대 구단 · 관심 구단) */
+  deals: number;
+  /** 출발·행선지로 걸린 딜이 있는가 — 아니면 응원 구단·고른 구단일 때만 칩이 된다 */
+  onRoute: boolean;
 }
 
 /**

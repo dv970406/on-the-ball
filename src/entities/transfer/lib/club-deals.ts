@@ -1,6 +1,5 @@
 import type { TransferDeal } from "../model/types";
 import { groupDeals, sortDeals } from "./sort";
-import { dealClubs } from "./league";
 import { isDeadStage, isSettledStage } from "./stage";
 
 /** 구단 화면에서 딜이 놓이는 자리 — 그 구단이 데려오려는 선수 · 내보내는 선수 · 지금 임대로 데리고 있는 선수 */
@@ -103,10 +102,12 @@ export function splitClubDeals<T extends ClubDealFields & Pick<TransferDeal, "la
  * 구단 코드 → 그 구단의 화면에 실리는 딜 수(다른 구단행이 정해진 딜도 센다 — 화면이 비었는가와 같은 판정). 딜이 없는 구단은 키가 없다.
  * 구단 목록이 소식 있는 구단을 앞에 세우는 데 쓴다.
  */
-export function countClubDeals(deals: readonly ClubDealFields[]): Record<string, number> {
+export function countClubDeals(deals: readonly ClubSlots[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const deal of deals) {
-    const codes = new Set(dealClubs(deal).map((club) => club.code));
+    // 걸리는 자리는 `dealClubs`와 같다 — 여기는 코드만 받은 행(건수 조회)도 세야 해서 자리를 직접 돈다
+    const clubs = [deal.fromClub, deal.toClub, deal.loanClub, ...deal.suitors];
+    const codes = new Set(clubs.flatMap((club) => (club ? [club.code] : [])));
     for (const code of [...codes].filter((c) => clubDealSide(deal, c) !== null)) counts[code] = (counts[code] ?? 0) + 1;
   }
   return counts;

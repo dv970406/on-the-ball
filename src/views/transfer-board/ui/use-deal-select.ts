@@ -16,7 +16,7 @@ interface UseDealSelectArgs {
   /** 지금 판에 열린 딜 */
   selectedId: number | null;
   /**
-   * J/K가 훑는 목록(보드의 구간 영역) — 그 안의 **보이는** 딜 링크만 차례로 고른다(접힌 행은 건너뛴다).
+   * J/K가 훑는 목록(보드의 딜 목록) — 그 안의 딜 링크를 차례로 고른다(받아 둔 장까지다).
    * 키도 **포커스가 이 안에 있을 때만** 듣는다(아래).
    */
   listRef: RefObject<HTMLElement | null>;
@@ -37,7 +37,6 @@ interface UseDealSelectArgs {
 let initialRowScrolled = false;
 
 const dealIdOf = (el: HTMLElement) => Number(el.dataset.dealId);
-const isShown = (el: Element) => el.getClientRects().length > 0;
 /**
  * 행을 스크롤 영역(`main`) 안에 들인다 — 이미 보이면 그대로, 위로 벗어났으면 위에, 아래로 벗어났으면 아래에 붙인다.
  * ⚠ `scrollIntoView`가 아니라 스크롤 영역의 `scrollTo`다 — `scrollIntoView`는 조상 전부를 스크롤해 `overflow-hidden`인
@@ -53,30 +52,19 @@ function scrollRowIntoArea(main: HTMLElement, row: HTMLElement) {
 
 /**
  * 키 한 번이 고를 링크. 목록 순서(DOM 순서)로 판정한다.
- * - 고른 딜이 보이는 행이면 그 앞·뒤의 보이는 행.
- * - 고른 딜이 목록에 있지만 접혀 있으면(더 보기 전의 루머) 그 자리에서 가장 가까운 보이는 행 — J는 뒤, K는 앞.
- * - 고른 딜이 목록에 없으면(레일에서 연 관심 딜·필터로 가려진 딜) **지금 화면에 보이는 행부터** — J는 화면의 첫 행, K는
- *   화면의 마지막 행. 목록 끝(맨 위·맨 아래)으로 보내면 읽던 자리에서 스크롤이 통째로 튄다.
+ * - 기준 딜이 목록에 있으면 그 앞·뒤의 행. 끝에 닿으면 제자리다 — 목록을 돌아 반대편 끝으로 가지 않는다.
+ * - 기준 딜이 목록에 없으면(레일·머리의 소식에서 연 딜 · 아직 받지 않은 장의 딜) **지금 화면에 보이는 행부터** — J는 화면의 첫 행,
+ *   K는 화면의 마지막 행. 목록 끝(맨 위·맨 아래)으로 보내면 읽던 자리에서 스크롤이 통째로 튄다.
  */
 function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 | -1, viewport: DOMRect) {
-  const shown = all.filter(isShown);
-  if (shown.length === 0) return null;
-  const isSelected = (el: HTMLAnchorElement) => dealIdOf(el) === selectedId;
-  // 보이는 행의 자리를 기준으로 삼는다(고른 딜의 행이 접혀 있으면 아래에서 가까운 행으로 간다)
-  let at = all.findIndex((el) => isSelected(el) && isShown(el));
-  if (at === -1) at = all.findIndex(isSelected);
-  if (at !== -1) {
-    const sequence = step === 1 ? all.slice(at + 1) : all.slice(0, at).reverse();
-    const found = sequence.find((el) => isShown(el) && !isSelected(el));
-    if (found) return found;
-    // 끝에 닿으면 제자리(고른 행이 보이면) — 목록을 돌아 반대편 끝으로 가지 않는다
-    return isShown(all[at]) ? all[at] : shown[step === 1 ? shown.length - 1 : 0];
-  }
-  const inView = shown.filter((el) => {
+  if (all.length === 0) return null;
+  const at = all.findIndex((el) => dealIdOf(el) === selectedId);
+  if (at !== -1) return all[at + step] ?? all[at];
+  const inView = all.filter((el) => {
     const r = el.getBoundingClientRect();
     return r.bottom > viewport.top && r.top < viewport.bottom;
   });
-  const pool = inView.length > 0 ? inView : shown;
+  const pool = inView.length > 0 ? inView : all;
   return step === 1 ? pool[0] : pool[pool.length - 1];
 }
 
@@ -95,8 +83,8 @@ function pickNext(all: HTMLAnchorElement[], selectedId: number | null, step: 1 |
  *   ⚠ 판정은 `e.code`(`KeyJ`·`KeyK` — 자판의 자리)다. `e.key`는 한글 입력 상태에서 "ㅓ"·"ㅏ"라 듣지 못한다.
  *   ⚠ 듣지 않는 때: 입력칸·편집 영역에 포커스가 있다 · 수정 키 · 조합 중(`isComposing`) · 다른 처리기가 이미 막았다
  *     (`defaultPrevented`) · **모달이 열려 있다**(`aria-modal` — 시트·로그인 안내 뒤의 선택이 바뀌면 안 된다).
- *   ⚠ 기준은 **포커스가 놓인 행**이고, 포커스가 행이 아니면 고른 딜이다 — "더 보기"를 키보드로 누르면 포커스만 새로 펼쳐진 첫 행으로
- *     가고 고른 딜은 그대로라, 고른 딜에서 움직이면 읽던 자리에서 수천 px을 되돌아간다.
+ *   ⚠ 기준은 **포커스가 놓인 행**이고, 포커스가 행이 아니면 고른 딜이다 — Tab으로 아래 행까지 내려간 뒤 누른 키를 고른 딜에서
+ *     움직이면 읽던 자리에서 수천 px을 되돌아간다.
  *   ⚠ 옮긴 뒤 그 행의 링크로 **포커스를 옮긴다**(`preventScroll` — 스크롤은 스크롤 영역에서 따로 한다). 포커스가 옛 행에 남으면
  *     Enter가 옛 행을 다시 고른다.
  */
@@ -168,7 +156,7 @@ export function useDealSelect({ enabled, selectedId, listRef, leadRef, requested
    * 첫 로드에 주소의 딜 행이 화면 밖이면 그 행을 화면 가운데로 들인다 — 공유 링크로 들어온 사람이 판에 열린 딜이
    * 목록의 어디인지 찾지 않게. 2분할이 처음 선 순간 한 번만 본다(그 뒤 고르는 것은 사용자가 화면에서 하는 일이다).
    * ⚠ 건드리지 않는 때: 문서의 뒤로가기·앞으로가기(`back_forward` — 복원된 자리가 있다) · 이미 스크롤된 화면(스크롤 복원·
-   *   사용자) · 그 사이 사용자가 휠·터치·키로 움직였다 · 행이 접혀 있거나 이미 보인다.
+   *   사용자) · 그 사이 사용자가 휠·터치·키로 움직였다 · 행이 이미 보이거나 첫 장에 없다.
    * ⚠ `scrollIntoView`가 아니라 스크롤 영역(`main`)의 `scrollTo`다 — `scrollIntoView`는 조상 전부를 스크롤해 `overflow-hidden`인
    *   앱 프레임까지 밀 수 있다(`styling.md`의 포커스 진입 사고와 같은 함정). 위쪽 sticky 바(모바일 앱바)의 높이를 뺀다.
    * ⚠ 두 프레임 뒤에 잰다 — 스크롤 복원이 첫 프레임에 자리를 잡고, 그 결과(`scrollTop > 0`)를 보고 물러난다.
@@ -195,7 +183,7 @@ export function useDealSelect({ enabled, selectedId, listRef, leadRef, requested
         initialCheckedRef.current = true;
         initialRowScrolled = true;
         if (moved || main.scrollTop > 0) return;
-        const row = [...list.querySelectorAll<HTMLAnchorElement>(`a[data-deal-id="${requestedId}"]`)].find(isShown);
+        const row = list.querySelector<HTMLAnchorElement>(`a[data-deal-id="${requestedId}"]`);
         if (!row) return;
         const bar = stickyBarHeight(main);
         const view = main.getBoundingClientRect();

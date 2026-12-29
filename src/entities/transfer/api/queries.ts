@@ -16,7 +16,6 @@ import { transferKeys } from "./keys";
 import {
   buildClubDealsQuery,
   buildClubListQuery,
-  buildDealListQuery,
   buildDealQuery,
   buildFollowedClubsQuery,
   buildReportsQuery,
@@ -47,8 +46,8 @@ interface PrefetchFreshness {
 interface UseTransferDealListQueryArgs extends PrefetchFreshness {
   userId: string | undefined;
   scopeStartIso: string;
-  /** 구단 화면이면 그 구단 — 그 구단이 걸린 딜만 받는다(`buildClubDealsQuery`). 없으면 보드의 목록 전부다 */
-  clubCode?: string;
+  /** 그 구단이 걸린 딜만 받는다(`buildClubDealsQuery`) */
+  clubCode: string;
   enabled?: boolean;
   /** 서버 프리페치 — ⚠ 서버가 **같은 사용자**로 그린 것만 넣는다(`useTransferBoard`) */
   initialData?: TransferDealListItem[];
@@ -60,7 +59,8 @@ interface UseTransferDealListQueryArgs extends PrefetchFreshness {
 }
 
 /**
- * 보드의 딜 목록 — 범위 시작 이후 전부(≤`TRANSFER_DEAL_LIMIT`). 리그·정렬은 뷰가 계산한다.
+ * 구단 하나의 딜 목록 — 보드와 같은 범위에서 그 구단이 걸린 딜 전부(≤`TRANSFER_DEAL_LIMIT`). 구역·순서는 화면이 계산한다.
+ * 보드의 목록은 조건을 서버가 걸고 장으로 나눠 받는다(`useBoardDealsQuery`) — 이 훅의 대상이 아니다.
  *
  * ⚠ **세션이 확정되기 전에는 부르지 않는다**(`enabled`). 키가 userId로 스코프돼 있어서,
  *   복원 중에 `undefined`로 한 번 조회하면 세션이 선 뒤 키가 바뀌며 목록이 통째로
@@ -81,18 +81,12 @@ function useTransferDealListQuery({
   return useQuery<TransferDealListItem[], Error>({
     initialData,
     initialDataUpdatedAt,
-    queryKey:
-      clubCode === undefined
-        ? transferKeys.list(userId, scopeStartIso)
-        : transferKeys.clubDeals(userId, scopeStartIso, clubCode),
+    queryKey: transferKeys.clubDeals(userId, scopeStartIso, clubCode),
     placeholderData: placeholderData ?? keepPreviousData,
     queryFn: async () => {
       const supabase = await requireBrowserSupabase();
-      // ⚠ 조립은 `list-query.ts`의 두 함수가 단독으로 소유한다 — SSR 페이지가 같은 함수를 부른다
-      const { data, error } =
-        clubCode === undefined
-          ? await buildDealListQuery(supabase, scopeStartIso)
-          : await buildClubDealsQuery(supabase, scopeStartIso, clubCode);
+      // ⚠ 조립은 `buildClubDealsQuery`가 단독으로 소유한다 — SSR 페이지가 같은 함수를 부른다
+      const { data, error } = await buildClubDealsQuery(supabase, scopeStartIso, clubCode);
       if (error) {
         console.error("[transfer] 딜 목록 조회 실패:", error);
         throw new Error(toDbErrorMessage(error));
@@ -106,8 +100,8 @@ function useTransferDealListQuery({
 interface UseSeededDealListQueryArgs {
   userId: string | undefined;
   scopeStartIso: string;
-  /** 구단 화면이면 그 구단(`useTransferDealListQuery`) */
-  clubCode?: string;
+  /** 그 구단(`useTransferDealListQuery`) */
+  clubCode: string;
   /** 세션 복원이 끝났는가 — 프리페치가 없으면 끝난 뒤에 연다 */
   sessionRestored: boolean;
   /** 서버가 본 사용자와 지금 사용자가 같은가(`useQueryScope`) */
@@ -117,7 +111,7 @@ interface UseSeededDealListQueryArgs {
 }
 
 /**
- * 서버 프리페치로 시드한 딜 목록 — 보드(전부)와 구단 화면(그 구단만)이 키는 달라도 시드 규칙은 하나다.
+ * 서버 프리페치로 시드한 구단의 딜 목록.
  *
  * ⚠ 서버가 다른 사용자로 읽은 목록은 캐시에 넣지 않고 관심 표시를 지운 사본을 자리 표시로만 쓴다 — 넣으면 옛 사용자의 관심 표시가 새 키에
  *   앉는다(`server-data.md` 서버 프리페치 절).

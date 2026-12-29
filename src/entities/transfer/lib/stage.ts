@@ -1,4 +1,4 @@
-import type { TransferDeal, TransferGroupKey, TransferStage, TransferStatus } from "../model/types";
+import type { TransferGroupKey, TransferStage, TransferStatus } from "../model/types";
 
 /**
  * 단계 → 보드 구간. `Record`라 enum에 값이 늘면 누락이 컴파일 에러로 드러난다.
@@ -19,7 +19,7 @@ export const STAGE_GROUP: Record<TransferStage, TransferGroupKey | null> = {
   unknown: null,
 };
 
-/** 구간의 화면 순서 — 고정이다. 구간 점프 칩과 섹션이 같은 배열을 돈다 */
+/** 구간의 화면 순서 — 고정이다. 보드의 구간 탭과 구단·날짜 화면의 구역이 같은 배열을 돈다 */
 export const GROUP_ORDER = [
   "official",
   "hwg",
@@ -32,6 +32,22 @@ export const GROUP_ORDER = [
 const _GROUPS_EXHAUSTIVE: Exclude<TransferGroupKey, (typeof GROUP_ORDER)[number]> extends never
   ? true
   : never = true;
+
+/**
+ * URL `?stage=` → 구간 탭. 모르는 값·없음은 `null`(= 전체)이다.
+ * ⚠ 모르는 값에 404를 내지 않는다 — 리그·정렬과 같은 쪽이다(`parseTransferLeague` 주석). 링크는 `GROUP_ORDER`의 값만 만든다.
+ */
+export function parseTransferStage(value: string | null | undefined): TransferGroupKey | null {
+  return (GROUP_ORDER as readonly string[]).includes(value ?? "") ? (value as TransferGroupKey) : null;
+}
+
+/**
+ * 구간에 드는 단계 전부 — 조회 조건(`in`)에 싣는 자리용이다. 화면의 구간 판정(`STAGE_GROUP`)과 같은 표에서 나온다 —
+ * 조건을 따로 적으면 탭의 건수와 목록이 갈린다.
+ */
+export function stagesOfGroup(key: TransferGroupKey): TransferStage[] {
+  return (Object.keys(STAGE_GROUP) as TransferStage[]).filter((stage) => STAGE_GROUP[stage] === key);
+}
 
 export const GROUP_LABEL: Record<TransferGroupKey, string> = {
   official: "오피셜",
@@ -88,22 +104,4 @@ export const DEAD_STAGES = (Object.keys(STAGE_GROUP) as TransferStage[]).filter(
  */
 export function isSettledStage(stage: TransferStage): boolean {
   return stage === "here_we_go" || stage === "official";
-}
-
-/** 진행 중 구간의 소구간 — 뱃지 톤과 같은 갈림(합의 임박 · 협상 중). 라벨은 `STATUS_LABEL`을 그대로 쓴다 */
-type ProgressSubgroupKey = Extract<TransferStatus, "imminent" | "talks">;
-const PROGRESS_SUBGROUPS = ["imminent", "talks"] as const satisfies readonly ProgressSubgroupKey[];
-
-/**
- * 진행 중 구간을 합의 임박(메디컬·개인 조건·합의) / 협상 중(제안·협상)으로 가른다 — 입력 순서는 그대로다.
- * 빈 소구간은 뺀다. 한 소구간뿐이면 호출부가 소제목을 생략한다(뱃지가 이미 같은 말을 한다).
- */
-export function splitProgress<T extends Pick<TransferDeal, "stage">>(
-  deals: readonly T[],
-): { key: ProgressSubgroupKey; label: string; deals: T[] }[] {
-  return PROGRESS_SUBGROUPS.map((key) => ({
-    key,
-    label: STATUS_LABEL[key],
-    deals: deals.filter((d) => STAGE_STATUS[d.stage] === key),
-  })).filter((g) => g.deals.length > 0);
 }

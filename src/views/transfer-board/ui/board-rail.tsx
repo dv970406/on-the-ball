@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useMemo } from "react";
+import { memo } from "react";
 import {
   FeeDelta,
   FeeValue,
@@ -11,9 +11,9 @@ import {
   type TransferTypeFilter,
 } from "@/entities/transfer";
 import { ROUTES } from "@/shared/config";
-import { cn, formatCount } from "@/shared/lib";
+import { cn } from "@/shared/lib";
+import { SiteInfoLinks } from "@/shared/ui";
 import { type BoardQuery, boardHref, withLeague } from "../lib/board-href";
-import { matchesBoard } from "../lib/matches-board";
 import { LEAGUE_OPTIONS } from "../lib/league-options";
 import type { ClubOption } from "../model/use-transfer-board";
 import { BoardLink } from "./board-link";
@@ -33,22 +33,21 @@ const TYPE_OPTIONS: readonly { value: TransferTypeFilter | null; label: string }
   { value: "loan", label: "임대" },
 ];
 
-/** 레일의 선택 목록 한 벌(리그·형태) — 라벨 · 건수, 고르면 주소만 바꾼다(`BoardLink`) */
-function RailOptionList({ options }: { options: { label: string; count: number; on: boolean; href: string }[] }) {
+/** 레일의 선택 목록 한 벌(리그·형태) — 고르면 주소만 바꾼다(`BoardLink`) */
+function RailOptionList({ options }: { options: { label: string; on: boolean; href: string }[] }) {
   return (
     <ul>
-      {options.map(({ label, count, on, href }) => (
+      {options.map(({ label, on, href }) => (
         <li key={label} className={cn("relative", on && RAIL_ON)}>
           <BoardLink
             href={href}
             aria-current={on ? "page" : undefined}
             className={cn(
-              "flex items-center justify-between px-4 py-[7px] text-[13.5px] transition-colors duration-150 ease-otb hover:bg-canvas-soft",
+              "flex items-center px-4 py-[7px] text-[13.5px] transition-colors duration-150 ease-otb hover:bg-canvas-soft",
               on ? "font-medium text-ink" : "text-ink-secondary",
             )}
           >
             {label}
-            <span className="font-mono text-[12px] tabular-nums text-ink-mute-2">{formatCount(count)}</span>
           </BoardLink>
         </li>
       ))}
@@ -57,17 +56,14 @@ function RailOptionList({ options }: { options: { label: string; count: number; 
 }
 
 interface BoardRailProps {
-  /** 보드 전체(필터 무관) — 관심 딜이 이 목록에서 나온다(담아 둔 딜은 잠잠해도 보인다) */
-  deals: readonly TransferDealListItem[];
-  /** 추적하는 딜(필터 무관) — 리그·형태 건수가 이 목록을 센다(구간 탭과 같은 기준) */
-  tracked: readonly TransferDealListItem[];
+  /** 내가 담은 딜(필터 무관, 최신 보도순) — 따로 받는 조회다(`useWatchedDealsQuery`). 목록의 어느 장에 있든 여기에는 다 보인다 */
+  watched: readonly TransferDealListItem[];
   /** 칩으로 그릴 구단 — 응원 구단이 앞, 그 뒤는 딜 수 순. 고르는 판정은 `useTransferBoard`가 갖는다(`FilterRail`과 같은 결과) */
   clubs: readonly ClubOption[];
   /** 지금 필터 — URL이 소유한다(소식이 없는 구단이 올 수 있다 — 그때는 켜진 칩이 없다) */
   query: BoardQuery;
-  /** 입력칸에 친 검색어와, 목록에 걸린 검색어(한 박자 늦다 — `useBoardSearch`). 건수는 목록과 같은 쪽을 센다 */
+  /** 입력칸에 친 검색어 */
   search: string;
-  appliedSearch: string;
   onSearchChange: (next: string) => void;
   /** 형태 절을 그리는가 — 판정은 모델이 갖는다(`FilterRail`의 임대 칩과 같은 판정) */
   showLoanFilter: boolean;
@@ -81,32 +77,30 @@ interface BoardRailProps {
 }
 
 /**
- * `min-[90rem]` 왼쪽 레일 — 이름 검색 · 관심 딜 · 리그 · 형태 · 구단. 그 폭에서 가운데의 `FilterRail`(리그 시트 버튼 + 칩 한 줄)을 대신한다.
+ * `min-[90rem]` 왼쪽 레일 — 이름 검색 · 관심 딜 · 리그 · 형태 · 구단 · 사이트 정보. 그 폭에서 가운데의 `FilterRail`(리그 시트 버튼 + 칩 한 줄)을 대신한다.
  *
  * ⚠ **링크가 만드는 주소는 `FilterRail`·리그 시트와 같다**(`boardHref`) — 리그를 바꾸면 구단 필터를 푼다(다른 리그의 구단이다).
- *   전부 `BoardLink`라 서버를 부르지 않고 주소만 바꾼다. 선택 표시는 `aria-current="page"`.
+ *   전부 `BoardLink`라 주소만 바꾼다(바뀐 조건의 목록은 보드의 조회가 받는다). 선택 표시는 `aria-current="page"`.
  * ⚠ 관심 딜은 **상세 주소를 가진 링크**다(`data-deal-id`) — 이 폭에서는 보드가 일반 클릭을 가로채 오른쪽 판에 연다.
  *   목록은 필터와 무관하게 내가 담은 딜 전부다(필터로 가린 딜도 판에서 볼 수 있어야 한다).
  * ⚠ 비로그인에게는 관심 딜 자리가 로그인 안내 한 줄 + 버튼이다(누르면 `SignInDialog`). 이미 `?watch=1`로 들어온 비로그인도
  *   "관심만 보기"를 풀 수 있게 그 링크는 남기고, 그때는 버튼을 걷는다(같은 필터를 두 자리가 말하지 않는다 — `FilterRail`의
  *   관심 칩과 같은 판정).
- * ⚠ **형태**(전체 · 임대)는 리그와 같은 목록 모양이다 — 건수는 다른 절과 같은 규칙이다(아래). 고른 리그 안에 임대 딜이
+ * ⚠ **형태**(전체 · 임대)는 리그와 같은 목록 모양이다. 지금 조건에 임대 딜이
  *   하나도 없고 필터도 꺼져 있으면 절을 그리지 않는다(누르면 빈 보드다). 형태를 바꿔도 다른 필터는 그대로다.
- * ⚠ **건수는 누르면 나올 딜 수다** — 그 링크가 남기는 다른 필터까지 걸어 센다(`matchesBoard`, 잠잠한 루머는 뺀다). 리그 링크는 구단을 풀므로
- *   리그 건수에는 구단을 걸지 않는다.
- * ⚠ 구단 칩에 **건수를 적는다**(`FilterRail`과 다르다) — 세로 레일은 리그 목록이 건수를 함께 말하고 칩이 여러 줄로
- *   감겨 순서만으로는 많고 적음이 읽히지 않는다. 한 줄 가로 레일은 순서가 곧 건수라 숫자를 뺀다.
+ * ⚠ **리그·형태·구단에 건수를 적지 않는다** — 누르면 나올 딜 수는 다른 필터까지 걸어 서버가 세어야 하고, 항목마다 세면 조회가 항목
+ *   수만큼 는다. 고른 뒤의 건수는 탭 줄이 말한다(`GroupTabs`).
+ * ⚠ **사이트 정보(서비스 소개 · 개인정보처리방침)가 레일의 맨 아래다** — 목록이 끝없이 이어져 화면의 끝이 없으므로, 이 폭에서는
+ *   레일의 끝이 그 자리다(레일은 화면 높이에 붙어 있어 늘 닿는다). 레일이 서지 않는 폭은 머리 줄이 갖는다(`BoardContextLine`·`BoardHeader`).
  * ⚠ `memo`다 — 사유는 `FilterRail`과 같다(행을 고를 때마다 보드가 다시 그려진다). 그래서 `selectedId`는 **관심 딜을 골랐을
  *   때만** 값이다(보드 뷰가 거른다) — 관심 딜 밖의 선택까지 받으면 J/K마다 바뀌어 메모가 헛돈다.
  * ⚠ 이 레일은 에메랄드를 새로 쓰지 않는다 — 관심 딜의 변동폭 화살표(`FeeDelta`)·상태 뱃지가 갖는 자리뿐이다.
  */
 export const BoardRail = memo(function BoardRail({
-  deals,
-  tracked,
+  watched,
   clubs,
   query,
   search,
-  appliedSearch,
   onSearchChange,
   showLoanFilter,
   showClubFilter,
@@ -114,17 +108,7 @@ export const BoardRail = memo(function BoardRail({
   selectedId,
   onWatchSignInRequired,
 }: BoardRailProps) {
-  const { league, club, watch, type } = query;
-  const watched = useMemo(() => deals.filter((d) => d.isWatched), [deals]);
-  // 절마다의 건수 — 행을 고를 때마다 레일도 다시 그려지므로 보드·필터가 바뀔 때만 센다
-  const leagueCounts = useMemo(
-    () => LEAGUE_OPTIONS.map(({ value }) => tracked.filter((d) => matchesBoard(d, { league: value, club: null, watch, type, search: appliedSearch })).length),
-    [tracked, watch, type, appliedSearch],
-  );
-  const typeCounts = useMemo(
-    () => TYPE_OPTIONS.map(({ value }) => tracked.filter((d) => matchesBoard(d, { league, club, watch, type: value, search: appliedSearch })).length),
-    [tracked, league, club, watch, appliedSearch],
-  );
+  const { league, watch, type } = query;
 
   return (
     <aside aria-label="관심 딜·필터" className="py-4">
@@ -206,9 +190,8 @@ export const BoardRail = memo(function BoardRail({
           리그
         </h2>
         <RailOptionList
-          options={LEAGUE_OPTIONS.map(({ value, label }, i) => ({
+          options={LEAGUE_OPTIONS.map(({ value, label }) => ({
             label,
-            count: leagueCounts[i],
             on: value === league,
             href: boardHref(withLeague(query, value)),
           }))}
@@ -221,9 +204,8 @@ export const BoardRail = memo(function BoardRail({
             형태
           </h2>
           <RailOptionList
-            options={TYPE_OPTIONS.map(({ value, label }, i) => ({
+            options={TYPE_OPTIONS.map(({ value, label }) => ({
               label,
-              count: typeCounts[i],
               on: value === type,
               href: boardHref({ ...query, type: value }),
             }))}
@@ -248,12 +230,13 @@ export const BoardRail = memo(function BoardRail({
                 option={o}
                 query={query}
                 className="px-[9px] py-[7px] text-[12.5px]"
-                showCount
               />
             ))}
           </nav>
         </section>
       )}
+
+      <SiteInfoLinks className="mx-4 mt-5 border-t border-hairline-cool pt-1" />
     </aside>
   );
 });

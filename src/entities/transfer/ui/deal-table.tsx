@@ -11,29 +11,24 @@ import { cn } from "@/shared/lib/cn";
  *   (`[data-g=meta]`의 첫째, `[data-g=money]`의 첫째·둘째) — 다른 컴포넌트(`StatusBadge`·`FeeValue`·`FeeDelta`)에 표지 prop을
  *   새로 열지 않으려고 묶음 안의 순서로 찾는다. ⚠ 그래서 `DealRow`의 묶음 안 순서를 바꾸면 여기도 함께 바꾼다.
  * - `[data-name]` — 표에서 **잘리지 않고 줄바꿈하는** 이름 글자(선수명 · 경로의 출발·행선지 약칭).
- * - `[data-status-head]` — **머리가 상태를 이미 말하는 목록**(보드의 오피셜·합의 완료·루머 구간, 진행 중의 소구간). 행을 담는 `ul`에 단다.
  *
- * md+의 행은 **두 줄**이다: (상태) · 엠블럼 쌍 · 이름/경로 · 이적료/변동 · 출처/시각·보도 수. 열 머리 줄은 없다 — 칸마다 값이
+ * md+의 행은 **두 줄**이다: 상태 · 엠블럼 쌍 · 이름/경로 · 이적료/변동 · 출처/시각·보도 수. 열 머리 줄은 없다 — 칸마다 값이
  * 스스로 뜻을 진다(금액 · 출처 이름 · 시각).
- * - 열은 **이름 붙인 선**(`st`·`cr`·`nm`·`fee`·`src`)으로 적고 칸은 선 이름으로 놓는다 — 상태 칸이 있는 목록과 없는 목록이 칸 배치
- *   규칙을 한 벌로 쓴다. 열 폭의 리터럴은 여기 두 줄뿐이다.
+ * - 열은 **이름 붙인 선**(`st`·`cr`·`nm`·`fee`·`src`)으로 적고 칸은 선 이름으로 놓는다 — 열을 더하거나 빼도 칸 배치 규칙이
+ *   번호를 다시 세지 않는다. 열 폭의 리터럴은 여기 한 줄뿐이다.
  * - 이적료·출처 칸은 하한이 있는 비율(`minmax(104px,0.24fr)`)이다 — 목록 폭은 화면 폭을 따라 단조롭게 늘지 않는다(1024px 2분할에서
  *   640px, 왼쪽 레일이 서는 1440px에서 다시 750px 안팎). 구간(브레이크포인트)으로 열을 가르면 그 경계마다 다시 재야 한다. 좁으면 하한에
  *   서고 넓으면 이름 칸과 함께 는다. 하한은 가장 긴 값(`FA(자유 계약)` · 흔한 출처 이름)에 맞춘다.
  *   ⚠ 열 폭은 **내용과 무관한 값**이어야 한다(`auto` 금지) — 행마다 자기 grid라 내용을 따르면 행마다 열이 어긋난다.
- * - **상태 칸은 머리가 상태를 말하지 않는 목록에만 선다**(보드의 결렬·부인 — 결렬과 부인이 섞인다 · 구단 화면 — 구역이 영입·방출이다).
- *   구간 이름이 곧 상태인 목록(`data-status-head`)에서는 lg+에서 상태 칸을 접는다 — 탭·구간 머리·행이 같은 말을 세 번 하면 행에서
- *   가장 진한 자리가 아무 정보도 주지 않는다. 뱃지는 `sr-only`로 남긴다(행 링크의 이름에서 상태가 빠지지 않게).
- *   ⚠ 접는 것은 **lg+부터**다 — 그 폭에서는 보드의 구간 탭 줄이 스크롤 영역 위에 붙어 지금 구간을 늘 말한다(`GroupTabs`).
- *     md(768–1023)에는 그 줄이 붙지 않아(모바일 앱바가 그 자리를 쓴다) 긴 구간 한가운데에서 상태를 말하는 것이 행뿐이다.
- *   ⚠ `data-status-head`를 단 목록은 **그 머리에 상태를 그린다**(뱃지 — `BoardSections`). 표지만 달면 lg+에서 상태가 화면에서 사라진다.
+ * - **상태 칸은 행마다 선다** — 보드의 "전체" 탭은 구간이 섞이고, 구간 탭도 진행 중(합의 임박·협상 중)·결렬·부인은 단계가 섞인다.
+ *   구단 화면은 구역이 영입·방출이라 상태를 말하는 것이 행뿐이다.
  * - 엠블럼 쌍(`data-col=crests`)이 행 머리에 서므로 경로 줄의 엠블럼은 가린다(`ClubRoute`의 덩어리 첫째) — 경로 줄은 글자만 남는다.
  *   쌍 사이의 방향 표시(›)는 행이 요소로 싣지 않고 범위가 `after:`로 그린다(칸 폭 70px = 22 + 30 + 표시·간격).
  * - 변동폭은 변동이 있을 때만 이적료 아래에 선다(`FeeDelta`의 `data-flat` — 모바일 행도 같다) — 금액마다 `—`를 달면 칸이 소음으로 찬다.
  * - 출처 칸: 첫 줄 공신력 표시 + 출처 이름, 둘째 줄 시각 · 보도 수. 방금 나온 소식(`data-fresh`)은 시각을 진하게 그린다.
  *   출처 이름은 칸보다 길면 말줄임한다(구단·선수 이름과 달리 잘려도 다른 것으로 읽히지 않고, 전부는 상세 판의 보도 목록이 적는다).
  * 디바이더: 같은 구간의 행 사이에만(`[data-deal-row]+[data-deal-row]` — 형제 선택자). 모바일은 행 패딩 안에서 끝나고
- * (`inset-x-3`), md+에서는 전폭이다. 접힌 행(`hidden`)도 형제 자리에 남아 선이 끊기지 않는다.
+ * (`inset-x-3`), md+에서는 전폭이다.
  *
  * ⚠ **표의 이름은 자르지 않는다** — 좁은 칸에 두 구단을 놓는 자리라 약칭이지만, 약칭도 잘리면 어느 구단인지 알 수 없다
  *   (`api-and-db.md`). md+에서 경로 줄은 **줄을 바꾼다**: 출발 덩어리는 통째로 한 줄에 서고, 행선지 덩어리가 들지 않으면 다음
@@ -47,18 +42,17 @@ import { cn } from "@/shared/lib/cn";
  * ⚠ 행 링크의 포커스 링은 잉크 `outline`이다(입력칸의 `focus:border-ink`와 같은 래더) — J/K로 옮긴 행이 어디인지 보여야 한다.
  *   그림자(`ring`)가 아니다(그림자 예외 목록 밖). 마우스 클릭에는 뜨지 않는다(`focus-visible`).
  *
- * ⚠ 왜 행에 적지 않는가: 보드는 한 화면에 행이 백여 개다. 같은 클래스 문자열을 행마다 실으면 그만큼 HTML이 부푼다
+ * ⚠ 왜 행에 적지 않는가: 보드는 내려갈수록 행이 수십·수백으로 는다. 같은 클래스 문자열을 행마다 실으면 그만큼 HTML이 부푼다
  *   (모바일이 받는 문서에 데스크톱 전용 규칙이 행 수만큼 실린다). 규칙은 범위에 한 번, 행에는 표지만 둔다(`styling.md`).
  * ⚠ 자손 선택자의 특이성(클래스 + 속성)이 행 요소의 클래스 하나보다 높아 md+에서 모바일 값을 이긴다 — 모바일에서는 이 규칙이
- *   아예 없다(디바이더·포커스 링만 모바일에도 걸린다). 상태 칸을 접는 규칙은 속성이 하나 더 붙어 기본 규칙을 이긴다.
+ *   아예 없다(디바이더·포커스 링만 모바일에도 걸린다).
  * ⚠ 칸의 세로 자리는 `row-[1/span_2]`처럼 **한 유틸로** 적는다 — `row-start-*`와 `row-span-*`을 함께 쓰면 줄임 속성과 풀어 쓴
  *   속성의 생성 순서에 결과가 걸린다.
  * ⚠ `DealRow`는 **이 범위 안에서만** 그린다 — 밖에 두면 디바이더가 없고 md+에서 두 줄 행으로 펼쳐지지 않는다.
  */
 const TABLE_SCOPE = [
-  // 열 — 상태 칸이 있는 목록(기본) / 머리가 상태를 말하는 목록(lg+)
+  // 열
   "md:[&_[data-deal-row]>a]:grid-cols-[[st]_72px_[cr]_70px_[nm]_minmax(0,1fr)_[fee]_minmax(104px,0.24fr)_[src]_minmax(148px,0.34fr)]",
-  "lg:[&_[data-status-head]_[data-deal-row]>a]:grid-cols-[[cr]_70px_[nm]_minmax(0,1fr)_[fee]_minmax(104px,0.24fr)_[src]_minmax(148px,0.34fr)]",
   // 디바이더
   "[&_[data-deal-row]+[data-deal-row]]:before:absolute [&_[data-deal-row]+[data-deal-row]]:before:inset-x-3 [&_[data-deal-row]+[data-deal-row]]:before:top-0 [&_[data-deal-row]+[data-deal-row]]:before:h-px [&_[data-deal-row]+[data-deal-row]]:before:bg-hairline-cool [&_[data-deal-row]+[data-deal-row]]:before:content-['']",
   "md:[&_[data-deal-row]+[data-deal-row]]:before:inset-x-0",
@@ -70,9 +64,8 @@ const TABLE_SCOPE = [
   "md:[&_[data-deal-row]>a>div:not([data-g=money])]:contents",
   // 포커스 링
   "[&_[data-deal-row]>a]:focus-visible:outline-2 [&_[data-deal-row]>a]:focus-visible:-outline-offset-2 [&_[data-deal-row]>a]:focus-visible:outline-ink",
-  // 칸 — 상태(머리가 상태를 말하는 목록에서는 lg+에서 접는다 — 스크린리더에는 남긴다)
+  // 칸 — 상태
   "md:[&_[data-g=meta]>:first-child]:col-start-[st] md:[&_[data-g=meta]>:first-child]:row-[1/span_2] md:[&_[data-g=meta]>:first-child]:justify-self-start",
-  "lg:[&_[data-status-head]_[data-g=meta]>:first-child]:sr-only",
   // 칸 — 엠블럼 쌍(md+ 전용 — 행 요소는 모바일에서 `hidden`이다)
   "md:[&_[data-col=crests]]:col-start-[cr] md:[&_[data-col=crests]]:row-[1/span_2] md:[&_[data-col=crests]]:flex md:[&_[data-col=crests]]:items-center md:[&_[data-col=crests]]:gap-1.5",
   // 엠블럼 사이의 방향 표시(›) — 행에 요소를 두지 않고 여기서 그린다(`after:`를 가운데로, 둘째 엠블럼을 그 뒤로)

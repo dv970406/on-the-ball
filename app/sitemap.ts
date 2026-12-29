@@ -106,7 +106,7 @@ function clubEntries(codes: string[], deals: SitemapDealRow[], nowMs: number): M
   // 구단 화면과 같은 판정(`clubDealSide`)에 넘길 모양으로 옮긴다 — 걸리는 자리를 여기서 다시 나열하지 않는다
   const inScope = deals.flatMap((deal) => {
     const ms = Date.parse(deal.latest_reported_at);
-    // 직전 창에서 결과가 난 딜은 보드·구단 화면에 없다(`buildDealListQuery`)
+    // 직전 창에서 결과가 난 딜은 보드·구단 화면에 없다(`boardScopeStartIso`)
     const settledBefore = deal.settled_at !== null && Date.parse(deal.settled_at) < scopeStartMs;
     if (ms < scopeStartMs || ms > nowMs || settledBefore) return [];
     const slots = {

@@ -33,11 +33,6 @@ interface DealRowProps {
    */
   nowMs: number | null;
   /**
-   * 접힌 행("더 보기" 전의 루머·긴 구간의 뒷장) — 자리와 **이름·상세 링크만** HTML에 남기고 가린다. 크롤러가 딜을 발견하고
-   * J/K가 접힌 딜의 자리를 아는 데는 그것이면 된다. 칸까지 그리면 보이지 않는 행이 보드 HTML의 대부분을 차지한다(행마다 약 4.5KB).
-   */
-  hidden?: boolean;
-  /**
    * 목록·상세 2분할(lg+)에서 오른쪽 판에 열린 딜인가 — 잉크 왼쪽 막대 + 옅은 배경.
    * ⚠ 판이 실제로 있을 때만 넘긴다(뷰가 판단한다) — 모바일에서는 "고른 딜"이라는 상태가 없다.
    */
@@ -45,11 +40,11 @@ interface DealRowProps {
 }
 
 /**
- * 목록 행(진행 중 · 루머 · 결렬·부인, md+에서는 모든 구간) — 링크로 감싼 리스트 행이라 `li` + `Link`다.
+ * 목록 행 — 링크로 감싼 리스트 행이라 `li` + `Link`다.
  *
  * 모바일 레이아웃: grid `minmax(0,1fr) auto` — 좌: 이름·경로 / 우: 이적료·변동폭 / 3행(meta)은 전폭.
  * 정렬선: `mx-2` + `px-3` = 콘텐츠 x=20 → 구간 제목·칩·카드와 같은 선.
- * md+ 레이아웃: **두 줄 행** — (상태) · 엠블럼 쌍 · 이름/경로 · 이적료/변동 · 출처/시각·보도 수. 열·**칸 배치**·디바이더·md+ 행 상자·포커스 링·
+ * md+ 레이아웃: **두 줄 행** — 상태 · 엠블럼 쌍 · 이름/경로 · 이적료/변동 · 출처/시각·보도 수. 열·**칸 배치**·디바이더·md+ 행 상자·포커스 링·
  * md+ 이름 줄바꿈은 전부 **표의 범위(`DealTable`)가** 표지(`data-deal-row`·`data-col`·`data-g`·`data-name`·`data-pos`·`data-dead`·
  * `data-who`·`data-sep`·`data-count`·`data-fresh`·`data-gist`)를 보고 건다. 이 행은 md+ 전용 클래스를 갖지 않고(백여 행에 같은
  * 문자열을 싣지 않는다 — `styling.md`) `DealTable` 안에서만 그린다.
@@ -79,21 +74,11 @@ interface DealRowProps {
  * ⚠ `memo`다 — 보드는 행을 고를 때마다(주소의 `?deal=`) 다시 그려지는데, 바뀌는 행은 `selected`가 달라진 둘뿐이다.
  *   그래서 넘기는 값은 원시값이거나 목록 캐시의 같은 참조여야 한다(뷰가 지킨다).
  * ⚠ 링크 프리페치를 끈다(`prefetch={false}`) — 상세는 loading 경계가 없는 동적 라우트라 뷰포트 프리페치가 받아 오는 것이
- *   거의 없고(빈 라우터 트리), 2분할 폭에서는 클릭이 선택으로 가로채져 그마저 쓰이지 않는다. 행이 백여 개라 스크롤만으로
- *   요청이 행 수만큼 나갔다. 값이 정적이라 서버·클라 출력이 같다.
+ *   거의 없고(빈 라우터 트리), 2분할 폭에서는 클릭이 선택으로 가로채져 그마저 쓰이지 않는다. 스크롤만으로
+ *   요청이 행 수만큼 나간다. 값이 정적이라 서버·클라 출력이 같다.
  */
-export const DealRow = memo(function DealRow({ deal, nowMs, hidden, selected }: DealRowProps) {
+export const DealRow = memo(function DealRow({ deal, nowMs, selected }: DealRowProps) {
   const name = playerName(deal);
-  if (hidden) {
-    return (
-      <li hidden data-deal-row="">
-        <Link href={ROUTES.transfer(deal.id)} prefetch={false} data-deal-id={deal.id}>
-          {name}
-        </Link>
-      </li>
-    );
-  }
-
   const dead = isDeadStage(deal.stage);
   const report = deal.latestReport;
   const updated = formatRelativeTime(deal.latestReportedAt, nowMs);

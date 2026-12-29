@@ -94,8 +94,3 @@ export type TransferTypeFilter = "loan";
 export function parseTransferType(value: string | null | undefined): TransferTypeFilter | null {
   return value === "loan" ? "loan" : null;
 }
-
-/** 형태 필터 — `loan`이면 임대 계열 딜만, `null`이면 전부 */
-export function dealMatchesType(deal: Pick<TransferDeal, "form">, type: TransferTypeFilter | null): boolean {
-  return type === null || isLoanForm(deal.form);
-}

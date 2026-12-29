@@ -5,8 +5,8 @@ import { unstable_rethrow } from "next/navigation";
 import { ROUTES, boardScopeStartIso, pageMetadata } from "@/shared/config";
 import { createSupabaseAnonClient } from "@/shared/api/supabase-anon";
 // ⚠ 배럴이 아니라 직접 경로 — 조립·매퍼는 "use client"가 없어 서버에서 쓸 수 있다(훅과 같은 조립이어야 한다)
-import { buildClubListQuery, buildDealListQuery } from "@/entities/transfer/api/list-query";
-import { buildClubList, buildDealListItem } from "@/entities/transfer/api/mappers";
+import { buildClubDealCountsQuery, buildClubListQuery } from "@/entities/transfer/api/list-query";
+import { buildClubDealSlots, buildClubList } from "@/entities/transfer/api/mappers";
 import { countClubDeals } from "@/entities/transfer/lib/club-deals";
 import type { TransferClub } from "@/entities/transfer/model/types";
 import { TransferClubListView } from "@/views/transfer-club-list";
@@ -33,8 +33,8 @@ interface ClubList {
  *   쿠키를 읽지 않아 이 라우트는 정적(`○`)이고 `ANON_REVALIDATE`가 ISR 주기가 된다.
  * ⚠ **다시 만드는 중의 조회 실패는 던진다** — 다른 화면처럼 접으면 본문 없는 HTML이 "성공한 렌더"로 멀쩡한 페이지를 갈아치운다. 던지면 Next가
  *   마지막 정상 페이지를 계속 내보낸다. 빌드 중에는 던지면 배포가 통째로 실패하므로 접는다. 딜 수도 같다.
- * ⚠ 딜 수는 **익명 보드와 같은 조회**(`buildDealListQuery` — 같은 주소라 Data Cache를 함께 쓴다)를 받아 서버에서 세고, 내리는 것은
- *   수뿐이다 — 딜을 통째로 내리면 이 화면이 그리지 않는 수백 건이 HTML에 실린다.
+ * ⚠ 딜 수는 **구단이 걸린 자리와 단계만** 받아(`buildClubDealCountsQuery`) 서버에서 세고, 내리는 것은 수뿐이다 — 딜을 통째로 받거나
+ *   내리면 이 화면이 그리지 않는 수백 건이 응답·HTML에 실린다.
  */
 const fetchClubs = cache(async (): Promise<ClubList> => {
   const nowMs = Date.now();
@@ -43,13 +43,13 @@ const fetchClubs = cache(async (): Promise<ClubList> => {
     if (!supabase) return { nowMs };
     const [clubsResult, dealsResult] = await Promise.all([
       buildClubListQuery(supabase),
-      buildDealListQuery(supabase, boardScopeStartIso(nowMs)),
+      buildClubDealCountsQuery(supabase, boardScopeStartIso(nowMs)),
     ]);
     const rows = prefetchedRows("[transfers/club] 구단 목록 조회", clubsResult);
     if (!rows) throw new Error("구단 목록을 받지 못했습니다");
     const dealRows = prefetchedRows("[transfers/club] 딜 수 조회", dealsResult);
     if (!dealRows && process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) throw new Error("구단별 딜 수를 받지 못했습니다");
-    const dealCounts = dealRows && countClubDeals(dealRows.map((row) => buildDealListItem(row)));
+    const dealCounts = dealRows && countClubDeals(dealRows.map((row) => buildClubDealSlots(row)));
     return { clubs: buildClubList(rows), dealCounts, nowMs };
   } catch (e) {
     unstable_rethrow(e);

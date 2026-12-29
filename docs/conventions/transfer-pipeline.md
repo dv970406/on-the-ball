@@ -777,7 +777,7 @@ writer는 `scripts/lib/transfer/deal-store.mjs`(`writeDeals` — `scripts/sync-t
     이름만 안다(겨울 다음은 같은 해 여름).
   - ⚠ **파생 범위는 마감 뒤 14일(`SCOPE_HANDOVER_MS`) 늦게 옮긴다**(`derivationStartMs`). 마감되자마자 옮기면 마감일에 오피셜이 난 딜이 후속
     보도만으로 다시 파생되어, 예측 결과를 굳히기 전에 결과 시각이 지워진다(`api-and-db.md` 채점 절). 그동안 지난 창에서 결과가 난 딜은 보드의
-    조회 조건이 `settled_at`으로 거른다(`buildDealListQuery`).
+    조회 조건이 `settled_at`으로 거른다(`entities/transfer/api/list-query.ts`).
   - ⚠ **지난 창에서 결과가 난 딜의 결과 시각은 후속 보도가 옮기지 못한다**(`isSettledBefore`) — 범위를 옮긴 뒤에는 원래의 오피셜 보도를 읽지 않아,
     입단식·정리 기사가 새 결과로 읽히면 지난 창의 이적이 다음 창의 오피셜이 된다. 행선지나 형태가 다르면 새 이적이다.
 

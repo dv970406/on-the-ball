@@ -131,6 +131,9 @@ export function useToggleClubFollow() {
     onSettled: (_data, _error, { userId }) => {
       // ⚠ 이 콜백이 도는 동안 자기 자신은 아직 pending이다(query-core는 콜백 뒤에 결과를 dispatch한다)
       const last = queryClient.isMutating({ mutationKey: transferKeys.followMutation() }) === 1;
+      // 응원 구단이 걸린 딜이 보드 머리의 "내 소식"에 실린다 — 구성원이 바뀌었으니 다음에 열릴 때 다시 받게 한다.
+      // 줄 끝에서만 곧바로 받는다(하나씩 고르는 동안 누른 수만큼 조회가 나가지 않게 — 아래와 같은 판단)
+      queryClient.invalidateQueries({ queryKey: transferKeys.myDealsAll(), refetchType: last ? "active" : "none" });
       const key = transferKeys.follows(userId);
       if (last && needsResync.delete(userId)) {
         queryClient.invalidateQueries({ queryKey: key });

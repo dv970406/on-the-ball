@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { ROUTES } from "@/shared/config";
-import { Button, EmptyState, LinkPending, buttonClassName, textLinkClassName } from "@/shared/ui";
+import { GROUP_LABEL } from "@/entities/transfer";
+import { Button, EmptyState, buttonClassName } from "@/shared/ui";
 import { type BoardQuery, boardHref } from "../lib/board-href";
 import { BoardLink } from "./board-link";
 
@@ -23,7 +22,7 @@ interface BoardEmptyProps {
  * 어느 쪽이든 **다음에 누를 것**을 하나 둔다 — 필터를 지우는 링크는 정렬만 남긴다(정렬은 목록을 비우지 않는다).
  */
 export function BoardEmpty({ query, search, onClearSearch, clubMissing, watchedCount, isGuest, onSignInRequired }: BoardEmptyProps) {
-  const unfiltered = boardHref({ league: null, sort: query.sort, club: null, watch: false, type: null });
+  const unfiltered = boardHref({ stage: null, league: null, sort: query.sort, club: null, watch: false, type: null });
   const clearFilters = (
     <BoardLink href={unfiltered} className={buttonClassName({ variant: "secondary", size: "sm" })}>
       {search === "" ? "필터 지우고 전체 보기" : "필터 지우고 찾기"}
@@ -36,7 +35,7 @@ export function BoardEmpty({ query, search, onClearSearch, clubMissing, watchedC
         title={`‘${search}’ 딜을 찾지 못했어요`}
         description="선수나 구단 이름의 일부로 찾을 수 있어요. 이적 소식이 없는 선수는 나오지 않아요."
         action={
-          boardHref(query) === boardHref({ ...query, league: null, club: null, watch: false, type: null }) ? (
+          boardHref(query) === boardHref({ ...query, stage: null, league: null, club: null, watch: false, type: null }) ? (
             <Button variant="secondary" size="sm" onClick={onClearSearch}>
               검색어 지우기
             </Button>
@@ -82,24 +81,9 @@ export function BoardEmpty({ query, search, onClearSearch, clubMissing, watchedC
       />
     );
   }
+  // 구간 탭만 걸린 빈 목록 — 다른 필터가 없으면 그 구간에 딜이 없는 것이다(탭 줄은 0건인 구간을 그리지 않지만 주소로는 들어올 수 있다)
+  if (query.stage !== null && boardHref({ ...query, stage: null }) === unfiltered) {
+    return <EmptyState title={`‘${GROUP_LABEL[query.stage]}’ 구간에 딜이 없어요`} action={clearFilters} />;
+  }
   return <EmptyState title="조건에 맞는 딜이 없어요" action={clearFilters} />;
-}
-
-/**
- * 둘러보기 — 구단별·날짜별 화면으로 가는 길. 그 화면들은 검색 착지점이라 크롤러가 보드에서 찾아 들어갈 앵커가 있어야 한다(사이트맵만으로 두지 않는다).
- * 프리페치를 끈다 — 동적 라우트라 뷰포트 프리페치가 받아 오는 것이 없다(`DealRow`와 같은 판단).
- */
-export function BoardBrowseLinks() {
-  return (
-    <nav aria-label="이적시장 둘러보기" className="flex flex-wrap gap-x-5 px-5 pt-6">
-      <Link href={ROUTES.transferClubs} prefetch={false} className={textLinkClassName("relative")}>
-        구단별 이적시장
-        <LinkPending />
-      </Link>
-      <Link href={ROUTES.transferDays} prefetch={false} className={textLinkClassName("relative")}>
-        날짜별 소식
-        <LinkPending />
-      </Link>
-    </nav>
-  );
 }

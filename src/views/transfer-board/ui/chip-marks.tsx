@@ -39,12 +39,14 @@ interface ClubChipProps {
   query: BoardQuery;
   /** 칩 크기 — 줄마다 다르다(칩 줄은 기본 칩, 레일은 작은 칩) */
   className?: string;
-  /** 구단 이름 뒤에 딜 수를 붙인다(레일) */
-  showCount?: boolean;
 }
 
-/** 구단 필터 칩 하나 — 누르면 그 구단으로 거르고, 켜진 칩을 다시 누르면 푼다. 다른 필터(리그·정렬·관심·형태)는 그대로 싣는다 */
-export function ClubChip({ option, query, className, showCount = false }: ClubChipProps) {
+/**
+ * 구단 필터 칩 하나 — 누르면 그 구단으로 거르고, 켜진 칩을 다시 누르면 푼다. 다른 필터(구간·리그·정렬·관심·형태)는 그대로 싣는다.
+ * ⚠ 칩에 건수를 적지 않는다 — 누르면 나올 수는 다른 필터까지 걸어야 알 수 있고(서버가 센다), 그 수는 누른 뒤 탭 줄이 말한다.
+ *   순서가 이미 딜 많은 구단 순이다.
+ */
+export function ClubChip({ option, query, className }: ClubChipProps) {
   const on = query.club === option.code;
   return (
     <BoardLink
@@ -56,11 +58,6 @@ export function ClubChip({ option, query, className, showCount = false }: ClubCh
     >
       {option.followed && <FollowedClubMark />}
       {option.label}
-      {showCount && (
-        <span className={cn("font-mono text-[11px] tabular-nums", on ? "text-ink-faint" : "text-ink-mute-2")}>
-          {option.count}
-        </span>
-      )}
       {on && <ClearFilterMark />}
     </BoardLink>
   );

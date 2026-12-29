@@ -13,7 +13,7 @@ import {
   SuitorList,
   feeLabel,
   hasContractTerms,
-  type TransferDealListItem,
+  type TransferDeal,
   headlineReports,
   isSettledStage,
   playerName,
@@ -30,8 +30,11 @@ import { Icon, Skeleton, StaleBanner, buttonClassName } from "@/shared/ui";
 import { useDwell } from "./use-dwell";
 
 interface DealPanelProps {
-  /** 보드 목록 캐시의 딜 — 관심 토글의 낙관적 갱신이 이 캐시를 고치므로 누르는 즉시 이 판이 따라온다 */
-  deal: TransferDealListItem;
+  /**
+   * 보드가 받아 둔 딜(목록·소식·관심 딜 캐시의 것, 거기 없으면 한 건 조회의 것) — 관심 토글의 낙관적 갱신이 그 캐시들을 고치므로
+   * 누르는 즉시 이 판이 따라온다
+   */
+  deal: TransferDeal;
   /** 뷰가 정한 쿼리 스코프(세션 복원 전에는 서버가 본 사용자) — 예측 조회·관심 토글이 이 키를 쓴다 */
   userId: string | undefined;
   /** 기준 시각 — `serverNowMs ?? useNowMs()`는 뷰가 계산해 넘긴다 */

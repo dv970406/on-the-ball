@@ -2,9 +2,13 @@ import type {
   TransferClub,
   TransferClubRow,
   TransferDeal,
+  TransferBoardClub,
+  TransferBoardStats,
   TransferDealListItem,
   TransferDealRow,
   TransferDealWatchRow,
+  TransferGroupKey,
+  TransferMyDeal,
   TransferDay,
   TransferDayDeal,
   TransferDayEntry,
@@ -18,7 +22,9 @@ import type {
 import { TRANSFER_LEAGUES } from "../model/types";
 // ⚠ 직접 경로 — 이 파일은 서버가 import하는 서버 안전 파일이라 `"use client"`를 담은 배럴을 거치지 않는다
 import { kstDateKey } from "@/shared/lib/date-key";
+import { isLoanForm } from "../lib/deal-form";
 import { listShowsGist } from "../lib/rumors";
+import { STAGE_GROUP } from "../lib/stage";
 
 /**
  * 상한·창 상수.
@@ -27,12 +33,30 @@ import { listShowsGist } from "../lib/rumors";
  *   없는데, SSR 프리페치가 같은 값을 써야 한다.
  */
 /**
- * 보드에 싣는 딜 상한. 범위(직전 창 마감~지금) 안의 딜을 **전부** 내려 뷰가 리그·정렬을
- * 클라이언트에서 계산한다 — 필터를 쿼리 키에 넣으면 `initialData`가 키와 어긋나는 사고가 생긴다.
+ * 구단 화면에 싣는 딜 상한 — 그 구단이 걸린 딜을 한 번에 받는다(`buildClubDealsQuery`).
  * ⚠ PostgREST `max_rows`(1,000 — `supabase/config.toml`)와 같은 값이라 더 올려도 응답은 그 수에서 조용히 잘린다.
- *   한 창의 딜이 이 값을 넘으면 그때 서버 필터로 옮긴다(화면이 잘림을 안내한다).
  */
 export const TRANSFER_DEAL_LIMIT = 1_000;
+
+/**
+ * 보드가 한 번에 받는 딜 수 — 목록 끝에 닿을 때마다 이만큼씩 이어 받는다(`useBoardDealsQuery`).
+ * ⚠ 조회는 **한 건 더** 받는다(`buildBoardDealsQuery`) — 그 한 건이 오면 다음 장이 있다. 화면은 앞의 이만큼만 그린다(`boardPageDeals`).
+ */
+export const TRANSFER_BOARD_PAGE = 10;
+
+/**
+ * 보드의 건수·구단 조회가 받는 행 상한 — PostgREST `max_rows`와 같은 값이다(더 크게 걸어도 응답은 조용히 이 수에서 잘린다).
+ * 여기 닿으면 센 값이 실제보다 작다 → 건수를 말하지 않는다(`TransferBoardStats.truncated`).
+ */
+export const TRANSFER_BOARD_TALLY_LIMIT = 1_000;
+
+/** 왼쪽 레일의 관심 딜 상한 — 레일이 한 줄씩 그리는 목록이다 */
+export const TRANSFER_WATCHED_LIMIT = 100;
+
+/** 보드 머리의 소식 카드 수 — 넓은 화면의 한 줄이다 */
+export const TRANSFER_SPOTLIGHT_LIMIT = 3;
+/** "지금 주목할 소식"의 창 — 이 안에 새 보도가 나온 딜을 먼저 싣는다 */
+export const TRANSFER_SPOTLIGHT_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 const CLUB_COLUMNS = "code, name, short_name, league";
 const DEAL_COLUMNS =
@@ -73,6 +97,21 @@ export const DEAL_LIST_SELECT =
 
 /** 구단 화면의 딜 — 목록 select에 "그 구단이 관심 구단으로 걸렸는가"(`mine`)를 더한 것. 조건은 `buildClubDealsQuery`가 건다 */
 export const CLUB_DEAL_SELECT = `${DEAL_LIST_SELECT}, mine:transfer_deal_suitor(club_code)` as const;
+
+/**
+ * "내 소식"의 딜 — 목록 select에 **내 응원 구단이 걸린 자리**(`ff`·`ft`·`fl`·`fs`)를 더한 것.
+ * ⚠ `transfer_club_follow`의 SELECT 정책이 "내 행만"이라, 구단에 그 표를 `!inner`로 물리면 **내가 응원하는 구단일 때만** 구단이 남는다 —
+ *   응원 구단의 코드를 먼저 받아 조건에 싣지 않아도 된다(조회 하나로 끝난다). anon에는 그 표의 grant가 없어 42501이다 → 로그인 사용자만 부른다.
+ */
+export const MY_DEAL_SELECT =
+  `${DEAL_LIST_SELECT}, ff:transfer_club!from_club_code(code, transfer_club_follow!inner(user_id)), ft:transfer_club!to_club_code(code, transfer_club_follow!inner(user_id)), fl:transfer_club!loan_club_code(code, transfer_club_follow!inner(user_id)), fs:transfer_deal_suitor(club:transfer_club!inner(code, transfer_club_follow!inner(user_id)))` as const;
+
+/** 보드의 건수 — 단계와 형태만(구간별 건수 · 임대 딜이 있는가). 필터가 묻는 자리는 `list-query.ts`가 조건과 함께 덧붙인다 */
+export const BOARD_STATS_SELECT = "stage, form" as const;
+
+/** 보드의 구단 칩 — 딜에 걸린 구단의 코드와 약칭만(딜 본문은 싣지 않는다) */
+export const BOARD_CLUBS_SELECT =
+  `from:transfer_club!from_club_code(code, short_name), to:transfer_club!to_club_code(code, short_name), loan:transfer_club!loan_club_code(code, short_name), suitors:transfer_deal_suitor(club:transfer_club(code, short_name))` as const;
 
 /**
  * 상세 select — 최신 보도 임베딩이 **없다.** 상세는 타임라인 전체를 따로 받으므로
@@ -341,6 +380,104 @@ export function withoutWatches(deals: TransferDealListItem[]): TransferDealListI
 }
 
 /**
+ * 보드의 한 장에서 **화면에 그릴 딜** — 조회가 다음 장이 있는지 보려고 한 건 더 받으므로(`buildBoardDealsQuery`) 앞의
+ * `TRANSFER_BOARD_PAGE`건만 그린다. 덤으로 온 한 건은 다음 장의 첫 딜이다.
+ */
+export function boardPageDeals<T>(page: readonly T[]): T[] {
+  return page.slice(0, TRANSFER_BOARD_PAGE);
+}
+
+/** 그 장 뒤에 더 있는가 — 덤으로 받은 한 건이 왔는가 */
+export function boardPageHasMore(page: readonly unknown[]): boolean {
+  return page.length > TRANSFER_BOARD_PAGE;
+}
+
+/** `MY_DEAL_SELECT`가 돌려주는 행 — 목록 행 + 내 응원 구단이 걸린 자리(응원하지 않는 구단이면 비어 있다) */
+interface MyDealSelectRow extends DealListSelectRow {
+  ff: { code: string } | null;
+  ft: { code: string } | null;
+  fl: { code: string } | null;
+  fs: { club: { code: string } | null }[] | null;
+}
+
+/**
+ * "내 소식"의 딜 — 목록의 딜 + 그 딜에 걸린 **내 응원 구단**(없으면 `null` — 담아 둔 딜이라 실린 것이다).
+ * 구단은 화면이 그리는 자리 순서(출발 · 행선지 · 임대 구단 · 관심 구단)에서 처음 걸린 것이다 — 카드가 "○○ 소식"이라고 적는 구단이다.
+ */
+export function buildMyDeal(row: MyDealSelectRow): TransferMyDeal {
+  const deal = buildDealListItem(row);
+  const followed = new Set(
+    [row.ff, row.ft, row.fl, ...(row.fs ?? []).map((s) => s.club)].flatMap((club) => (club ? [club.code] : [])),
+  );
+  const clubs = [deal.fromClub, deal.toClub, deal.loanClub, ...deal.suitors];
+  return { ...deal, followedClub: clubs.find((club) => club !== null && followed.has(club.code)) ?? null };
+}
+
+/** `BOARD_STATS_SELECT`가 돌려주는 행 */
+type BoardStatsSelectRow = Pick<TransferDealRow, "stage" | "form">;
+
+/**
+ * 건수 행 → 구간별 건수 · 전체 건수 · 임대 딜이 있는가.
+ * ⚠ 리터럴로 적어야 구간이 늘 때 누락이 컴파일 에러로 드러난다.
+ */
+export function buildBoardStats(rows: readonly BoardStatsSelectRow[]): TransferBoardStats {
+  const counts: Record<TransferGroupKey, number> = { official: 0, hwg: 0, prog: 0, rumor: 0, dead: 0 };
+  let total = 0;
+  for (const row of rows) {
+    const key = STAGE_GROUP[row.stage];
+    // `unknown`은 딜에 들어오지 않지만(DB CHECK) 타입상 null이라 여기서 거른다
+    if (key !== null) {
+      counts[key] += 1;
+      total += 1;
+    }
+  }
+  return {
+    counts,
+    total,
+    hasLoan: rows.some((row) => isLoanForm(row.form)),
+    truncated: rows.length >= TRANSFER_BOARD_TALLY_LIMIT,
+  };
+}
+
+type BoardClubRef = Pick<TransferClubRow, "code" | "short_name"> | null;
+
+/** `BOARD_CLUBS_SELECT`가 돌려주는 행 */
+interface BoardClubsSelectRow {
+  from: BoardClubRef;
+  to: BoardClubRef;
+  loan: BoardClubRef;
+  suitors: { club: BoardClubRef }[] | null;
+}
+
+/**
+ * 구단 칩의 재료 — 보드(그 리그)의 딜에 걸린 구단마다 **걸린 딜 수**와 **경로(출발·행선지)에 선 적이 있는가**.
+ * - `deals`는 구단 필터와 같은 자리(출발 · 행선지 · 임대 구단 · 관심 구단)로 센다 — 칩의 순서(딜 많은 구단이 앞)가 눌렀을 때 나오는 수를 따른다.
+ * - `onRoute`가 아닌 구단(관심 구단·임대 구단으로만 걸렸다)은 칩으로 늘어놓지 않는다 — 루머마다 붙는 빅클럽이 칩 줄을 채운다.
+ *   내 응원 구단과 주소가 고른 구단만 예외라, 그 판정을 화면이 할 수 있게 전부 싣는다.
+ * ⚠ 사용자와 무관한 값이다(응원 구단·고른 구단을 모른다) — 익명 캐시에 실려도 된다.
+ */
+export function buildBoardClubs(rows: readonly BoardClubsSelectRow[]): TransferBoardClub[] {
+  const clubs = new Map<string, TransferBoardClub>();
+  for (const row of rows) {
+    const route = [row.from, row.to].flatMap((club) => (club ? [club] : []));
+    const others = [row.loan, ...(row.suitors ?? []).map((s) => s.club)].flatMap((club) => (club ? [club] : []));
+    // 한 딜에서 같은 구단이 두 자리에 걸려도 한 번만 센다(임대 구단이 행선지인 완전 영입 전환)
+    const seen = new Set<string>();
+    for (const club of [...route, ...others]) {
+      const tally = clubs.get(club.code) ?? { code: club.code, label: club.short_name, deals: 0, onRoute: false };
+      if (!seen.has(club.code)) tally.deals += 1;
+      seen.add(club.code);
+      clubs.set(club.code, tally);
+    }
+    for (const club of route) {
+      const tally = clubs.get(club.code);
+      if (tally) tally.onRoute = true;
+    }
+  }
+  return [...clubs.values()];
+}
+
+/**
  * 하루에 싣는 보도 상한 — 한 건 더 받아(`+1`) 잘렸는지를 **정확히** 판정한다(댓글 목록과 같은 방식).
  * ⚠ 응답 크기가 이 값을 정한다 — 보도마다 딜(구단 셋 + 관심 구단)을 임베딩해 한 행이 약 2KB다(로컬 실측: 35건 70KB).
  *   Next Data Cache는 2MB를 넘는 응답을 캐시하지 않아, 넘으면 익명 요청마다 DB로 간다(빌드도 화면도 멀쩡해 드러나지 않는다).
@@ -443,6 +580,29 @@ export function buildDaySummaries(
     const day = days.get(key);
     return day ? [{ dateKey: key, reportCount: day.reports, dealCount: day.deals.size, latestAt: day.latestAt }] : [];
   });
+}
+
+/**
+ * 구단별 딜 수 조회의 행 — 구단이 걸리는 자리의 코드와 단계만(구단 목록이 "소식 있는 구단"을 앞에 세우는 데 쓴다).
+ * 딜 본문을 받지 않는다 — 세는 데 필요한 것은 어느 구단이 어느 자리에 걸렸는가뿐이다.
+ */
+export const CLUB_DEAL_COUNT_SELECT =
+  `stage, from_club_code, to_club_code, loan_club_code, transfer_deal_suitor(club_code)` as const;
+
+type ClubDealCountRow = Pick<TransferDealRow, "stage" | "from_club_code" | "to_club_code" | "loan_club_code"> & {
+  transfer_deal_suitor: { club_code: string }[];
+};
+
+/** 건수 행 → 구단 화면의 판정(`clubDealSide`·`countClubDeals`)에 넘길 모양 — 걸리는 자리를 여기서 다시 판정하지 않는다 */
+export function buildClubDealSlots(row: ClubDealCountRow) {
+  const ref = (code: string | null) => (code === null ? null : { code });
+  return {
+    stage: row.stage,
+    fromClub: ref(row.from_club_code),
+    toClub: ref(row.to_club_code),
+    loanClub: ref(row.loan_club_code),
+    suitors: row.transfer_deal_suitor.map((s) => ({ code: s.club_code })),
+  };
 }
 
 /**
