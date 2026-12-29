@@ -71,7 +71,7 @@ const JUMP_TIMEOUT_MS = 1000;
  *   띠 안에 있으면 그것을 유지한다(클램프 때문에 다른 구간이 띠의 첫 자리를 차지해도).
  * ⚠ 스크롤 컨테이너는 `TabScrollArea`의 `<main>`이고 앱바는 그 안의 sticky `<header>`다 —
  *   `closest("main")`·`:scope > header`로 거슬러 찾는다(위젯에 prop을 새로 열지 않는다).
- *   오프셋은 맨 위에 붙은 것들의 실제 높이다(`stickyBarHeight` — lg 미만은 앱바(safe-area가 섞여 상수로 못 둔다), lg+는 붙어 있는
+ *   오프셋은 맨 위에 붙은 것들의 실제 높이다(`stickyBarHeight` — lg 미만은 앱바(safe-area가 섞여 상수로 못 둔다)와 그 아래 붙은 구간 탭 줄, lg+는 붙어 있는
  *   구간 탭 줄). 높이가 바뀌면(창 크기를 바꿔 lg 경계를 넘으면 앱바가 숨고 탭 줄이 붙는다) 관찰 띠를 다시 잰다 — 점프는 누를 때마다 잰다.
  * ⚠ `prefers-reduced-motion`이면 `behavior: "auto"`다.
  * ⚠ **활성 구간은 이 훅의 state가 아니다** — 훅을 부르는 것은 보드 화면(섹션을 담은 패널의 ref가 거기 있다)인데, 값을 쓰는 것은

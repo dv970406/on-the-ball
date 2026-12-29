@@ -16,6 +16,8 @@ import { Wordmark } from "@/shared/ui";
  *
  * ⚠ 높이가 낮은 화면(가로로 돌린 휴대폰 — 480px 이하)에서는 붙지 않고 함께 스크롤된다. 붙어 있으면 300px 남짓한 화면의
  *   4분의 1을 이 줄이 차지한다. 이 줄의 높이를 쓰는 쪽(보드의 `stickyBarHeight`)은 그 순간의 `position`을 읽어 따라온다.
+ * ⚠ **이 줄의 높이(위·아래 여백, 로그인 버튼 자리, 밑줄)를 바꾸면 보드의 구간 탭 줄도 함께 고친다** — 그 줄이 이 줄 바로 아래에
+ *   붙고, 붙는 자리를 CSS로 적어 둔다(`views/transfer-board/ui/group-tabs.tsx`의 `STICK_BELOW_APP_BAR`).
  *
  * ⚠ `lg`(1024px)부터는 숨는다 — 데스크톱 상단 바(`widgets/top-bar`)가 워드마크·로그인 자리를 대신한다.
  */

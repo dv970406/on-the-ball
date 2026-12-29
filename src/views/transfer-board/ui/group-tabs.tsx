@@ -17,6 +17,16 @@ interface GroupTabsProps {
   trailing?: ReactNode;
 }
 
+/**
+ * lg 미만에서 붙는 자리 — 앱바(`widgets/app-bar`) 바로 아래다. 앱바의 높이를 그대로 적는다:
+ * 위 여백 `max(16px, safe-area)` + 로그인 버튼 자리 37.5px + 아래 여백 12px + 밑줄 1px.
+ * ⚠ 앱바의 여백·버튼 자리를 바꾸면 이 값도 함께 바꾼다 — 어긋나면 그 차이만큼 틈으로 행이 비치거나 이 줄이 앱바 밑에 묻힌다.
+ * ⚠ z는 앱바(5)보다 낮다 — 같은 자리에서 만나면 앱바가 위다. lg+는 앱바가 없고 판·레일과 같은 층이라 따로 둔다.
+ * ⚠ 완성된 클래스 문자열로 둔다(Tailwind는 소스 텍스트에서 클래스를 훑는다).
+ */
+const STICK_BELOW_APP_BAR =
+  "sticky top-[calc(max(16px,env(safe-area-inset-top))+50.5px)] z-4 bg-canvas max-lg:[@media(max-height:480px)]:static lg:top-0 lg:z-10";
+
 /** 768px 미만의 흐림 폭(px)과 md+의 흐림 폭 — 활성 탭을 끌어올 때도 이만큼 안쪽에 세운다(흐림 밑에 두지 않는다) */
 const FADE_PX = 12;
 const FADE_WIDE_PX = 24;
@@ -44,11 +54,13 @@ const TAB_FADE = {
  * ⚠ **활성 탭은 보이는 곳에 둔다** — 목록을 내리면 활성 탭이 바뀌는데(`useGroupJump`) 그 탭이 흐림 뒤에 있으면 어느 구간인지 모른다 →
  *   바뀔 때 그 탭이 흐림 안쪽에 들도록 줄만 민다. `scrollIntoView`를 쓰지 않는다 — `overflow-hidden`인 앱 프레임까지 민다(`board.md`).
  * ⚠ 흐림·끌어오기는 하이드레이션 뒤에 붙는다(서버·첫 렌더는 넘침을 모른다 — `useRailOverflow`).
- * ⚠ **lg+에서는 스크롤 영역 맨 위에 붙는다**(`sticky`) — 그 폭의 행은 상태 뱃지를 그리지 않아(구간 머리가 말한다 — `DealTable`의
- *   `data-status-head`) 긴 구간 한가운데에서 지금 어느 구간인지를 이 줄의 밑줄이 말한다. 이 줄을 떼면 행의 상태 칸도 되돌린다.
+ * ⚠ **스크롤 영역 맨 위에 붙는다**(`sticky`) — 목록은 화면 여러 장 길이라, 붙지 않으면 내린 뒤에는 구간을 옮길 길도 지금 어느
+ *   구간인지 알 길도 없다(다른 구간으로 가려면 맨 위까지 되올라가야 했다). lg+의 행은 상태 뱃지를 그리지 않아(구간 머리가 말한다 —
+ *   `DealTable`의 `data-status-head`) 긴 구간 한가운데에서 지금 어느 구간인지를 이 줄의 밑줄이 말한다 — 이 줄을 떼면 행의 상태 칸도 되돌린다.
  *   붙은 줄은 그 아래 내용을 가린다 → 구간 점프·J/K·첫 로드의 행 들이기가 이 줄의 높이만큼 비켜 선다(표지 `STICKY_TOP_ATTR` —
- *   높이는 `stickyBarHeight`가 잰다). lg 미만에서는 붙지 않는다 — 그 자리는 모바일 앱바가 쓰고, 그 높이(safe-area)를 CSS가 알 수 없다.
- *   배경은 불투명이다(행이 그 밑으로 지나간다).
+ *   높이는 `stickyBarHeight`가 잰다). 배경은 불투명이다(행이 그 밑으로 지나간다).
+ * ⚠ **lg 미만에서는 앱바 바로 아래에 붙는다** — `top`이 앱바의 높이다(`STICK_BELOW_APP_BAR`). 앱바가 붙지 않는 낮은 화면(가로로 돌린
+ *   휴대폰)에서는 이 줄도 붙지 않는다 — 300px 남짓한 화면을 두 줄이 나눠 갖지 않는다.
  */
 export function GroupTabs({ counts, activeGroup, onJump, trailing }: GroupTabsProps) {
   const active = useActiveGroup(activeGroup);
@@ -73,7 +85,7 @@ export function GroupTabs({ counts, activeGroup, onJump, trailing }: GroupTabsPr
   return (
     <div
       {...{ [STICKY_TOP_ATTR]: "" }}
-      className="flex items-center gap-3 border-b border-hairline-cool px-5 md:gap-4 lg:sticky lg:top-0 lg:z-10 lg:bg-canvas"
+      className={cn("flex items-center gap-3 border-b border-hairline-cool px-5 md:gap-4", STICK_BELOW_APP_BAR)}
     >
       {keys.length > 1 && (
         <nav
