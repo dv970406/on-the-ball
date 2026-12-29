@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { ROUTES } from "@/shared/config";
 import { cn, formatCount } from "@/shared/lib";
-import { Icon, Skeleton, chipClassName } from "@/shared/ui";
+import { Icon, LinkPending, Skeleton, chipClassName } from "@/shared/ui";
 import {
   tallyOf,
   yesShare,
@@ -85,10 +85,11 @@ export function PredictionCard({
         <span className="label-mono">성사 예측 · {round.label}</span>
         <Link
           href={ROUTES.ranking}
-          className="hit-area ml-auto flex items-center text-[12px] text-ink-mute"
+          className="hit-area ml-auto flex items-center text-[12px] text-ink-mute transition-colors duration-150 ease-otb active:text-ink"
         >
           예측 랭킹
           <Icon as={ChevronRight} size={14} />
+          <LinkPending className="rounded-sm" />
         </Link>
       </div>
       <Heading id={headingId} className="mt-2 text-[16px] font-semibold leading-[1.4] tracking-[-0.3px] text-ink">
@@ -133,7 +134,7 @@ export function PredictionCard({
       {prediction && <TallyLine tally={tally} revealed={revealed} />}
 
       {prediction && (
-        <p className="mt-2 text-[12px] leading-[1.5] text-ink-mute-2">
+        <p className="mt-2 text-[12px] leading-[1.5] text-ink-mute md:text-ink-mute-2">
           {settled
             ? pick === null
               ? "결과가 나와 더는 예측을 받지 않아요."
@@ -181,7 +182,7 @@ function TallyLine({ tally, revealed }: { tally: PredictionTally; revealed: bool
         <span>성사 {share}%</span>
         <span className="ml-auto">불발 {100 - share}%</span>
       </p>
-      <p className="mt-0.5 text-[12px] text-ink-mute-2">{formatCount(total)}명 예측</p>
+      <p className="mt-0.5 text-[12px] text-ink-mute md:text-ink-mute-2">{formatCount(total)}명 예측</p>
     </div>
   );
 }

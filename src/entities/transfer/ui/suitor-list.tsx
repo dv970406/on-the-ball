@@ -32,13 +32,13 @@ export function SuitorList({ deal, className }: SuitorListProps) {
             key={club.code}
             className="flex min-w-0 items-center gap-2.5 border-b border-hairline-cool py-2 last:border-b-0"
           >
-            <span className="w-4 shrink-0 font-mono text-[11px] tabular-nums text-ink-mute-2">{i + 1}</span>
+            <span className="w-4 shrink-0 font-mono text-[11px] tabular-nums text-ink-mute md:text-ink-mute-2">{i + 1}</span>
             <TransferCrest club={club} size={22} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium tracking-[-0.2px] text-ink">{club.name}</span>
             {deal.toClub !== null && i === 0 && (
               <span className="shrink-0 text-[11px] font-medium text-ink-secondary">행선지</span>
             )}
-            {club.league && <span className="shrink-0 text-[11px] text-ink-mute-2">{club.league}</span>}
+            {club.league && <span className="shrink-0 text-[11px] text-ink-mute md:text-ink-mute-2">{club.league}</span>}
           </li>
         ))}
       </ol>

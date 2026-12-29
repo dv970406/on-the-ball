@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { ROUTES, avatarUrl, predictionRound } from "@/shared/config";
 import { formatCount, useReferenceNowMs } from "@/shared/lib";
-import { Avatar, EmptyState, Pill, Skeleton, StaleBanner } from "@/shared/ui";
-import { SubHeader, SubScrollArea } from "@/widgets/sub-header";
-import type { PredictionScore } from "@/entities/prediction";
+import { Avatar, EmptyState, LinkPending, Pill, Skeleton, StaleBanner, buttonClassName } from "@/shared/ui";
+import { RestoringSubScrollArea, SubHeader } from "@/widgets/sub-header";
+import { RANKING_LIMIT, type PredictionScore } from "@/entities/prediction";
 import { useRanking } from "../model/use-ranking";
 
 interface RankingViewProps {
@@ -47,14 +48,17 @@ export function RankingView({
   return (
     <>
       <SubHeader title="예측 랭킹" fallbackHref={ROUTES.transferList} />
-      <SubScrollArea>
+      <RestoringSubScrollArea>
         <div className="md:mx-auto md:max-w-[720px] md:pt-4">
           <header className="pt-4">
             {/* 제목은 서브헤더가 이미 보여 준다 — 같은 말을 두 번 그리지 않고 문서 구조에만 둔다(프로필과 같다) */}
             <h1 className="sr-only">예측 랭킹</h1>
-            <p className="text-[13px] leading-[1.6] text-ink-mute">
+            {/* 점수의 사실은 채점 함수(`scripts/lib/transfer/predictions.mjs`의 `hitPoints`)와 맞아야 한다 — 맞히면 100에서 같은 쪽
+                비율(%)을 뺀 점수(최소 1점), 틀리면 0점이다. 예로 든 두 값도 그 식의 값이다 */}
+            <p className="break-keep text-[13px] leading-[1.6] text-ink-mute">
               딜 상세에서 &quot;이번 창 안에 오피셜이 뜰까?&quot;를 예측하면, 창이 닫힌 뒤(오피셜이 뜨면 그때) 채점돼요.
-              남들과 다른 예측을 맞힐수록 점수가 커요 — 맞히면 (100 − 같은 쪽을 고른 비율%)점이에요.
+              같은 쪽을 고른 사람이 적을수록 맞혔을 때 점수가 커요. 10명 중 2명만 고른 쪽을 맞히면 80점, 8명이 고른 쪽을 맞히면
+              20점이에요. 틀려도 점수가 깎이지는 않아요.
             </p>
           </header>
 
@@ -67,15 +71,20 @@ export function RankingView({
               {myRank.state === "ready" && <ScoreSummary score={myRank.score} />}
               {myRank.state === "loading" && <Skeleton className="mt-2 h-[22px] w-40" />}
               {myRank.state === "empty" && (
-                <p className="mt-2 text-[13px] leading-[1.6] text-ink-mute">
+                <p className="mt-2 break-keep text-[13px] leading-[1.6] text-ink-mute">
                   아직 채점된 예측이 없어요.{round ? ` ${round.label} 예측은 그 창이 닫힌 뒤 채점돼요.` : ""}
                 </p>
               )}
               {myRank.state === "error" && (
-                <p className="mt-2 text-[13px] leading-[1.6] text-ink-mute">
+                <p className="mt-2 break-keep text-[13px] leading-[1.6] text-ink-mute">
                   내 순위를 불러오지 못했어요.{" "}
-                  <button type="button" onClick={myRank.retry} className="hit-area underline underline-offset-2">
-                    다시 시도
+                  <button
+                    type="button"
+                    onClick={myRank.retry}
+                    disabled={myRank.retrying}
+                    className="hit-area underline underline-offset-2 disabled:no-underline"
+                  >
+                    {myRank.retrying ? "다시 시도 중…" : "다시 시도"}
                   </button>
                 </p>
               )}
@@ -114,6 +123,12 @@ export function RankingView({
                   ? `${round.label} 이적 창이 닫히면 첫 순위가 나와요. 그 전에 오피셜이 뜬 딜은 바로 채점돼요.`
                   : "이적 창이 닫히면 첫 순위가 나와요."
               }
+              action={
+                <Link href={ROUTES.transferList} className={buttonClassName({ size: "sm" })}>
+                  예측할 딜 보기
+                  <LinkPending className="rounded-sm" />
+                </Link>
+              }
             />
           )}
 
@@ -136,7 +151,7 @@ export function RankingView({
                 넓은 화면의 줄 규칙(줄 높이 · 점수·적중 두 칸 · 적중 라벨 숨김)은 줄마다 싣지 않고 목록에 한 번 건다 — 줄이
                 최대 `RANKING_LIMIT`개라 같은 문자열이 그만큼 HTML에 실린다(`styling.md`). 줄은 표지(`data-score`·`data-hits-label`)만 단다.
               */}
-              <ol className="mt-5 flex flex-col md:mt-0 md:[&>li]:py-3.5 md:[&_[data-score]]:flex md:[&_[data-score]]:items-center md:[&_[data-score]]:gap-3 md:[&_[data-score]>span]:w-28 md:[&_[data-score]>:last-child]:text-[13px] md:[&_[data-score]>:last-child]:text-ink-mute md:[&_[data-hits-label]]:sr-only">
+              <ol className="mt-5 flex flex-col md:mt-0 md:[&>li]:py-3.5 md:[&_[data-score]]:flex md:[&_[data-score]]:items-center md:[&_[data-score]]:gap-3 md:[&_[data-score]>span]:w-28 md:[&_[data-score]>:last-child]:text-[13px] md:[&_[data-hits-label]]:sr-only">
                 {ranking.data.map((score) => (
                   <li
                     key={score.userId}
@@ -156,7 +171,7 @@ export function RankingView({
                       <span className="block font-mono text-[14px] tabular-nums text-ink">
                         {formatCount(score.points)}점
                       </span>
-                      <span className="block font-mono text-[11px] tabular-nums text-ink-mute-2">
+                      <span className="block font-mono text-[11px] tabular-nums text-ink-mute">
                         {/* 넓은 화면에서는 열 머리가 "적중"을 말한다 — 글자는 스크린리더에만 남긴다 */}
                         <span data-hits-label="">적중 </span>
                         {formatCount(score.hits)}/{formatCount(score.scored)}
@@ -165,10 +180,17 @@ export function RankingView({
                   </li>
                 ))}
               </ol>
+              {/* 목록이 한도까지 찼을 때만 — 여기서 끝나는 까닭을 말한다. 밖의 순위는 위 "내 순위"가 보여 준다 */}
+              {ranking.data.length >= RANKING_LIMIT && (
+                <p className="mt-4 break-keep text-center text-[12px] leading-[1.6] text-ink-mute">
+                  상위 {formatCount(RANKING_LIMIT)}명까지 보여 줘요.
+                  {myRank.state === "ready" && " 내 순위는 맨 위에서 볼 수 있어요."}
+                </p>
+              )}
             </>
           )}
         </div>
-      </SubScrollArea>
+      </RestoringSubScrollArea>
     </>
   );
 }
@@ -176,7 +198,7 @@ export function RankingView({
 /** 내 순위 한 줄 — 순위 · 점수 · 적중 */
 function ScoreSummary({ score }: { score: PredictionScore }) {
   return (
-    <p className="mt-2 flex items-baseline gap-3 font-mono tabular-nums text-ink">
+    <p className="mt-2 flex flex-wrap items-baseline gap-x-3 whitespace-nowrap font-mono tabular-nums text-ink">
       <span className="text-[20px] tracking-[-0.5px]">{formatCount(score.rank)}위</span>
       <span className="text-[14px]">{formatCount(score.points)}점</span>
       <span className="ml-auto text-[12px] text-ink-mute">

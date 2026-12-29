@@ -50,6 +50,8 @@ export function ClubChip({ option, query, className, showCount = false }: ClubCh
     <BoardLink
       href={boardHref({ ...query, club: on ? null : option.code })}
       aria-current={on ? "page" : undefined}
+      // 칩 줄이 고른 구단의 칩을 찾는 표지(`FilterRail`)
+      data-club={option.code}
       className={chipClassName(on, cn("inline-flex items-center gap-1 whitespace-nowrap", className))}
     >
       {option.followed && <FollowedClubMark />}

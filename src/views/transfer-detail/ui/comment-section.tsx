@@ -53,7 +53,7 @@ const PLACEHOLDER = "이 이적, 어떻게 보세요?";
 
 /** 표·답글·삭제 줄의 텍스트 버튼 — 32px, 누르는 영역은 `hit-area`가 위아래로 넓혀 44px, 가로는 최소 폭 44px */
 const ACTION_BUTTON =
-  "hit-area inline-flex h-8 min-w-11 items-center justify-center whitespace-nowrap rounded-sm px-2 text-[12px] text-ink-mute disabled:opacity-40";
+  "hit-area inline-flex h-8 min-w-11 items-center justify-center whitespace-nowrap rounded-sm px-2 text-[12px] text-ink-mute transition-colors duration-150 ease-otb enabled:active:bg-ink/[0.08] disabled:opacity-40";
 
 /**
  * 상세의 댓글 탭 — 입력칸 · 정렬 · 목록(답글 1단계) · 빈 상태.
@@ -124,8 +124,8 @@ export function CommentSection({
             onClick={() => setSort(option.key)}
             className={cn(
               // 글자는 12px이지만 누르는 영역은 `hit-area`가 44px 이상으로 넓힌다
-              "hit-area text-[12px] text-ink-mute-2 transition-colors duration-150 ease-otb",
-              sort === option.key && "font-medium text-ink",
+              "hit-area text-[12px] text-ink-mute md:text-ink-mute-2 transition-colors duration-150 ease-otb active:text-ink",
+              sort === option.key && "font-medium text-ink md:text-ink",
             )}
           >
             {option.label}
@@ -148,13 +148,13 @@ export function CommentSection({
       {list !== undefined && error !== null && <StaleBanner noun="댓글" onRetry={onRetry} />}
 
       {threads && threads.length === 0 && (
-        <p className="py-8 text-center text-[13px] text-ink-mute-2">
+        <p className="py-8 text-center text-[13px] text-ink-mute md:text-ink-mute-2">
           아직 댓글이 없어요. 첫 댓글을 남겨 보세요.
         </p>
       )}
 
       {list?.truncated && (
-        <p className="py-2 text-center text-[12px] text-ink-mute-2">
+        <p className="py-2 text-center text-[12px] text-ink-mute md:text-ink-mute-2">
           최근 {formatCount(COMMENT_LIST_LIMIT)}개만 표시하고 있어요.
         </p>
       )}
@@ -383,7 +383,7 @@ function CommentActions({
         <button
           type="button"
           disabled={deleting}
-          className={cn(ACTION_BUTTON, "ml-auto text-ink-mute-2")}
+          className={cn(ACTION_BUTTON, "ml-auto md:text-ink-mute-2")}
           onClick={() => onDelete(comment.id)}
         >
           {deleting ? "삭제 중…" : "삭제"}

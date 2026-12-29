@@ -11,10 +11,14 @@ export { useSessionStore } from "./model/session-store";
 export { useQueryScope } from "./model/use-query-scope";
 export { AuthProvider } from "./model/auth-provider";
 export { AuthRequired, GuestOnly } from "./model/guards";
-export { authErrorMessageFor, toAuthErrorMessage } from "./lib/auth-error-message";
+export { authErrorCodeNote, authErrorMessageFor, toAuthErrorMessage } from "./lib/auth-error-message";
 export { clearSignOutIntent, markSignOutIntent } from "./lib/sign-out-intent";
 // ⚠ 순수 함수(read/remember)는 올리지 않는다 — 쓰는 쪽이 이 슬라이스 안뿐이고,
 //   읽기는 "렌더 중 호출 금지"라는 함정을 훅이 감싸서 내보낸다.
 export { useLastAuthProvider } from "./model/use-last-auth-provider";
+// 로그인 화면의 "먼저 둘러볼게요" 목적지 — 순수 함수(`lib/sign-in-destination`)는 위와 같은 이유로 올리지 않는다
+export { useBrowsePath } from "./model/use-browse-path";
+// 프로바이더 화면으로 떠나는 중인가 — 로그인(`features/sign-in`)과 계정 연결(`features/link-identity`)이 함께 쓴다
+export { useProviderDeparture } from "./model/use-provider-departure";
 export { useLinkedIdentitiesQuery } from "./api/queries";
 export { identityKeys } from "./api/keys";

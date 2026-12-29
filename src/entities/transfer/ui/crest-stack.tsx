@@ -16,6 +16,7 @@ interface CrestStackProps {
  * 엠블럼 겹치기 — 여러 구단이 노리는 루머의 행선지 자리. 엠블럼을 아바타 스택처럼 1/4씩 겹쳐 놓는다.
  * 각 엠블럼을 캔버스색 테두리로 감싸 겹친 자리에서 서로 분리돼 보이게 한다(그림자·링을 쓰지 않는다 — `styling.md`).
  * ⚠ `+N` 원은 컨트롤이 아니라 표시 요소이지만 `rounded-full` 예외 목록을 늘리지 않으려고 `rounded-sm`이다.
+ * ⚠ `+N`은 겹치지 않는다 — 글자라서 앞 엠블럼 밑에 들어가면 `+`가 가려진다. 두 자릿수면 폭이 는다(`minWidth`).
  * ⚠ 이름은 여기 없다 — 엠블럼만으로는 사전 밖 구단(모노그램)을 알아볼 수 없어 호출부가 이름을 적는다.
  *   겹치는 수의 상한은 `routeLabels`가 이름을 적는 수와 같은 `ROUTE_CLUB_LIMIT`이다 — 엠블럼과 이름이 같은 구단을 가리키고
  *   `+N`과 `외 N`이 같은 수여야 한다.
@@ -38,8 +39,8 @@ export function CrestStack({ clubs, size, className }: CrestStackProps) {
       ))}
       {rest > 0 && (
         <span
-          className="inline-grid place-items-center rounded-sm border border-canvas bg-canvas-soft font-mono text-[11px] leading-none text-ink-mute"
-          style={{ width: size, height: size, marginLeft: -overlap }}
+          className="inline-grid place-items-center rounded-sm bg-canvas-soft px-0.5 font-mono text-[11px] leading-none text-ink-mute"
+          style={{ minWidth: size, height: size }}
         >
           +{rest}
         </span>

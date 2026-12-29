@@ -10,6 +10,7 @@ import {
   StatusBadge,
   type TransferDealListItem,
   type TransferGroupKey,
+  type TransferSort,
 } from "@/entities/transfer";
 import { cn, formatCount } from "@/shared/lib";
 import { Icon } from "@/shared/ui";
@@ -44,6 +45,15 @@ function headStage(layout: GroupLayout): TransferDealListItem["stage"] | null {
   return layout.ordered.every((deal) => STAGE_STATUS[deal.stage] === status) ? first.stage : null;
 }
 
+/**
+ * 이적료순일 때 구간 머리가 적는 말 — 정렬은 구간 안에서만 들어, 금액이 공개된 딜이 없는 구간은 눌러도 순서가 그대로다. 그 까닭까지 말한다.
+ * 기본(최신순)에는 적지 않는다.
+ */
+function sortNote(sort: TransferSort, deals: readonly TransferDealListItem[]): string | null {
+  if (sort !== "fee") return null;
+  return deals.some((deal) => deal.feeAmount !== null) ? "이적료 높은 순" : "공개된 이적료 없음";
+}
+
 interface BoardSectionsProps {
   /**
    * 구간마다의 화면 배치(`groupLayout`) — 정렬·필터·분류가 끝났고 빈 구간은 이미 빠져 있다(`groupDeals`).
@@ -53,6 +63,8 @@ interface BoardSectionsProps {
   /** 잠잠한 루머(30일 무소식 — `splitQuietRumors`) — 정렬·필터가 끝난 순서 그대로 맨 아래에 접어 둔다 */
   quiet: readonly TransferDealListItem[];
   nowMs: number | null;
+  /** 지금 정렬 — 구간 머리가 이적료순임을 적는다(`sortNote`) */
+  sort: TransferSort;
   /**
    * 접지 않고 전부 펼친다 — **관심·형태 필터나 이름 검색이 켜진 보드**가 그 자리다(찾은 이름이 "더 보기" 뒤에 숨으면 없는 것으로 읽힌다). 접기는 "보드에 무엇이 많은가"를 줄이는 장치인데,
    * 내가 담은 딜은 목록 자체가 내가 고른 것이다: 식은 루머라고 접으면 담아 둔 딜이 한 건도 안 보이는 구간이 생긴다.
@@ -90,7 +102,7 @@ interface BoardSectionsProps {
  * ⚠ "더 보기"는 md+에서 테두리 없는 글자 줄이다 — 행이 두 줄이라 테두리 상자가 행보다 무겁게 읽힌다. 누르는 영역은 그대로 44px이다.
  * ⚠ 펼침 상태는 구간 키별 로컬 state다 — URL에 싣지 않는다(공유할 상태가 아니다). 필터가 바뀌어도, 상세에 갔다 돌아와도 유지된다(`lastRevealed`).
  */
-export function BoardSections({ layouts, quiet, nowMs, expanded, selectedId }: BoardSectionsProps) {
+export function BoardSections({ layouts, quiet, nowMs, sort, expanded, selectedId }: BoardSectionsProps) {
   const [revealed, setRevealed] = useState(lastRevealed);
   const reveal = (key: SectionKey, initial: number) => {
     setRevealed(rememberRevealed({ ...revealed, [key]: (revealed[key] ?? initial) + PAGE_ROWS }));
@@ -103,6 +115,7 @@ export function BoardSections({ layouts, quiet, nowMs, expanded, selectedId }: B
         const id = groupSectionId(group.key);
         const titleId = `${id}-title`;
         const stage = headStage(layout);
+        const note = sortNote(sort, layout.ordered);
         return (
           <section key={group.key} id={id} aria-labelledby={titleId}>
             <h2
@@ -118,6 +131,9 @@ export function BoardSections({ layouts, quiet, nowMs, expanded, selectedId }: B
               {/* 구간 이름이 곧 상태면(진행 중이 아닌 구간) lg+에서 뱃지가 이름을 대신한다 — 같은 말을 두 번 적지 않는다 */}
               <span className={stage !== null && group.key !== "prog" ? "lg:hidden" : undefined}>{group.label}</span>
               {stage !== null && <StatusBadge stage={stage} className="hidden lg:inline-flex" />}
+              {note !== null && (
+                <span className="ml-auto text-[12px] font-normal tracking-normal text-ink-mute md:hidden">{note}</span>
+              )}
             </h2>
             <ListGroup
               ordered={layout.ordered}
@@ -255,7 +271,7 @@ function ListGroup({
           <button
             type="button"
             onClick={handleReveal}
-            className="flex h-11 w-full items-center justify-center gap-1 rounded-sm border border-hairline bg-canvas text-[13px] font-medium text-ink-secondary transition-colors duration-150 ease-otb active:bg-canvas-soft md:rounded-none md:border-0 md:font-normal md:text-ink-mute md:hover:bg-canvas-soft md:hover:text-ink"
+            className="flex h-11 w-full items-center justify-center gap-1 rounded-sm border border-hairline bg-canvas text-[13px] font-medium text-ink-secondary transition-colors duration-150 ease-otb active:bg-ink/[0.08] md:rounded-none md:border-0 md:font-normal md:text-ink-mute md:hover:bg-canvas-soft md:hover:text-ink"
           >
             {`${noun}${formatCount(remaining)}건 ${shown === 0 ? "보기" : "더 보기"}`}
             <Icon as={ChevronDown} size={14} className="hidden md:block" />

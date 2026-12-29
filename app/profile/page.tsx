@@ -30,7 +30,6 @@ export default async function Page(props: PageProps<"/profile">) {
         // ⚠ `error`는 상위 분류, `error_code`가 구체 사유다 — 둘 다 내려야 한국어 문구가 붙는다
         errorKind={firstParam(params.error)}
         errorCode={firstParam(params.error_code)}
-        errorDescription={firstParam(params.error_description)}
       />
     </AuthRequired>
   );

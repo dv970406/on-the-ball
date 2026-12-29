@@ -69,8 +69,8 @@ export function validateNickname(value: string): string | null {
  *
  * ⚠ RLS 위반은 에러가 아니라 **0행**으로 지나간다(UPDATE의 USING은 필터로 동작).
  *   `.select()`로 영향 행 수를 확인하지 않으면 "바꿨다"고 거짓말하게 된다.
- * ⚠ 중복은 `profiles_nickname_lower_key`(대소문자 무시) 위반 → 23505.
- *   toDbErrorMessage가 "이미 사용 중인 값이에요."로 옮긴다.
+ * ⚠ 중복은 `profiles_nickname_lower_key`(대소문자 무시) 위반 → 23505. 공용 변환기의 문구("이미 사용 중인 값이에요.")는 무엇이
+ *   겹쳤는지 말하지 못해 여기서 옮긴다 — 이 UPDATE가 건드리는 유니크는 닉네임 하나뿐이다.
  */
 export function useUpdateNickname(userId: string | undefined) {
   const queryClient = useQueryClient();
@@ -88,6 +88,7 @@ export function useUpdateNickname(userId: string | undefined) {
         .select("nickname");
 
       if (error) {
+        if (error.code === "23505") throw new Error("이미 다른 사람이 쓰고 있는 닉네임이에요.");
         console.error("[profile] 닉네임 변경 실패:", error);
         throw new Error(await toWriteErrorMessage(supabase, error));
       }

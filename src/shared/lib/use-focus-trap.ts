@@ -128,7 +128,9 @@ export function useFocusTrap(
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       // 트리거가 아직 문서에 있을 때만 되돌린다(댓글 삭제처럼 트리거째 사라지는 경우가 있다)
-      if (trigger?.isConnected) trigger.focus();
+      // ⚠ `preventScroll` — 트리거가 sticky 바·하단 띠에 가려 있으면 브라우저가 그것을 보이게 하려고 본문을 굴린다
+      //   (딜 상세에서 다이얼로그를 닫을 때 읽던 자리가 102px 튀었다 — 실측). 누른 컨트롤은 누를 때 이미 화면에 있었다.
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [containerRef, active]);
 }

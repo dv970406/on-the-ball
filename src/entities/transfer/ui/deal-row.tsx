@@ -15,10 +15,10 @@ import { FeeDelta } from "./fee-delta";
 import { FeeValue } from "./fee-value";
 import { StatusBadge } from "./status-badge";
 import { CredibilityBadge } from "./credibility-badge";
-import { LinkPending } from "./link-pending";
 import { TransferCrest } from "./transfer-crest";
 import { WatchMark } from "./watch-mark";
 import { playerName } from "../lib/player-name";
+import { LinkPending } from "@/shared/ui";
 
 /** 방금 나온 소식으로 치는 기간 — md+ 행이 그 시각을 진하게 그린다(표지 `data-fresh`, 그리는 것은 `DealTable`) */
 const FRESH_MS = 24 * 60 * 60 * 1000;
@@ -117,7 +117,7 @@ export const DealRow = memo(function DealRow({ deal, nowMs, hidden, selected }: 
         prefetch={false}
         data-deal-id={deal.id}
         aria-current={selected ? "true" : undefined}
-        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-[9px] rounded-md px-3 py-3 transition-colors duration-150 ease-otb active:bg-canvas-soft"
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-[9px] rounded-md px-3 py-3 transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
       >
         {/* md+ 전용 — 엠블럼 쌍(출발 › 행선지). 이름이 바로 옆에 있는 장식이라 접근성 트리에서 뺀다.
             ⚠ 자식은 엠블럼 둘뿐이다 — 사이의 방향 표시는 범위(`DealTable`)가 그리고, 둘째 자식을 그 뒤로 보낸다 */}

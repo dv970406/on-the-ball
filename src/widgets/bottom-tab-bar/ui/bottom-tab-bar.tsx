@@ -5,9 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeftRight, User } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { cn, isPlainClick } from "@/shared/lib";
+import { cn, isPlainClick, scrollScreenToTop } from "@/shared/lib";
 import { ROUTES, activeTabHref } from "@/shared/config";
-import { Icon, SignInDialog } from "@/shared/ui";
+import { Icon, LinkPending, SignInDialog } from "@/shared/ui";
 import { useSessionStore } from "@/entities/session";
 
 interface TabItem {
@@ -89,11 +89,14 @@ export function BottomTabBar() {
                 <Icon as={tab.icon} size={20} />
               </span>
               <span className="text-[11px] font-medium leading-none">{tab.label}</span>
+              {/* 다음 화면을 기다리는 동안 — 어두운 바 위라 흰색을 얹는다 */}
+              <LinkPending className="rounded-[22px] bg-white/[0.12]" />
             </>
           );
           const className = cn(
-            "flex h-14 flex-1 flex-col items-center justify-center gap-[3px] rounded-[22px]",
-            "transition-colors duration-150 ease-otb",
+            // `relative` — 이동 중 표시(`LinkPending`)가 이 탭을 덮는다
+            "relative flex h-14 flex-1 flex-col items-center justify-center gap-[3px] rounded-[22px]",
+            "transition-colors duration-150 ease-otb active:bg-white/[0.16]",
             isActive ? "bg-white/[0.08] text-white" : "text-white/55",
           );
 
@@ -105,9 +108,16 @@ export function BottomTabBar() {
               // ⚠ 수식어 클릭은 가로채지 않는다 — 새 탭·새 창 열기는 브라우저의 기본 동작이다
               onClick={(e) => {
                 if (!isPlainClick(e)) return;
-                if (!tab.signInAction || sessionStatus !== "guest") return;
-                e.preventDefault();
-                setAskSignIn(tab);
+                if (tab.signInAction && sessionStatus === "guest") {
+                  e.preventDefault();
+                  setAskSignIn(tab);
+                  return;
+                }
+                // 지금 화면의 탭을 다시 눌렀다 — 맨 위로 굴린다(화면마다의 `<main>`이 스크롤해 상태 표시줄 탭이 듣지 않는다).
+                // 주소가 탭의 주소 그대로면 갈 곳이 없으니 이동은 막고, 필터가 걸린 보드처럼 주소가 다르면 이동도 그대로 한다(필터가 풀린다)
+                if (!isActive) return;
+                scrollScreenToTop();
+                if (window.location.pathname + window.location.search === tab.href) e.preventDefault();
               }}
               className={className}
             >

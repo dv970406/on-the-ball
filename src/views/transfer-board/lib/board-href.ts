@@ -28,7 +28,7 @@ export interface BoardQuery {
  *   (`parsePostId`·`safeNextPath`와 같은 이유로 함수 하나가 갖는다).
  * ⚠ 리그명은 한글이라 `encodeURIComponent`로 싣는다 — 공백이 든 `세리에 A`도 `%20`으로 간다.
  *   해석은 뷰가 주소에서 한다(`useBoardFilters` → `parseTransferLeague`). 모르는 값은 전체로 폴백한다.
- * ⚠ 구단(`?club=`)은 구단 코드(slug)다 — 해석은 `parseTransferClub`, 보드에 없는 구단은 뷰가 전체로 폴백한다.
+ * ⚠ 구단(`?club=`)은 구단 코드(slug)다 — 해석은 `parseTransferClub`, 소식이 없는 구단이면 빈 화면이 그렇게 말한다(전체로 바꾸지 않는다).
  * ⚠ 관심(`?watch=1`)은 켜졌을 때만 붙는다 — 해석은 `parseTransferWatch`. 다른 필터와 함께 걸린다(AND).
  * ⚠ 형태(`?type=loan`)도 켜졌을 때만 붙는다 — 해석은 `parseTransferType`. 다른 필터와 함께 걸린다(AND).
  * ⚠ 고른 딜은 이 함수가 아니라 `boardDealHref`(상세 경로)가 싣는다. 여기의 `deal`(`?deal=`)은 **로그인 뒤 보드로 돌아올

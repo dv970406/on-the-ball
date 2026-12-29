@@ -63,7 +63,7 @@ interface BoardRailProps {
   tracked: readonly TransferDealListItem[];
   /** 칩으로 그릴 구단 — 응원 구단이 앞, 그 뒤는 딜 수 순. 고르는 판정은 `useTransferBoard`가 갖는다(`FilterRail`과 같은 결과) */
   clubs: readonly ClubOption[];
-  /** 지금 필터 — URL이 소유하고, 구단은 보드에 실제로 있는 구단만 온다(`useTransferBoard`) */
+  /** 지금 필터 — URL이 소유한다(소식이 없는 구단이 올 수 있다 — 그때는 켜진 칩이 없다) */
   query: BoardQuery;
   /** 입력칸에 친 검색어와, 목록에 걸린 검색어(한 박자 늦다 — `useBoardSearch`). 건수는 목록과 같은 쪽을 센다 */
   search: string;
@@ -161,7 +161,7 @@ export const BoardRail = memo(function BoardRail({
               <button
                 type="button"
                 onClick={() => onWatchSignInRequired()}
-                className="mt-2 h-8 w-full rounded-sm border border-hairline bg-canvas text-[12px] font-medium text-ink-secondary transition-colors duration-150 ease-otb active:bg-canvas-soft"
+                className="mt-2 h-8 w-full rounded-sm border border-hairline bg-canvas text-[12px] font-medium text-ink-secondary transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
               >
                 관심 딜 모아 보기
               </button>

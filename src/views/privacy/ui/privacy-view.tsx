@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ROUTES, env } from "@/shared/config";
 import { SiteInfoLinks } from "@/shared/ui";
 import { SubHeader, SubScrollArea } from "@/widgets/sub-header";
+import { PrivacyToc } from "./privacy-toc";
 
 /**
  * 개인정보처리방침 — 「개인정보 보호법」 제30조의 기재 사항을 개인정보보호위원회 "개인정보 처리방침 작성지침"의 항목 순서로 적는다
@@ -10,7 +11,8 @@ import { SubHeader, SubScrollArea } from "@/widgets/sub-header";
  * ⚠ **실제로 수집하는 것만 적는다** — 항목은 코드에서 확인한 것이다(소셜 로그인이 보내는 정보 · `profiles` · 관심 · 응원 구단 ·
  *   댓글·표 · 예측 · 쿠키 · 브라우저 저장소). 수집 항목·위탁사가 바뀌는 작업(새 테이블 · 새 분석 도구 · 새 외부 서비스)을
  *   하면 이 문서도 함께 고치고 시행일을 올린다.
- * ⚠ 상호작용이 없어 `"use client"`를 붙이지 않는다 — 서버가 본문까지 그린다.
+ * ⚠ `"use client"`를 붙이지 않는다 — 서버가 본문까지 그린다. 누르는 동작이 있는 목차(`PrivacyToc`)만 클라이언트로 가른다.
+ * ⚠ 스크롤 복원(`RestoringSubScrollArea`)을 켜지 않는다 — 목차의 앵커와 부딪힌다.
  */
 
 /** 시행일 — 내용을 바꾸면 함께 올린다(공지 기간은 아래 "변경" 절) */
@@ -40,14 +42,20 @@ type SectionId = (typeof SECTIONS)[number]["id"];
 
 const P = "mt-2.5 break-keep text-[14px] leading-[1.75] text-ink-secondary";
 const UL = "mt-2.5 flex list-disc flex-col gap-1.5 pl-5 break-keep text-[14px] leading-[1.7] text-ink-secondary marker:text-ink-mute-2";
-const LINK = "break-all text-ink underline decoration-hairline-strong underline-offset-[3px] hover:decoration-ink";
+/**
+ * 문장 속 링크 — 누르는 영역을 44px로 넓힌다. 넓어진 영역은 위아래 줄의 **글자** 위로만 겹친다 — 링크끼리 이웃한 줄에 두지 않는다.
+ * ⚠ `inline-block`으로 묶지 않는다 — 덩어리 뒤에서 줄이 꺾여 조사("에서"·"을")만 다음 줄로 떨어진다.
+ * 이메일처럼 한 낱말이 칸보다 길 때만 그 안에서 꺾는다.
+ */
+const LINK = "hit-area [overflow-wrap:anywhere] text-ink underline decoration-hairline-strong underline-offset-[3px] hover:decoration-ink active:decoration-ink";
 
 function Section({ id, children }: { id: SectionId; children: ReactNode }) {
   const index = SECTIONS.findIndex((s) => s.id === id);
   return (
     <section aria-labelledby={id} className="mt-9">
-      {/* 제목의 id가 목차의 앵커다 — 건너왔을 때 제목이 스크롤 영역 맨 위에 붙지 않게 여백을 준다 */}
-      <h2 id={id} className="section-title scroll-mt-4">
+      {/* 제목의 id가 목차의 앵커다 — 건너왔을 때 제목이 스크롤 영역 맨 위에 붙지 않게 여백을 준다.
+          `tabIndex={-1}`은 목차가 포커스를 옮겨 오는 자리다(Tab 순서에는 들지 않는다). 누를 수 있는 것이 아니라 테두리는 그리지 않는다 */}
+      <h2 id={id} tabIndex={-1} className="section-title scroll-mt-4 break-keep outline-none">
         {index + 1}. {SECTIONS[index].title}
       </h2>
       {children}
@@ -59,7 +67,7 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
 function Entry({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="rounded-md border border-hairline px-4 py-3.5">
-      <dt className="text-[14px] font-semibold text-ink">{title}</dt>
+      <dt className="break-keep text-[14px] font-semibold text-ink">{title}</dt>
       <dd className="mt-1.5 break-keep text-[13px] leading-[1.7] text-ink-secondary">{children}</dd>
     </div>
   );
@@ -70,6 +78,25 @@ function External({ href, children }: { href: string; children: ReactNode }) {
     <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>
       {children}
     </a>
+  );
+}
+
+/**
+ * 구제 기관 한 곳 — 전화번호는 누르면 걸린다(자동 링크는 루트가 꺼 두었다 — `formatDetection`).
+ * 모바일에서는 주소를 다음 줄에 44px 높이로 따로 둔다 — 한 줄에 이으면 전화·주소 링크가 이웃한 줄에서 겹친다.
+ */
+function Agency({ name, tel, telLabel, href }: { name: string; tel: string; telLabel: string; href: string }) {
+  return (
+    <li>
+      {name} (
+      <a href={`tel:${tel}`} className={LINK}>
+        {telLabel}
+      </a>
+      )<span className="hidden md:inline"> — </span>
+      <span className="flex min-h-11 items-center md:inline">
+        <External href={href}>{new URL(href).host}</External>
+      </span>
+    </li>
   );
 }
 
@@ -89,7 +116,7 @@ export function PrivacyView() {
       <SubScrollArea>
         <article className="md:mx-auto md:max-w-[720px] md:pt-4">
           <header className="pt-5">
-            <h1 className="text-[22px] font-semibold tracking-[-0.6px] text-ink">개인정보처리방침</h1>
+            <h1 className="break-keep text-[22px] font-semibold tracking-[-0.6px] text-ink">개인정보처리방침</h1>
             <p className={P}>
               온더볼(이하 ‘서비스’)은 「개인정보 보호법」 제30조에 따라 이용자의 개인정보를 보호하고 이와 관련한 고충을 신속하고
               원활하게 처리하기 위해 다음과 같이 개인정보처리방침을 정하고 공개합니다.
@@ -100,18 +127,7 @@ export function PrivacyView() {
           </header>
 
           {/* 목차 — 작성지침이 권하는 구성이다. 항목이 길어 원하는 절로 바로 간다 */}
-          <nav aria-label="목차" className="mt-6 rounded-md bg-canvas-soft px-4 py-4">
-            <p className="text-[13px] font-semibold text-ink">목차</p>
-            <ol className="mt-2 flex flex-col gap-1 text-[13px] leading-[1.6]">
-              {SECTIONS.map((s, i) => (
-                <li key={s.id}>
-                  <a href={`#${s.id}`} className="inline-flex min-h-11 items-center text-ink-secondary hover:text-ink">
-                    {i + 1}. {s.title}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <PrivacyToc sections={SECTIONS} />
 
           <Section id="items">
             <p className={P}>
@@ -282,18 +298,10 @@ export function PrivacyView() {
               개인정보 침해에 대한 신고나 상담이 필요하면 아래 기관에 문의할 수 있습니다.
             </p>
             <ul className={UL}>
-              <li>
-                개인정보침해신고센터 (국번 없이 118) — <External href="https://privacy.kisa.or.kr">privacy.kisa.or.kr</External>
-              </li>
-              <li>
-                개인정보분쟁조정위원회 (1833-6972) — <External href="https://www.kopico.go.kr">www.kopico.go.kr</External>
-              </li>
-              <li>
-                대검찰청 사이버수사과 (국번 없이 1301) — <External href="https://www.spo.go.kr">www.spo.go.kr</External>
-              </li>
-              <li>
-                경찰청 사이버수사국 (국번 없이 182) — <External href="https://ecrm.police.go.kr">ecrm.police.go.kr</External>
-              </li>
+              <Agency name="개인정보침해신고센터" tel="118" telLabel="국번 없이 118" href="https://privacy.kisa.or.kr" />
+              <Agency name="개인정보분쟁조정위원회" tel="18336972" telLabel="1833-6972" href="https://www.kopico.go.kr" />
+              <Agency name="대검찰청 사이버수사과" tel="1301" telLabel="국번 없이 1301" href="https://www.spo.go.kr" />
+              <Agency name="경찰청 사이버수사국" tel="182" telLabel="국번 없이 182" href="https://ecrm.police.go.kr" />
             </ul>
           </Section>
 

@@ -51,7 +51,8 @@ export function useShareLink(title: string) {
   const shareNative = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title, url: shareUrl(window.location.href, "share_sheet") });
+        // 제목은 문서 제목이다 — 헤더의 화면 이름("딜 상세")은 받는 사람에게 아무것도 말해 주지 않는다(메신저가 제목을 그대로 싣는다)
+        await navigator.share({ title: document.title || title, url: shareUrl(window.location.href, "share_sheet") });
         track("share", { method: "sheet", content_type: contentType() });
         return;
       } catch (e) {

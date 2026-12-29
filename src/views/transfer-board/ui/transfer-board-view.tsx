@@ -37,6 +37,7 @@ import { TransferBoardSkeleton } from "./transfer-board-skeleton";
 import { useDealSelect } from "./use-deal-select";
 import { useGroupJump } from "./use-group-jump";
 import { useMediaQuery } from "./use-media-query";
+import { useSearchReturn } from "./use-search-return";
 
 interface TransferBoardViewProps {
   /** 서버 프리페치 결과 — 실패하면 undefined가 오고 클라이언트가 조회한다 */
@@ -122,7 +123,7 @@ export function TransferBoardView({
   // 정렬은 필터가 아니다 — 순서만 바꾼 보드에도 소식은 선다
   const unfiltered = boardHref({ ...filter.query, sort: "latest" }) === ROUTES.transferList && appliedSearch === "";
   const lead = unfiltered ? (spotlight.entries[0]?.deal ?? null) : null;
-  const { clubChips, query, watchedCount, showLoanFilter, showClubFilter, isGuest } = filter;
+  const { clubChips, clubMissing, query, watchedCount, showLoanFilter, showClubFilter, isGuest } = filter;
   const allDeals = deals.data;
 
   /**
@@ -162,6 +163,16 @@ export function TransferBoardView({
     active: activeGroup,
     jump,
   } = useGroupJump(groups.map((group) => group.key));
+  // 찾기가 끝났는가 — 목록에 걸린 검색어까지 비어야 끝이다(한 박자 늦다). 그때 칸을 펼치기 전의 자리로 돌아간다
+  const searchSettled = !searchOpen && search === "" && appliedSearch === "";
+  const rememberScroll = useSearchReturn(panelRef, searchSettled);
+  const handleSearchOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) rememberScroll();
+      setSearchOpen(open);
+    },
+    [rememberScroll],
+  );
   // J/K가 듣는 범위 — 구간 목록만이다. 구간 탭·정렬·필터 칩까지 담은 `panelRef`에 걸면 칩에 포커스가 있을 때도 선택이 바뀐다
   const dealListRef = useRef<HTMLDivElement>(null);
   // 머리의 소식 자리 — 카드에 포커스가 있을 때도 J/K가 목록으로 이어진다. 구역이 걷혀도 이 요소는 남는다(리스너가 옛 요소에 남지 않게)
@@ -187,10 +198,14 @@ export function TransferBoardView({
     if (lost) dealListRef.current?.querySelector<HTMLElement>("a[data-deal-id]")?.focus({ preventScroll: true });
   }, [unfiltered]);
 
-  /** 리그는 URL이 소유한다 — `replace`라 뒤로가기 스택에 리그 변경이 쌓이지 않는다 */
+  /**
+   * 리그는 URL이 소유한다 — 칩·정렬(`BoardLink`)과 같은 `push`라 뒤로 가기가 리그를 되돌린다.
+   */
   const handleLeagueSelect = (next: TransferLeague | null) => {
     setLeagueSheetOpen(false);
-    if (next !== query.league) navigateBoard(boardHref(withLeague(query, next)), "replace");
+    if (next === query.league) return;
+    const href = boardHref(withLeague(query, next));
+    navigateBoard(href);
   };
 
   // ⚠ `nowMs`가 `null`인 것은 서버 시각 없이 마운트된 하이드레이션 전 한 프레임뿐이다(이 앱의
@@ -324,10 +339,11 @@ export function TransferBoardView({
                 {/*
                   ⚠ 찾는 동안은 화면 높이만큼의 자리를 잡아 둔다 — 결과가 몇 건으로 줄면 스크롤 범위가 사라져 스크롤 자리가 0으로
                     당겨지고, 치고 있는 칸이 그만큼 아래로 튄다(실측 92px). 칸이 레일에 붙어 있는 폭(`min-[90rem]`)에는 필요 없다.
+                    닫을 때도 목록이 다 돌아온 뒤에 걷는다(`searchSettled`) — 먼저 걷으면 짧은 목록에서 같은 일이 난다.
                 */}
                 <div
                   ref={panelRef}
-                  className={cn("md:pt-2", (searchOpen || search !== "") && "min-h-dvh min-[90rem]:min-h-0")}
+                  className={cn("md:pt-2", !searchSettled && "min-h-dvh min-[90rem]:min-h-0")}
                 >
                   <GroupTabs
                     counts={counts}
@@ -341,7 +357,7 @@ export function TransferBoardView({
                     search={search}
                     onSearchChange={handleSearchChange}
                     searchOpen={searchOpen}
-                    onSearchOpenChange={setSearchOpen}
+                    onSearchOpenChange={handleSearchOpenChange}
                     showLoanFilter={showLoanFilter}
                     showClubFilter={showClubFilter}
                     isGuest={isGuest}
@@ -360,6 +376,7 @@ export function TransferBoardView({
                         query={query}
                         search={appliedSearch}
                         onClearSearch={() => changeSearch("")}
+                        clubMissing={clubMissing}
                         watchedCount={watchedCount}
                         isGuest={isGuest}
                         onSignInRequired={signIn.promptWatchSignIn}
@@ -369,6 +386,7 @@ export function TransferBoardView({
                         layouts={layouts}
                         quiet={quiet}
                         nowMs={nowMs}
+                        sort={query.sort}
                         expanded={query.watch || query.type !== null || appliedSearch !== ""}
                         selectedId={selectedId}
                       />

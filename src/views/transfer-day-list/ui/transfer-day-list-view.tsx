@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { ROUTES } from "@/shared/config";
 import { formatCount, kstDateLabel, serverUpdatedAt } from "@/shared/lib";
-import { EmptyState, Icon, Skeleton, StaleBanner } from "@/shared/ui";
+import { EmptyState, Icon, LinkPending, Skeleton, StaleBanner, buttonClassName } from "@/shared/ui";
 import { SubHeader, RestoringSubScrollArea } from "@/widgets/sub-header";
 import { type TransferDaySummary, useTransferDayListQuery } from "@/entities/transfer";
 
@@ -66,7 +66,16 @@ export function TransferDayListView({ startKey, initialDays, serverNowMs }: Tran
           )}
 
           {days.data && days.data.length === 0 && (
-            <EmptyState className="pt-8" title="최근 소식이 없어요" description="이적 보도가 들어오면 날마다 여기에 모여요." />
+            <EmptyState
+              className="pt-8"
+              title="최근 소식이 없어요"
+              description="이적 보도가 들어오면 날마다 여기에 모여요."
+              action={
+                <Link href={ROUTES.transferList} className={buttonClassName({ variant: "secondary", size: "sm" })}>
+                  이적시장 보기
+                </Link>
+              }
+            />
           )}
 
           {days.data && days.data.length > 0 && (
@@ -76,15 +85,16 @@ export function TransferDayListView({ startKey, initialDays, serverNowMs }: Tran
                   <Link
                     href={ROUTES.transferDay(day.dateKey)}
                     prefetch={false}
-                    className="flex min-h-14 items-center gap-3 py-3 transition-colors duration-150 ease-otb active:bg-canvas-soft"
+                    className="relative flex min-h-14 items-center gap-3 py-3 transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
                   >
-                    <time dateTime={day.dateKey} className="text-[15px] font-medium tracking-[-0.3px] text-ink">
+                    <time dateTime={day.dateKey} className="min-w-0 break-keep text-[15px] font-medium tracking-[-0.3px] text-ink">
                       {kstDateLabel(day.dateKey)}
                     </time>
-                    <span className="ml-auto font-mono text-[12px] tabular-nums text-ink-mute">
+                    <span className="ml-auto shrink-0 whitespace-nowrap font-mono text-[12px] tabular-nums text-ink-mute">
                       딜 {formatCount(day.dealCount)} · 보도 {formatCount(day.reportCount)}
                     </span>
-                    <Icon as={ChevronRight} size={16} className="text-ink-mute-2" />
+                    <Icon as={ChevronRight} size={16} className="shrink-0 text-ink-mute-2" />
+                    <LinkPending />
                   </Link>
                 </li>
               ))}

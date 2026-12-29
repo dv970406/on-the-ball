@@ -4,9 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { ROUTES, transferWindowByKey } from "@/shared/config";
 import { formatCount } from "@/shared/lib";
-import { Button, EmptyState, Skeleton, StaleBanner } from "@/shared/ui";
+import { Button, EmptyState, LinkPending, Skeleton, StaleBanner } from "@/shared/ui";
 import { useMyPredictionsQuery } from "@/entities/prediction";
 import { StatusBadge, playerName } from "@/entities/transfer";
+import { EmptyNote } from "./empty-note";
 
 /** 처음 보여 주는 예측 수 — 프로필의 다른 설정을 밀어내지 않게 나머지는 눌러서 편다 */
 const INITIAL_ROWS = 5;
@@ -27,7 +28,7 @@ export function MyPredictions({ userId }: MyPredictionsProps) {
   const list = predictions.data;
 
   if (!list) {
-    if (!predictions.error) return <Skeleton className="mt-4 h-[104px] w-full" />;
+    if (!predictions.error) return <Skeleton className="mt-4 h-[67px] w-full" />;
     return (
       <EmptyState
         title="고른 예측을 불러오지 못했어요"
@@ -45,14 +46,14 @@ export function MyPredictions({ userId }: MyPredictionsProps) {
         </div>
       )}
       {list.length === 0 ? (
-        <p className="mt-4 text-[13px] leading-[1.6] text-ink-mute-2">아직 고른 예측이 없어요.</p>
+        <EmptyNote className="min-h-[67px]">아직 고른 예측이 없어요.</EmptyNote>
       ) : (
         <ul className="mt-4 divide-y divide-hairline-cool rounded-sm border border-hairline-cool">
           {(expanded ? list : list.slice(0, INITIAL_ROWS)).map((p) => (
             <li key={`${p.dealId}:${p.roundKey}`}>
               <Link
                 href={ROUTES.transfer(p.dealId)}
-                className="flex items-center gap-3 px-4 py-3 transition-colors duration-150 ease-otb active:bg-canvas-soft"
+                className="relative flex items-center gap-3 px-4 py-3 transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
               >
                 <span className="min-w-0">
                   <span className="block text-[14px] font-medium text-ink">{playerName(p)}</span>
@@ -61,6 +62,7 @@ export function MyPredictions({ userId }: MyPredictionsProps) {
                   </span>
                 </span>
                 <StatusBadge stage={p.stage} className="ml-auto" />
+                <LinkPending className="rounded-none" />
               </Link>
             </li>
           ))}

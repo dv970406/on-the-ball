@@ -30,7 +30,9 @@ export function TextField({ label, error, hint, className, ...inputProps }: Text
         aria-describedby={error || hint ? describedById : undefined}
         className={cn(
           // 높이 50px·좌우 14px
-          "h-[50px] w-full rounded-sm border bg-canvas px-3.5 text-[15px] text-ink transition-colors duration-150 ease-otb",
+          // ⚠ 글자는 768px 미만에서 16px이다 — iOS 사파리는 16px 미만 입력칸에 포커스가 가면 화면을 확대하고(15px도 1.07배),
+          //   자판을 내려도 확대가 남아 헤더와 버튼이 잘린다(실측). 입력칸을 새로 만들 때도 같다.
+          "h-[50px] w-full rounded-sm border bg-canvas px-3.5 text-[16px] text-ink transition-colors duration-150 ease-otb md:text-[15px]",
           "placeholder:text-ink-faint focus:outline-none",
           // 에메랄드는 뷰포트당 1개 규칙에 걸리므로 포커스는 잉크 래더로 표현한다.
           // ⚠ 에러 상태에도 반드시 포커스 표시를 남긴다 — outline을 지워 놓고 error 분기에
@@ -48,7 +50,7 @@ export function TextField({ label, error, hint, className, ...inputProps }: Text
       {(error || hint) && (
         <p
           id={describedById}
-          className={cn("text-[12px] leading-[1.5]", error ? "text-crimson" : "text-ink-mute-2")}
+          className={cn("text-[12px] leading-[1.5]", error ? "text-crimson" : "text-ink-mute")}
         >
           {error ?? hint}
         </p>

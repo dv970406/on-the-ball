@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { env, isSupabaseConfigured } from "@/shared/config";
 import type { Database } from "@/types/database.types";
+import { withoutQueryRetry } from "./server-timeout";
 
 // SupabaseClient에 Database를 붙여야 .from("transfer_deal_watch").insert({...})의
 // 테이블명·컬럼명·인자가 컴파일 타임에 검증된다.
@@ -21,12 +22,18 @@ let client: Promise<SupabaseClient<Database>> | null = null;
  *   무게를 다 받은 뒤에야 눌린다. 세션 복원(`useSessionSync`)이 하이드레이션 직후 곧바로 부르므로 청크는 늘 한 번만 받는다.
  * ⚠ 청크를 받지 못했으면 다음 호출이 다시 받는다 — 실패한 Promise를 쥐고 있으면 그 문서에서는 영영 조회할 수 없다.
  *
+ * ⚠ **조회의 자동 재시도를 끈다**(`withoutQueryRetry`). postgrest-js가 GET의 503·연결 끊김을 세 번 더 시도하는데(대기 1·2·4초),
+ *   TanStack의 `retry: 1`이 그 묶음을 한 번 더 돌려 실패가 화면에 닿기까지 약 15초가 걸렸다(실측 — 그동안 스켈레톤이고,
+ *   프로필에서는 로그아웃도 누를 수 없었다). 다시 시도하는 일은 TanStack 한 곳이 한다.
+ *
  * env 미설정이면 null을 반환한다 — 호출부에서 가드.
  */
 export async function getBrowserSupabase(): Promise<SupabaseClient<Database> | null> {
   if (!isSupabaseConfigured()) return null;
   client ??= import("@supabase/ssr")
-    .then(({ createBrowserClient }) => createBrowserClient<Database>(env.supabaseUrl, env.supabaseAnonKey))
+    .then(({ createBrowserClient }) =>
+      withoutQueryRetry(createBrowserClient<Database>(env.supabaseUrl, env.supabaseAnonKey)),
+    )
     .catch((e) => {
       client = null;
       throw e;

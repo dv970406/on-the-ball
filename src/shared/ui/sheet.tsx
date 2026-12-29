@@ -130,7 +130,8 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
           >
             <span aria-hidden className="h-1 w-9 rounded-full bg-hairline-strong" />
           </button>
-          <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto py-1">{children}</div>
+          {/* `overscroll-contain` — 목록 끝에서 더 끌어도 뒤의 화면으로 넘어가지 않는다(문서의 당겨서 새로 고침은 globals.css가 오버레이가 열린 동안 끈다) */}
+          <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">{children}</div>
         </div>
       </div>
     </>
@@ -160,7 +161,7 @@ export function SheetItem({ onClick, children }: SheetItemProps) {
       className={cn(
         "flex min-h-13 w-full items-center gap-3 px-5 py-3.5 text-left",
         "text-[15px] font-medium text-ink",
-        "transition-colors duration-150 ease-otb active:bg-canvas-soft",
+        "transition-colors duration-150 ease-otb active:bg-ink/[0.08]",
       )}
     >
       {children}

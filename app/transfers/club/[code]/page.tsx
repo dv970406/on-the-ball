@@ -93,8 +93,11 @@ function clubDescription(club: TransferClub, deals: TransferDealListItem[] | und
   if (!deals) return `${base}을 단계별로 모아 봅니다.`;
   const groups = splitClubDeals(deals, club.code);
   if (groups.length === 0) return `${base} — 아직 보도된 딜이 없어요.`;
-  const counts = groups.map((g) => `${g.label} ${g.deals.length}건`).join(" · ");
-  const names = groups.flatMap((g) => g.deals).slice(0, 3).map(playerName);
+  // 다른 구단행이 정해진 딜(`elsewhere`)은 이 구단의 영입이 아니다 — 건수에도 이름에도 넣지 않는다
+  const counted = groups.filter((g) => g.deals.length > 0);
+  if (counted.length === 0) return `${base}을 단계별로 모아 봅니다.`;
+  const counts = counted.map((g) => `${g.label} ${g.deals.length}건`).join(" · ");
+  const names = counted.flatMap((g) => g.deals).slice(0, 3).map(playerName);
   return clamp(`${base} — ${counts}. ${names.join("·")} 등의 이적설을 단계별로 모아 봅니다.`, 120);
 }
 
@@ -117,7 +120,8 @@ export async function generateMetadata(props: PageProps<"/transfers/club/[code]"
  * ⚠ 코드는 `parseTransferClub`로만 판정한다(보드의 `?club=`과 같은 형식 판정) — 형식이 틀리면 조회 없이 404다.
  *   path의 모르는 슬러그는 404다(query의 모르는 값은 기본값으로 폴백하지만 — `board.md` 필터 절).
  * ⚠ `notFound()`는 `Page`에서 부른다 — `generateMetadata`에서 부르면 응답이 200으로 나간다.
- * ⚠ 이 라우트는 동적(`ƒ`)이다 — 쿠키(`hasSessionCookie`)를 읽는다.
+ * ⚠ 이 라우트는 동적(`ƒ`)이다 — 쿠키(`hasSessionCookie`)를 읽는다. 뷰가 고른 구역을 `useSearchParams`로 읽으므로(`useClubSide`)
+ *   정적으로 바뀌면 빌드가 실패한다.
  */
 export default async function Page(props: PageProps<"/transfers/club/[code]">) {
   const code = parseTransferClub((await props.params).code);

@@ -67,6 +67,18 @@ export function authErrorMessageFor(code: string | null | undefined): string | n
 }
 
 /**
+ * 표에 없는 복귀 실패의 문구 뒤에 붙일 오류 코드 — ` (오류 코드: server_error)`. 붙일 것이 없으면 빈 문자열이다.
+ *
+ * ⚠ 프로바이더가 준 설명(`error_description`)은 영어 문장이라 화면에 싣지 않는다. 대신 코드만 남긴다 — 통째로 삼키면 문의가 와도
+ *   단서가 없다.
+ * ⚠ 코드 모양일 때만 싣는다 — 주소에서 온 값이라, 그대로 그리면 링크를 만든 사람이 쓴 문장이 우리 안내처럼 뜬다.
+ */
+export function authErrorCodeNote(...codes: (string | null)[]): string {
+  const code = codes.find((c) => c !== null && /^[a-z0-9_]{1,40}$/.test(c));
+  return code ? ` (오류 코드: ${code})` : "";
+}
+
+/**
  * ⚠ `instanceof AuthError`로 가르지 않는다 — 그 클래스를 import하는 순간 supabase-js가 첫 JS에 실린다(`supabase-browser.ts`).
  *   위 표에 인증 코드만 있어 `code`만 봐도 판정이 같다(PostgREST·그 밖의 에러 코드는 표에 없어 일반 문구가 된다).
  */

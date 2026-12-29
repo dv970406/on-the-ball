@@ -16,13 +16,29 @@ export const MAX_SOURCE_BYTES = 20 * 1000 * 1000;
 
 /**
  * 버킷의 `file_size_limit`(2MiB)을 미러링한다(마이그레이션 20260809000001).
- * 변환 결과가 이걸 넘으면 **기존 사진을 지우기 전에** 멈춘다 — 서버가 413으로 거부하는
- * 것과 결과는 같지만, 그때는 이미 옛 사진이 사라진 뒤다.
+ * 변환 결과가 이걸 넘으면 올리지 않고 멈춘다 — 서버가 413으로 거부할 요청을 보내지 않는다.
  */
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
+/** 올릴 수 있는 결과 형식 → 파일 확장자. 버킷의 `allowed_mime_types` 안에 있어야 한다 */
+const EXTENSION_BY_TYPE: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg" };
+
+/** 줄인 이미지 — 확장자는 `blob.type`(실제로 만들어진 형식)에서 나온다 */
+export interface ResizedAvatar {
+  blob: Blob;
+  extension: string;
+}
+
+function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, 0.85));
+}
+
 /**
- * 이미지를 정사각 512px webp로 줄인다.
+ * 이미지를 정사각 512px로 줄인다 — webp, 만들지 못하는 브라우저에서는 jpeg.
+ *
+ * ⚠ **`toBlob`에 준 형식을 믿지 않는다.** 사파리는 webp로 쓰지 못하고 오류도 없이 **png를 돌려준다** — 그대로 올리면 사진 한 장이
+ *   600KB 가까이 되고 이름만 `.webp`가 된다(실측). 결과의 `type`을 확인해 jpeg로 다시 만들고, 올릴 때의 형식·확장자도 그 값을 쓴다.
+ * ⚠ jpeg에는 투명이 없어 투명한 자리가 검게 나온다 → 다시 만들기 전에 흰 바탕을 밑에 깐다.
  *
  * ⚠ **클라이언트 리사이즈는 UX이지 방어가 아니다.** 우회하면 원본이 올라가므로
  *   버킷의 `file_size_limit`·`allowed_mime_types`가 실제 방어선이다(RLS와 같은 구조).
@@ -30,7 +46,7 @@ export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
  *
  * ⚠ 가운데를 정사각으로 잘라낸다 — 아바타가 원형이라 비율이 어긋나면 찌그러진다.
  */
-export async function resizeToAvatar(file: File): Promise<Blob> {
+export async function resizeToAvatar(file: File): Promise<ResizedAvatar> {
   // ⚠ 확장자만 바꾼 파일도 `file.type` 검사를 통과한다(브라우저가 이름으로 타입을 붙인다).
   //   디코딩이 여기서 터지면 DOMException의 영어 문장이 화면에 그대로 나갔다.
   let bitmap: ImageBitmap;
@@ -64,11 +80,16 @@ export async function resizeToAvatar(file: File): Promise<Blob> {
       target,
     );
 
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", 0.85),
-    );
-    if (!blob) throw new Error("이미지를 변환하지 못했어요. 다른 사진을 골라 주세요.");
-    return blob;
+    let blob = await encode(canvas, "image/webp");
+    if (blob?.type !== "image/webp") {
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, target, target);
+      blob = await encode(canvas, "image/jpeg");
+    }
+    const extension = blob ? EXTENSION_BY_TYPE[blob.type] : undefined;
+    if (!blob || !extension) throw new Error("이미지를 변환하지 못했어요. 다른 사진을 골라 주세요.");
+    return { blob, extension };
   } finally {
     // ⚠ 명시적으로 닫는다 — ImageBitmap은 GC를 기다리지 않고 메모리를 붙들고 있다
     bitmap.close();

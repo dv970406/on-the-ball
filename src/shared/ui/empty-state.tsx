@@ -5,16 +5,24 @@ import type { LucideIcon } from "lucide-react";
 //   적어 두었고, 같은 디렉터리의 button-class.ts가 같은 이유로 직접 경로를 쓴다.
 import { cn } from "@/shared/lib/cn";
 import { Icon } from "./icon";
-import { Button } from "./button";
+import { RetryButton } from "./retry-button";
 
 interface EmptyStateProps {
   icon?: LucideIcon;
   title: string;
+  /**
+   * 제목의 요소 — 기본은 `<p>`다(목록 안의 빈 상태는 제목이 아니다). 화면에 제목이 이것뿐인 자리(404·오류 화면)는 `"h1"`을 준다 —
+   * 같은 문장의 `sr-only` h1을 따로 두면 스크린리더가 두 번 읽는다.
+   */
+  titleAs?: "p" | "h1";
   description?: string;
   /** 하단 액션 (버튼 등) — 명시하면 onRetry보다 우선 */
   action?: ReactNode;
-  /** 오류 재시도 핸들러 — action이 없을 때 "다시 시도" 버튼을 자동 렌더 */
-  onRetry?: () => void;
+  /**
+   * 오류 재시도 핸들러 — action이 없을 때 "다시 시도" 버튼을 자동 렌더.
+   * Promise를 돌려주면(`() => refetch()`) 끝날 때까지 버튼이 진행 중으로 바뀐다(`RetryButton`).
+   */
+  onRetry?: () => void | Promise<unknown>;
   className?: string;
 }
 
@@ -22,6 +30,7 @@ interface EmptyStateProps {
 export function EmptyState({
   icon,
   title,
+  titleAs: Title = "p",
   description,
   action,
   onRetry,
@@ -30,11 +39,7 @@ export function EmptyState({
   // action 우선, 없으면 onRetry로 재시도 버튼 구성
   const footer =
     action ??
-    (onRetry ? (
-      <Button variant="dark" size="sm" onClick={onRetry}>
-        다시 시도
-      </Button>
-    ) : null);
+    (onRetry ? <RetryButton onRetry={onRetry} /> : null);
 
   return (
     <div
@@ -48,9 +53,10 @@ export function EmptyState({
           <Icon as={icon} size={20} />
         </span>
       )}
-      <p className="text-[15px] font-medium text-ink">{title}</p>
+      {/* 한국어는 낱말 단위로 꺾는다 — 좁은 화면에서 "불러오지 못했/어요"처럼 글자 사이에서 꺾였다 */}
+      <Title className="break-keep text-[15px] font-medium text-ink">{title}</Title>
       {description && (
-        <p className="text-[13px] leading-relaxed text-ink-mute">{description}</p>
+        <p className="break-keep text-[13px] leading-relaxed text-ink-mute">{description}</p>
       )}
       {footer && <div className="mt-3">{footer}</div>}
     </div>

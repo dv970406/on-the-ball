@@ -44,8 +44,10 @@ export function LinkedAccounts({ userId }: { userId: string | undefined }) {
     >
       {identities.isPending && (
         <div className="mt-4 flex flex-col gap-2">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
+          {/* 실물과 같은 치수 — 줄 둘과 그 아래 안내(대부분은 수단이 하나라 안내가 선다) */}
+          <Skeleton className="h-[57px] w-full" />
+          <Skeleton className="h-[57px] w-full" />
+          <Skeleton className="h-[38px] w-full" />
         </div>
       )}
 
@@ -69,7 +71,8 @@ export function LinkedAccounts({ userId }: { userId: string | undefined }) {
         <ul className="mt-4 flex flex-col gap-2">
           {OAUTH_PROVIDERS.map((provider) => {
             const identity = linked.find((item) => item.provider === provider);
-            const disabled = identity ? !canUnlink || unlink.isPending : link.isPending;
+            const disabled = identity ? !canUnlink || unlink.isPending : link.departingTo !== null;
+            const label = identity ? "해제" : link.departingTo === provider ? "이동 중…" : "연결";
             return (
               <li
                 key={provider}
@@ -78,7 +81,7 @@ export function LinkedAccounts({ userId }: { userId: string | undefined }) {
                 <span className="text-[14px] font-medium text-ink">
                   {OAUTH_PROVIDER_LABEL[provider]}
                 </span>
-                {identity && <span className="text-[12px] text-ink-mute-2">연결됨</span>}
+                {identity && <span className="text-[12px] text-ink-mute">연결됨</span>}
                 <Button
                   variant="secondary"
                   size="sm"
@@ -89,7 +92,9 @@ export function LinkedAccounts({ userId }: { userId: string | undefined }) {
                     identity ? unlink.remove(identity) : link.start(provider)
                   }
                 >
-                  {identity ? "해제" : "연결"}
+                  {/* 줄마다 글자가 같아 무엇을 연결·해제하는지 이름에 싣는다 */}
+                  <span className="sr-only">{OAUTH_PROVIDER_LABEL[provider]} </span>
+                  {label}
                 </Button>
               </li>
             );
@@ -98,7 +103,7 @@ export function LinkedAccounts({ userId }: { userId: string | undefined }) {
       )}
 
       {identities.data && !canUnlink && (
-        <p className="mt-2 text-[12px] leading-[1.6] text-ink-faint">
+        <p className="mt-2 break-keep text-[12px] leading-[1.6] text-ink-mute">
           로그인 수단이 하나뿐이라 해제할 수 없어요. 다른 수단을 먼저 연결해 주세요.
         </p>
       )}

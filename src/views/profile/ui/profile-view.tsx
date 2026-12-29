@@ -1,19 +1,32 @@
 "use client";
 
-import { useState } from "react";
-import { Camera, LogOut } from "lucide-react";
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { Bell, Camera } from "lucide-react";
 import { ROUTES, avatarUrl } from "@/shared/config";
-import { Avatar, Button, EmptyState, Icon, SiteInfoLinks, Skeleton, StaleBanner, TextField } from "@/shared/ui";
+import { useScrollRestore } from "@/shared/lib";
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  Icon,
+  LinkPending,
+  SiteInfoLinks,
+  Skeleton,
+  StaleBanner,
+  TextField,
+  buttonClassName,
+} from "@/shared/ui";
 import { BottomTabBar } from "@/widgets/bottom-tab-bar";
 import { InstallGuideSheet } from "@/widgets/install-app";
 import { SubHeader } from "@/widgets/sub-header";
 import { useProfileQuery } from "@/entities/profile";
 import { useSessionStore } from "@/entities/session";
-import { useSignOut } from "@/features/sign-out";
 import { NICKNAME_LIMIT } from "@/features/update-profile";
 import { useAvatarUpload } from "../model/use-avatar-upload";
 import { useLinkReturn } from "../model/use-link-return";
 import { useNicknameForm } from "../model/use-nickname-form";
+import { AccountSection } from "./account-section";
 import { ClubPickerSheet } from "./club-picker-sheet";
 import { FollowedClubs } from "./followed-clubs";
 import { InstallAppSection } from "./install-app-section";
@@ -28,7 +41,6 @@ interface ProfileViewProps {
   errorKind: string | null;
   /** 그 실패의 **구체 코드** (`?error_code=`) — 한국어 문구가 여기에 붙는다 */
   errorCode: string | null;
-  errorDescription: string | null;
 }
 
 /**
@@ -45,21 +57,15 @@ export function ProfileView({
   linkPending,
   errorKind,
   errorCode,
-  errorDescription,
 }: ProfileViewProps) {
   const user = useSessionStore((s) => s.user);
   const profile = useProfileQuery(user?.id);
   const nickname = useNicknameForm(user?.id, profile.data?.nickname);
   const avatar = useAvatarUpload(user?.id);
-  const link = useLinkReturn(linkPending, errorKind, errorCode, errorDescription);
-  /**
-   * ⚠ 중복 실행 가드를 두지 않는다 — 로그아웃은 행을 남기지도 지우지도 않아 연타해도
-   *   결과가 같다(`mutations.md`의 가드 판정 기준). `disabled`로 족하다.
-   * ⚠ **성공 후 이동을 여기서 하지 않는다.** 이 화면은 `AuthRequired` 아래라 세션이 사라지는
-   *   순간 가드가 목적지를 정한다(직접 로그아웃이면 목록) — 여기서 `router.replace`를 걸면
-   *   두 이동이 경합한다. 사유는 `entities/session`의 `lib/sign-out-intent` 주석.
-   */
-  const signOut = useSignOut();
+  const link = useLinkReturn(linkPending, errorKind, errorCode);
+  /** 딜·구단 화면에 다녀오면 보던 자리로 돌아온다(새로 들어온 화면은 맨 위 — 그 훅 주석) */
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollRestore(mainRef);
   /** 응원 구단 고르는 시트 — 스크롤 영역 밖(프레임 직속)에 렌더해야 해서 열림 상태를 여기서 갖는다 */
   const [clubPickerOpen, setClubPickerOpen] = useState(false);
   /** 홈 화면에 추가하는 방법 시트 — 위와 같은 이유로 여기서 갖는다 */
@@ -97,7 +103,7 @@ export function ProfileView({
     return (
       <>
         {header}
-        <main className={mainClassName}>
+        <main ref={mainRef} className={mainClassName}>
           {/* EmptyState의 title은 <p>라 이 분기에도 h1을 둔다(정상 분기와 같은 sr-only 제목) */}
           <h1 className="sr-only">프로필</h1>
           <EmptyState
@@ -105,6 +111,9 @@ export function ProfileView({
             description={profile.error.message}
             onRetry={() => profile.refetch()}
           />
+          <div className="md:mx-auto md:max-w-[640px]">
+            <AccountSection />
+          </div>
         </main>
         {tabBar}
       </>
@@ -116,9 +125,12 @@ export function ProfileView({
     return (
       <>
         {header}
-        <main className={mainClassName}>
+        <main ref={mainRef} className={mainClassName}>
           <h1 className="sr-only">프로필</h1>
-          <EmptyState title="프로필을 찾을 수 없어요" description="다시 로그인해 주세요." />
+          <EmptyState title="프로필을 찾을 수 없어요" description="로그아웃한 뒤 다시 로그인해 주세요." />
+          <div className="md:mx-auto md:max-w-[640px]">
+            <AccountSection />
+          </div>
         </main>
         {tabBar}
       </>
@@ -128,7 +140,7 @@ export function ProfileView({
   return (
     <>
       {header}
-      <main className={mainClassName}>
+      <main ref={mainRef} className={mainClassName}>
         <h1 className="sr-only">프로필</h1>
         {/*
           넓은 화면(768px~)에서는 안쪽을 가운데 열로 모은다. 스크롤 영역(`<main>`)은 화면 전체 폭으로 둔다 —
@@ -164,11 +176,11 @@ export function ProfileView({
             <>
               <div className="flex flex-col items-center px-5 pt-8">
                 <Skeleton className="size-24 rounded-full" />
-                <Skeleton className="mt-3 h-[18px] w-24" />
               </div>
               <div className="flex flex-col gap-3 px-5 pt-8">
-                <Skeleton className="h-[70px] w-full" />
-                <Skeleton className="h-[50px] w-full" />
+                {/* 라벨 + 칸 + 안내 한 줄, 그 아래 저장 버튼 */}
+                <Skeleton className="h-[99.5px] w-full" />
+                <Skeleton className="h-[45px] w-full" />
               </div>
             </>
           )}
@@ -202,15 +214,18 @@ export function ProfileView({
                       <span className="sr-only">프로필 사진 올리는 중</span>
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={avatar.open}
-                    disabled={avatar.isPending}
-                    aria-label="프로필 사진 바꾸기"
-                    className="absolute -bottom-1 -right-1 flex size-9 items-center justify-center rounded-full border border-hairline-cool bg-canvas text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft disabled:opacity-40"
-                  >
-                    <Icon as={Camera} size={16} />
-                  </button>
+                  {/* 자리는 감싸는 요소가 잡는다 — `hit-area`는 다른 position 유틸과 섞지 않는다(styling.md) */}
+                  <span className="absolute -bottom-1 -right-1">
+                    <button
+                      type="button"
+                      onClick={avatar.open}
+                      disabled={avatar.isPending}
+                      aria-label="프로필 사진 바꾸기"
+                      className="hit-area flex size-9 items-center justify-center rounded-full border border-hairline-cool bg-canvas text-ink transition-colors duration-150 ease-otb active:bg-ink/[0.08] disabled:opacity-40"
+                    >
+                      <Icon as={Camera} size={16} />
+                    </button>
+                  </span>
                 </div>
                 <input type="file" {...avatar.inputProps} className="sr-only" />
                 {/* mt-3 — 아바타 아래 첫 요소의 여백을 그대로 잇는다. mt-2면 원 밖으로 4px
@@ -229,6 +244,11 @@ export function ProfileView({
                   error={nickname.error}
                   hint={`한글·영문·숫자 ${NICKNAME_LIMIT.grapheme}자까지 · 다른 사람과 같을 수 없어요`}
                   onChange={nickname.onChange}
+                  // 자판의 글자 고침이 닉네임을 바꾸지 않게 하고, 줄바꿈 자리에 "완료"를 둔다
+                  enterKeyHint="done"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                 />
                 <Button type="submit" block disabled={!nickname.canSave}>
                   {nickname.isPending ? "저장 중…" : "닉네임 저장"}
@@ -240,6 +260,19 @@ export function ProfileView({
           {/* 응원 구단 — 자기 쿼리를 갖고 프로필과 동시에 출발한다 */}
           <FollowedClubs userId={user?.id} onOpenPicker={() => setClubPickerOpen(true)} />
 
+          {/* 관심 딜 — 목록은 보드가 갖는다(`?watch=1` 필터). 여기는 그리로 가는 길만 둔다 */}
+          <ProfileSection title="관심 딜" description="관심을 담은 딜을 이적시장에서 모아 봐요.">
+            <Link
+              href={`${ROUTES.transferList}?watch=1`}
+              prefetch={false}
+              className={buttonClassName({ variant: "secondary", block: true, className: "relative mt-4" })}
+            >
+              <Icon as={Bell} size={16} />
+              관심 딜 보기
+              <LinkPending className="rounded-sm" />
+            </Link>
+          </ProfileSection>
+
           {/* 내 예측 — 예측 랭킹의 내 순위와 랭킹 화면의 진입점 */}
           <PredictionSummary userId={user?.id} />
 
@@ -248,33 +281,10 @@ export function ProfileView({
 
           <InstallAppSection onOpenGuide={() => setInstallGuideOpen(true)} />
 
-          {/*
-            계정 — 공통 헤더(AppBar)에 있던 로그아웃이 내려온 자리다.
-            프로필로 가는 진입점은 늘 따로 있으므로(1024px 미만은 하단 탭바, 그 이상은 데스크톱 상단 바), 계정 관련 동작은 이 화면이
-            단독으로 갖는다(헤더에는 비로그인 로그인 링크만 남는다).
-          */}
-          <ProfileSection
-            title="계정"
-            description={user?.email && `로그인 계정 · ${user.email}`}
-            // 훅이 한국어로 바꿔 던진 에러를 노출한다(변환은 훅, 노출은 컴포넌트).
-            // 토스트는 1.8초 뒤 사라지므로 지속 표시를 함께 남긴다 — 로그아웃은 성공하면
-            // 화면이 통째로 바뀌는 동작이라, 실패를 놓치면 "됐는지 안 됐는지" 알 수 없다.
-            error={signOut.error?.message}
-          >
-            <Button
-              variant="secondary"
-              block
-              icon={LogOut}
-              className="mt-4"
-              disabled={signOut.isPending}
-              onClick={() => signOut.mutate()}
-            >
-              {signOut.isPending ? "로그아웃 중…" : "로그아웃"}
-            </Button>
-          </ProfileSection>
+          <AccountSection />
 
           {/* 내 정보를 다루는 화면이라 개인정보처리방침으로 가는 길을 둔다(열람·정정·삭제 방법이 거기 있다) */}
-          <SiteInfoLinks className="mt-8" />
+          <SiteInfoLinks className="mt-8 px-5" />
         </div>
       </main>
       {tabBar}

@@ -26,7 +26,7 @@ export function DealStatusLine({ deal, nowMs, updateClassName, countClassName }:
       <StatusBadge stage={deal.stage} />
       <DealFormMark deal={deal} />
       {/* nowrap + flex-none — 뱃지가 길어져도 시각이 줄 바꿈되지 않는다 */}
-      <span className={cn("ml-auto flex-none whitespace-nowrap text-[11px] text-ink-mute-2", updateClassName)}>
+      <span className={cn("ml-auto flex-none whitespace-nowrap text-[11px] text-ink-mute md:text-ink-mute-2", updateClassName)}>
         업데이트{" "}
         <time dateTime={deal.latestReportedAt} className="font-mono tabular-nums">
           {formatRelativeTime(deal.latestReportedAt, nowMs)}

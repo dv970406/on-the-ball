@@ -26,6 +26,8 @@ interface SortLinksProps {
  *   파라미터는 `boardHref`가 유지한다.
  * ⚠ 자리가 규약이다 — 한때 두 칩 줄 사이에 끼어 있어 컨트롤로 보이지 않았다. 필터 레일은 가로 스크롤이라
  *   오른쪽 고정이 안 되고, 헤더 부제 줄은 마감 카운트다운이 쓰는 기간이 있어 탭 스트립 끝이 남는 자리다.
+ * ⚠ 정렬은 **구간 안에서만** 듣는다 — 첫 구간(오피셜)은 금액이 공개된 딜이 적어 눌러도 첫 화면이 그대로일 수 있다. 바뀐 것은 구간 머리가
+ *   말한다(`BoardSections`의 정렬 표시).
  */
 export function SortLinks({ query }: SortLinksProps) {
   return (
@@ -38,8 +40,8 @@ export function SortLinks({ query }: SortLinksProps) {
           href={boardHref({ ...query, sort: item })}
           aria-current={query.sort === item ? "page" : undefined}
           className={cn(
-            "hit-area py-1.5 text-[12px] transition-colors duration-150 ease-otb",
-            query.sort === item ? "font-medium text-ink" : "text-ink-mute-2",
+            "hit-area py-1.5 text-[12px] transition-colors duration-150 ease-otb active:text-ink",
+            query.sort === item ? "font-medium text-ink" : "text-ink-mute md:text-ink-mute-2",
           )}
         >
           {SORT_LABEL[item]}

@@ -47,8 +47,8 @@ export function dealInLeague(
 const CLUB_CODE = /^[a-z0-9-]{1,60}$/u;
 
 /**
- * URL `?club=` → 구단 코드. 형식이 아니면 `null`(= 전체). 실제로 보드에 있는 구단인지는 뷰가 딜 목록으로 대조한다 —
- * 없는 코드는 빈 보드가 아니라 전체로 폴백한다(공유 링크의 구단이 창을 지나 사라졌을 때).
+ * URL `?club=` → 구단 코드. 형식이 아니면 `null`(= 전체). 실제로 보드에 있는 구단인지는 뷰가 딜 목록으로 대조한다.
+ * 형식만 본다 — 소식이 없는 구단의 코드도 그대로 돌려주고, 보드가 "이 구단의 소식이 없다"고 말한다(전체로 폴백하면 고른 칩 없이 전체가 뜬다).
  */
 export function parseTransferClub(value: string | undefined): string | null {
   return value !== undefined && CLUB_CODE.test(value) ? value : null;

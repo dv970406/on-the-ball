@@ -118,7 +118,8 @@ async function fetchDealWithRelated(
  * ⚠ **세션이 없으면 익명 클라이언트다**(보드와 같은 갈림 — 사유는 `app/transfers/page.tsx`의 `fetchTransferBoard`). 비로그인에게는
  *   "내 행만" 임베딩(관심·내 표)이 늘 비어 응답이 모두 같다 → Data Cache를 탄다. 공유 링크가 한 번에 열리는 화면이라 같은 조회
  *   여섯 개가 사람 수만큼 DB로 가지 않게 한다. 세션이 있으면 쿠키 클라이언트가 매번 조회한다.
- * ⚠ 라우트는 여전히 동적(`ƒ`)이다 — 쿠키를 읽는다(`hasSessionCookie`).
+ * ⚠ 라우트는 여전히 동적(`ƒ`)이다 — 쿠키를 읽는다(`hasSessionCookie`). 화면의 탭(`?tab=`)을 `useSearchParams`로 읽는 근거이기도 하다
+ *   (`useDetailTab`). 탭은 메타데이터에 싣지 않는다 — canonical·공유 카드는 id만으로 만든다.
  */
 const fetchDealHead = cache(async (dealId: number): Promise<DealHead> => {
   const nowMs = Date.now();

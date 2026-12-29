@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ROUTES } from "@/shared/config";
-import { Button, EmptyState, buttonClassName, textLinkClassName } from "@/shared/ui";
+import { Button, EmptyState, LinkPending, buttonClassName, textLinkClassName } from "@/shared/ui";
 import { type BoardQuery, boardHref } from "../lib/board-href";
 import { BoardLink } from "./board-link";
 
@@ -9,6 +9,8 @@ interface BoardEmptyProps {
   /** 이름 검색 — 걸려 있으면 빈 화면이 검색의 결과다 */
   search: string;
   onClearSearch: () => void;
+  /** 고른 구단이 걸린 딜이 보드에 한 건도 없다 — 다른 필터 때문이 아니라 그 구단의 소식이 없는 것이다 */
+  clubMissing: boolean;
   watchedCount: number;
   isGuest: boolean;
   /** 비로그인이 관심 딜을 보려 했다 — 안내는 뷰가 한 벌 갖는다(`useBoardSignIn`) */
@@ -20,7 +22,7 @@ interface BoardEmptyProps {
  * 어디서 담는지를 함께 말한다. 담는 버튼은 딜 상세에도, 넓은 화면의 오른쪽 판에도 있어 "딜을 열고"로 쓴다(폭과 무관하게 맞는 문구).
  * 어느 쪽이든 **다음에 누를 것**을 하나 둔다 — 필터를 지우는 링크는 정렬만 남긴다(정렬은 목록을 비우지 않는다).
  */
-export function BoardEmpty({ query, search, onClearSearch, watchedCount, isGuest, onSignInRequired }: BoardEmptyProps) {
+export function BoardEmpty({ query, search, onClearSearch, clubMissing, watchedCount, isGuest, onSignInRequired }: BoardEmptyProps) {
   const unfiltered = boardHref({ league: null, sort: query.sort, club: null, watch: false, type: null });
   const clearFilters = (
     <BoardLink href={unfiltered} className={buttonClassName({ variant: "secondary", size: "sm" })}>
@@ -41,6 +43,20 @@ export function BoardEmpty({ query, search, onClearSearch, watchedCount, isGuest
           ) : (
             clearFilters
           )
+        }
+      />
+    );
+  }
+  // 구단 화면의 "○○만 보기"·공유 링크로 들어온 구단 — 칩 줄에도 그 구단이 없어, 풀 길은 여기뿐이다. 다른 필터는 남긴다
+  if (clubMissing) {
+    return (
+      <EmptyState
+        title="이 구단의 이적 소식이 아직 없어요"
+        description="지금 보드에 이 구단이 걸린 딜이 한 건도 없어요."
+        action={
+          <BoardLink href={boardHref({ ...query, club: null })} className={buttonClassName({ variant: "secondary", size: "sm" })}>
+            전체 구단 보기
+          </BoardLink>
         }
       />
     );
@@ -76,11 +92,13 @@ export function BoardEmpty({ query, search, onClearSearch, watchedCount, isGuest
 export function BoardBrowseLinks() {
   return (
     <nav aria-label="이적시장 둘러보기" className="flex flex-wrap gap-x-5 px-5 pt-6">
-      <Link href={ROUTES.transferClubs} prefetch={false} className={textLinkClassName()}>
+      <Link href={ROUTES.transferClubs} prefetch={false} className={textLinkClassName("relative")}>
         구단별 이적시장
+        <LinkPending />
       </Link>
-      <Link href={ROUTES.transferDays} prefetch={false} className={textLinkClassName()}>
+      <Link href={ROUTES.transferDays} prefetch={false} className={textLinkClassName("relative")}>
         날짜별 소식
+        <LinkPending />
       </Link>
     </nav>
   );

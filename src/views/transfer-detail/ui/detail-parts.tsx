@@ -16,7 +16,7 @@ import {
 } from "@/entities/transfer";
 import { ROUTES } from "@/shared/config";
 import { cn } from "@/shared/lib";
-import { Skeleton, chipClassName } from "@/shared/ui";
+import { LinkPending, Skeleton, chipClassName } from "@/shared/ui";
 import { WIDE_CARD, WIDE_CARD_TITLE } from "./detail-card";
 import { FeeCard } from "./fee-card";
 import { RouteHero } from "./route-hero";
@@ -142,10 +142,11 @@ export function ClubLinksNav({ clubs }: { clubs: TransferClub[] }) {
             <Link
               href={ROUTES.transferClub(club.code)}
               prefetch={false}
-              className={chipClassName(false, "inline-flex items-center gap-1.5 text-ink-secondary")}
+              className={chipClassName(false, "inline-flex min-h-11 items-center gap-1.5 text-ink-secondary md:min-h-0")}
             >
               <TransferCrest club={club} size={16} className="shrink-0" />
               {club.shortName} 이적시장
+              <LinkPending className="rounded-sm" />
             </Link>
           </li>
         ))}

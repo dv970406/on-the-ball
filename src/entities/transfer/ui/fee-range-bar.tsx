@@ -34,7 +34,7 @@ export function FeeRangeBar({ deal, className }: FeeRangeBarProps) {
           style={{ left: `${position}%` }}
         />
       </div>
-      <div aria-hidden className="mt-1.5 flex items-baseline justify-between text-[11px] text-ink-mute-2">
+      <div aria-hidden className="mt-1.5 flex items-baseline justify-between text-[11px] text-ink-mute md:text-ink-mute-2">
         <span className="font-mono tabular-nums">{lowText}</span>
         <span>보도 범위</span>
         <span className="font-mono tabular-nums">{highText}</span>

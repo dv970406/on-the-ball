@@ -67,7 +67,7 @@ export function BoardSearch({ value, onChange, ref, onFocus, className }: BoardS
           type="button"
           onClick={handleClear}
           aria-label="검색어 지우기"
-          className="hit-area grid size-7 flex-none place-items-center text-ink-mute"
+          className="hit-area grid size-7 flex-none place-items-center rounded-sm text-ink-mute transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
         >
           <Icon as={X} size={14} />
         </button>

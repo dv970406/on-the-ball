@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronLeft, Link2, MessageCircle, Share2 } from "lucide-react";
 import { ROUTES } from "@/shared/config";
+import { scrollScreenToTop } from "@/shared/lib";
 import { Icon, Sheet, SheetItem } from "@/shared/ui";
 import { useBackOrFallback } from "../model/use-back-or-fallback";
 import { useShareLink } from "../model/use-share-link";
@@ -65,21 +66,29 @@ export function SubHeader({ title, fallbackHref = ROUTES.transferList, shareable
           type="button"
           onClick={handleBack}
           aria-label="뒤로가기"
-          className="flex size-11 items-center justify-center rounded-full text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft"
+          className="flex size-11 items-center justify-center rounded-full text-ink transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
         >
           <Icon as={ChevronLeft} size={22} />
         </button>
 
         {/* 지금은 `section-title`과 같은 모양이지만 쓰지 않는다 — 섹션 제목이 아니라 크롬(도구 줄)의 화면 이름이라
             섹션 제목의 모양을 바꿀 때 함께 바뀌면 안 된다 */}
-        <div className="text-[15px] font-semibold tracking-[-0.3px] text-ink">{title}</div>
+        {/* 누르면 맨 위로 — 화면마다의 `<main>`이 스크롤해 iOS의 상태 표시줄 탭이 듣지 않는다. 터치·마우스의 지름길일 뿐이라
+            버튼으로 만들지 않는다(키보드는 Home 키가 있고, 화면 이름이 버튼으로 읽히면 무엇을 하는지 알 수 없다).
+            가운데 빈 자리까지 받도록 남는 폭을 채운다 */}
+        <div
+          onClick={scrollScreenToTop}
+          className="min-w-0 flex-1 truncate py-2.5 text-[15px] font-semibold tracking-[-0.3px] text-ink"
+        >
+          {title}
+        </div>
 
         {shareable && (
           <button
             type="button"
             onClick={handleShare}
             aria-label="공유"
-            className="ml-auto flex size-11 items-center justify-center rounded-full text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft"
+            className="ml-auto flex size-11 items-center justify-center rounded-full text-ink transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
           >
             <Icon as={Share2} size={18} />
           </button>

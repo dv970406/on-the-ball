@@ -13,8 +13,10 @@ export { isPlainClick } from "./plain-click";
 export { serverToClientTime, serverUpdatedAt } from "./server-clock";
 export { useFocusTrap } from "./use-focus-trap";
 // 코드로 굴리는 스크롤의 behavior(동작 줄이기면 즉시) — 브라우저에서만 부른다
-export { preferredScrollBehavior } from "./scroll-behavior";
+export { preferredScrollBehavior, scrollScreenToTop } from "./scroll-behavior";
 export { useToast, useToastStore } from "./toast-store";
+// 연결이 끊기고 돌아오는 순간을 토스트로 알린다 — 루트가 한 번만 마운트한다(사유는 그 파일 주석)
+export { useOfflineNotice } from "./offline-notice";
 // 분석 이벤트 — 이름·파라미터의 단일 소스(`AnalyticsEvents`)와 보내는 함수. 측정 ID가 없으면 아무것도 하지 않는다
 export { track } from "./analytics";
 export { parsePostId } from "./post-id";

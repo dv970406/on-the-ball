@@ -20,7 +20,7 @@ export function chipClassName(selected: boolean, className?: string) {
     "transition-[background-color,border-color] duration-150 ease-otb",
     selected
       ? "border-ink bg-ink text-white"
-      : "border-hairline bg-canvas text-ink-mute active:bg-canvas-soft",
+      : "border-hairline bg-canvas text-ink-mute active:bg-ink/[0.08]",
     className,
   );
 }

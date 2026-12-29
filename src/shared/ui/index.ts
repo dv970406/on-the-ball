@@ -14,6 +14,8 @@ export { TextField } from "./text-field";
 // 칩 외형 — 이동(링크 앵커)에 입힐 수 있게 클래스 함수로만 둔다(buttonClassName과 같은 이유)
 export { chipClassName } from "./chip-class";
 export { textLinkClassName } from "./text-link-class";
+// 링크를 눌러 다음 화면을 기다리는 동안의 표시 — `<Link>`의 자손으로 둔다(사유는 link-pending.tsx 주석)
+export { LinkPending } from "./link-pending";
 // 오버레이 2종 + 로그인 안내
 // 닫기 수단은 스크림 탭·Escape·그래버(탭·스와이프) — 별도 "닫기" 행을 두지 않는다.
 // 그래버가 `button aria-label="닫기"`를 겸하는 이유는 sheet.tsx 주석에 있다(스크린리더 탈출구).

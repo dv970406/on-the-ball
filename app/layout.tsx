@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   // (갈리면 그 자리만 옛 톤으로 남는다).
   description: "유럽 5대 리그 이적 소식을 한곳에서",
   /**
+   * 전화번호 자동 링크를 끈다(iOS 사파리). 사파리가 숫자열을 `tel:` 링크로 **DOM을 바꿔** 넣어 하이드레이션이 깨진다
+   * (개인정보처리방침의 연락처에서 React #418 — 실측). 전화를 걸게 하려는 번호는 그 자리에 직접 `tel:` 링크를 둔다.
+   */
+  formatDetection: { telephone: false },
+  /**
    * 색인 지시 — 기본값(index, follow)에 미리보기 상한을 연다.
    *
    * `max-image-preview:large`가 없으면 구글이 검색 결과·Discover에 **작은 썸네일만** 쓴다
@@ -86,7 +91,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             ⚠ 데스크톱 상단 바(`TopBar`)는 프레임의 **첫 자식**이다 — `lg`부터만 보이고(CSS로 숨김) 앱바·하단
               탭바를 대신한다. 프레임 안에 두어야 시트·다이얼로그의 스크림(`absolute inset-0`)이 그 바까지 덮는다.
           */}
-          <div className="relative mx-auto flex h-dvh max-w-[430px] flex-col overflow-hidden bg-canvas sm:border-x sm:border-hairline-cool md:max-w-none md:border-x-0">
+          {/*
+            ⚠ 좌우 safe-area — 휴대폰을 가로로 돌리면 노치·둥근 모서리 쪽으로 내용이 들어간다(`viewportFit: cover`).
+              세로에서는 0이라 아무것도 바꾸지 않는다. 위아래는 각 바(헤더·탭바·하단 띠)가 받는다.
+          */}
+          <div className="relative mx-auto flex h-dvh max-w-[430px] flex-col overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:border-x sm:border-hairline-cool md:max-w-none md:border-x-0">
             <TopBar />
             {children}
           </div>

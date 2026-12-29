@@ -1,4 +1,5 @@
 import { env } from "@/shared/config";
+import { cn } from "@/shared/lib/cn";
 import { Crest } from "@/shared/ui";
 import type { TransferClub } from "../model/types";
 
@@ -15,6 +16,13 @@ const CREST_DIR = "/crests";
  * 파일을 나중에 넣어도 한 번 404를 받은 브라우저는 옛 404를 쓰고 모노그램을 그렸다(`next.config.ts`의 `crestVersion`).
  */
 const CREST_QUERY = env.crestVersion ? `?v=${env.crestVersion}` : "";
+
+/**
+ * 그림이 흰색이라 흰 바탕에서 보이지 않는 엠블럼 — 잉크 판 위에 그린다(768px 미만). 판은 엠블럼의 일부(콘텐츠)이지 크롬이 아니다.
+ * ⚠ 흰 바탕에 놓아 윤곽이 사라지는 것만 적는다 — 흰 면이 있어도 테두리·색이 형태를 지면 대상이 아니다.
+ */
+const WHITE_CRESTS: ReadonlySet<string> = new Set(["juventus"]);
+const WHITE_CREST_PLATE = "max-md:rounded-[3px] max-md:bg-ink";
 
 interface TransferCrestProps {
   /** `null`이면 방향을 못 읽은 자리다 — 라벨 `—`인 모노그램을 그린다 */
@@ -38,7 +46,7 @@ export function TransferCrest({ club, size, priority, className }: TransferCrest
       label={club.shortName}
       size={size}
       priority={priority}
-      className={className}
+      className={cn(WHITE_CRESTS.has(club.code) && WHITE_CREST_PLATE, className)}
     />
   );
 }

@@ -9,7 +9,8 @@ import { cn } from "@/shared/lib/cn";
 const BUTTON_VARIANT = {
   primary: "bg-primary text-on-primary active:bg-primary-deep",
   dark: "bg-ink text-white active:bg-[#2a2a2a]",
-  secondary: "border-hairline-strong bg-canvas text-ink",
+  // 누름 색은 잉크를 얹는다 — 흰 바탕의 `canvas-soft`(#fafafa)는 2% 차이라 누른 것이 보이지 않았다(실측)
+  secondary: "border-hairline-strong bg-canvas text-ink active:bg-ink/[0.08]",
 } as const;
 
 export interface ButtonStyle {
@@ -31,7 +32,9 @@ export function buttonClassName({
 }: ButtonStyle = {}) {
   return cn(
     "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-transparent font-medium leading-none transition-colors duration-150 ease-otb",
-    size === "sm" ? "px-3 py-2 text-[13px]" : "px-[18px] py-3.5 text-[15px]",
+    // sm은 겉 높이가 44px에 못 미친다 — 보이는 크기는 두고 누르는 영역만 넓힌다(`hit-area` — `position: relative`를 함께 준다.
+    // 그래서 sm 버튼에 다른 position 유틸을 얹지 않는다. 그런 자리는 감싸는 요소에 위치를 준다)
+    size === "sm" ? "hit-area px-3 py-2 text-[13px]" : "px-[18px] py-3.5 text-[15px]",
     BUTTON_VARIANT[variant],
     block && "w-full",
     disabled && "pointer-events-none opacity-40",

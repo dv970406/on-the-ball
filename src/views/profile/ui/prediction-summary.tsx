@@ -6,6 +6,7 @@ import { ROUTES } from "@/shared/config";
 import { formatCount } from "@/shared/lib";
 import { EmptyState, Icon, Skeleton, StaleBanner, buttonClassName } from "@/shared/ui";
 import { useMyScoreQuery } from "@/entities/prediction";
+import { EmptyNote } from "./empty-note";
 import { MyPredictions } from "./my-predictions";
 import { ProfileSection } from "./profile-section";
 
@@ -43,7 +44,7 @@ export function PredictionSummary({ userId }: PredictionSummaryProps) {
       )}
 
       {score.data === null && (
-        <p className="mt-4 text-[13px] leading-[1.6] text-ink-mute-2">아직 채점된 예측이 없어요.</p>
+        <EmptyNote className="min-h-[62px]">아직 채점된 예측이 없어요.</EmptyNote>
       )}
 
       {score.data && (

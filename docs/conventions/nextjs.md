@@ -26,6 +26,14 @@
     서버 첫 렌더에서도 값이 있고, 라우트가 정적이 되면 빌드가 실패한다(조용히 CSR로 떨어지지 않는다).
     `scripts/check-conventions.mjs`의 `SEARCH_PARAMS_ALLOWED`에 사유와 함께 적는다. 같은 화면의 **고른 항목**(상세 경로·`?deal=` —
     `board.md` 2분할 절)도 같은 훅이 읽는다(경로는 `usePathname`) — 주소를 읽는 자리를 하나로 둔다.
+  - **화면 안의 탭·구역도 같은 조건으로 주소에 싣는다**(딜 상세의 `?tab=` — `useDetailTab`, 구단 화면의 `?side=` — `useClubSide`).
+    딜을 열었다 돌아오거나 새로 고쳐도 보던 탭이 남아야 하는 자리다. 읽기는 `useSearchParams`, 바꾸기는 **`replaceAddress`**(`@/shared/lib` — `history.replaceState`를 직접 부르지 않는다. `reuse.md`)다 —
+    탭 전환이 기록을 쌓으면 뒤로 가기가 탭을 하나씩 되짚고, `router.replace`는 동적 라우트라 누를 때마다 서버를 왕복한다.
+    서버 page가 prop으로 내리지 않는다(뒤로 가기가 되살린 페이로드의 값은 처음 들어올 때의 것이다). 기본값은 주소에 적지 않고,
+    canonical은 쿼리 없는 주소로 둔다. 공유 주소에 실을지는 `reuse.md`의 `SubHeader` 절이 정한다.
+- **화면 안의 앵커 이동(목차)은 브라우저의 기본 이동에 맡기지 않는다** — 기본 이동이 만든 기록 칸은 `history.state`가 비어, 그 칸으로
+  돌아올 때 Next 라우터가 무시한다(주소만 바뀌고 화면은 그대로인 헛걸음). `replaceAddress`로 해시만 바꾸고 `scrollIntoView` +
+  제목 포커스로 옮긴다(선례 `views/privacy`의 `PrivacyToc`). 앵커(`href="#…"`)는 그대로 둔다 — 새 탭 열기와 해시로 바로 들어온 진입이 쓴다.
 - 로그인 후 복귀 경로(`?next=`)는 **`safeNextPath`로만 검증한다**(`@/shared/config`). 직접 문자열 검사를 짜지 말 것 — 뚫린 사례는 `reuse.md`의 그 항목에.
   - 복귀 경로는 **`signInWithNext`·`withNext`로만 만든다** — 실을 때 OAuth 복귀 파라미터(`code`·`error`·`error_code`·`error_description`·`state`)를 걷는다. 복귀 화면(`/sign-in`·`/profile`)에서 비로그인이 관심 담기·로그인을 누르면 그 값이 `next`에 감싸여 `seo.md` 분석 절의 `code` 걷어내기를 피해 가고, 로그인 뒤 끝난 복귀를 다시 읽는다. `safeNextPath`는 검증(origin) 뒤 같은 판정으로 한 번 더 걷는다 — 손으로 만든 `next`도 그 값을 싣고 돌아오지 못한다.
 
@@ -77,7 +85,7 @@
   일어난다) 화면이 정상적으로 그려지고, 교환이 끝나면 그때 목적지로 보낸다. 이 순서에 기대는
   구조이므로 가드에 `/sign-in` 예외를 파 넣지 않는다.
 - ⚠ 복귀 화면은 **세 가지를 모두** 처리해야 한다 — `?code=` 동안의 대기 표시, 교환이 끝나지
-  않을 때의 **상한**(supabase는 교환에 실패해도 조용히 빠져나간다), 프로바이더가 돌려준
+  않을 때의 **상한**(supabase는 교환에 실패해도 조용히 빠져나간다 — 교환이 끝난 실패는 세션이 `guest`로 확정되는 것으로 알고 곧바로 표시한다. 상한은 응답이 끝내 오지 않을 때의 것이다), 프로바이더가 돌려준
   `?error=`·`error_description=`(사용자가 동의를 취소한 경우가 여기로 온다).
 - ⚠ **복귀 지점은 `/sign-in` 하나가 아니다.** 계정 연결(`linkIdentity`)이 `/profile`로 돌아오므로
   그 화면도 같은 규약을 진다 — 실제로 빠뜨려서 **동의를 취소하면 화면이 아무 말도 하지 않았다.**

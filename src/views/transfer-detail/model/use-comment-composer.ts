@@ -11,9 +11,9 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { hasVisibleChar, preferredScrollBehavior, useDuplicateGuard, useToast } from "@/shared/lib";
+import { hasVisibleChar, useDuplicateGuard, useToast } from "@/shared/lib";
 import type { Comment } from "@/entities/comment";
-import { isReplyTargetMissing, useWriteComment, validateComment } from "@/features/write-comment";
+import { commentLengthNotice, isReplyTargetMissing, useWriteComment, validateComment } from "@/features/write-comment";
 
 /** 답글 대상 — 입력칸의 자리와 placeholder(`{닉네임}님에게 답글`)를 정한다 */
 interface ReplyTarget {
@@ -61,17 +61,20 @@ const REVEAL_TOP_CLEARANCE = 16;
  *   `overflow-hidden`이라 한 번 밀리면 사용자가 되돌릴 수 없다(`useFocusTrap`의 `preventScroll`과 같은 사고).
  * ⚠ 이걸 안 하면 답글이 몇 개만 달려도 칸이 화면 아래에서 열려 아무 일도 없어 보이고, 첫 글자를 치는
  *   순간 브라우저가 캐럿을 보이려고 영역을 크게 튕긴다(QA 실측 292px).
+ * ⚠ **부드럽게 굴리지 않고, 포커스보다 먼저 부른다.** 굴리는 동안 칸이 아직 화면 밖이면 WebKit이 포커스 받은 칸을 스스로 가운데로
+ *   끌어와 필요한 만큼보다 훨씬 크게 튄다(실측 273px). 먼저 필요한 만큼만 들여놓으면 끌어올 것이 없다.
+ * 위쪽 여백에는 위에 붙는 탭 줄의 몫(`<main>`의 `scroll-padding-top`)을 더한다 — 줄이 붙지 않는 폭에서는 0이다.
  */
 function revealInScroller(el: HTMLElement) {
   const scroller = el.closest("main");
   if (!scroller) return;
   const box = el.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
-  const behavior = preferredScrollBehavior();
+  const stickyTop = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
   const overflowBottom = box.bottom - (view.bottom - REVEAL_BOTTOM_CLEARANCE);
-  const overflowTop = view.top + REVEAL_TOP_CLEARANCE - box.top;
-  if (overflowBottom > 0) scroller.scrollBy({ top: overflowBottom, behavior });
-  else if (overflowTop > 0) scroller.scrollBy({ top: -overflowTop, behavior });
+  const overflowTop = view.top + stickyTop + REVEAL_TOP_CLEARANCE - box.top;
+  if (overflowBottom > 0) scroller.scrollTop += overflowBottom;
+  else if (overflowTop > 0) scroller.scrollTop -= overflowTop;
 }
 
 /**
@@ -117,6 +120,13 @@ export function useCommentComposer(
     replyToRef.current = replyTo;
   }, [content, replyTo]);
 
+  /**
+   * 보내지 않고 자리를 옮긴 답글의 초안(댓글 id → 쓰던 글). 칸이 한 벌이라 다른 댓글의 `답글`을 누르면 입력값이 갈아 끼워진다 —
+   * 적어 두지 않으면 쓰던 글이 말없이 사라진다. 같은 댓글의 `답글`을 다시 누르면 되살린다.
+   * 버리는 것은 `취소`·Esc뿐이다 — 안드로이드의 뒤로 가기·탭 전환으로 닫힌 칸의 글도 여기 남는다. 화면을 떠나면 함께 사라진다(저장하지 않는다).
+   */
+  const draftsRef = useRef(new Map<number, string>());
+
   const guard = useDuplicateGuard(writeComment);
 
   // 사용자가 연 답글 칸 — 바로 쓸 수 있게 포커스를 옮기고, 화면 밖이면 스크롤 영역만 굴린다.
@@ -126,8 +136,10 @@ export function useCommentComposer(
     revealRef.current = false;
     const input = inputRef.current;
     if (!input) return;
-    input.focus({ preventScroll: true });
     revealInScroller(input.form ?? input);
+    input.focus({ preventScroll: true });
+    // 초안을 되살린 칸은 이어서 쓸 자리에 커서를 둔다
+    input.setSelectionRange(input.value.length, input.value.length);
   }, [replyTo]);
 
   /** 입력 흔적을 지운다 — 뮤테이션 에러는 **진행 중이 아닐 때만** 초기화한다(아래 ⚠) */
@@ -154,6 +166,14 @@ export function useCommentComposer(
     if (!active || active === document.body) fallbackFocusRef?.current?.focus({ preventScroll: true });
   };
 
+  /** 열린 답글 칸의 글을 적어 둔다 — 빈 칸이면 적어 둔 것도 지운다(사용자가 지운 글을 되살리지 않는다) */
+  const stashDraft = () => {
+    if (!replyTo) return;
+    if (hasVisibleChar(content)) draftsRef.current.set(replyTo.commentId, content);
+    else draftsRef.current.delete(replyTo.commentId);
+  };
+
+  /** `취소`·Esc — 쓰던 글을 버리고 닫는다(열 때 초안을 꺼내 갔으므로 남은 초안은 없다) */
   const closeReply = () => {
     clearDraft();
     setReplyTo(null);
@@ -161,15 +181,18 @@ export function useCommentComposer(
   };
 
   /**
-   * `답글` 버튼 — 같은 댓글이면 닫고(다시 탭하면 닫힘), 다른 댓글이면 그리로 옮긴다.
+   * `답글` 버튼 — 같은 댓글이면 닫고(다시 탭하면 닫힘), 다른 댓글이면 그리로 옮긴다. 어느 쪽이든 쓰던 글은 초안으로 남는다.
    * `trigger`는 누른 버튼이다(닫힐 때 포커스를 돌려받는다).
    */
   const openReply = (target: ReplyTarget, trigger: HTMLElement | null) => {
+    stashDraft();
     if (replyTo?.commentId === target.commentId) {
       closeReply();
       return;
     }
     clearDraft();
+    setContent(draftsRef.current.get(target.commentId) ?? "");
+    draftsRef.current.delete(target.commentId);
     triggerRef.current = trigger;
     revealRef.current = true;
     setReplyTo(target);
@@ -250,7 +273,14 @@ export function useCommentComposer(
           // 그 사이 사용자가 새로 입력했거나 다른 답글 칸을 열었다면 덮지 않는다 — 둘을 같은 기준으로.
           // ⚠ 판정을 setState 업데이터 안에서 하지 않는다 — 업데이터는 순수해야 하고 StrictMode에서
           //   두 번 불릴 수 있다 → ref로 읽는다.
-          if (contentRef.current !== "" || replyToRef.current !== null) {
+          const openId = replyToRef.current?.commentId ?? null;
+          const targetId = target?.commentId ?? null;
+          const sameField = openId === targetId;
+          if (contentRef.current !== "" || (openId !== null && !sameField)) {
+            // 보내지 못한 답글은 초안으로 남긴다 — 그 댓글의 `답글`을 다시 누르면 되살아난다(그 사이 새로 쓴 초안은 덮지 않는다)
+            if (targetId !== null && !sameField && !draftsRef.current.has(targetId)) {
+              draftsRef.current.set(targetId, trimmed);
+            }
             // ⚠ 실패 문구를 지금 열린 칸에 남기지 않는다 — 다른 댓글의 칸 아래에 붙으면 그 칸이 실패한
             //   것처럼 읽힌다. 실패는 훅의 토스트가 이미 알렸다.
             writeComment.reset();
@@ -332,6 +362,8 @@ export function useCommentComposer(
       },
       /** 입력칸 아래 문구 — 로컬 검증 문구 ?? 서버 에러 문구. `id`는 위 `aria-describedby`가 가리킨다 */
       message: shownError ? { id: errorId, text: shownError } : null,
+      /** 한도에 가까워졌을 때의 글자 수 — 멀면 `null`이라 그리지 않는다(판정은 `commentLengthNotice`) */
+      length: commentLengthNotice(content),
       /**
        * 빈 값이면 `등록`이 꺼진다. isPending은 무효화 리페치가 끝날 때까지 유지된다.
        * ⚠ 여기서 보는 것은 **버튼을 켤지**뿐이다 — 제출 가능 여부의 판정은 `validateComment`가 갖는다.

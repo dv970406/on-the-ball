@@ -17,7 +17,7 @@ export function TransferBoardSkeleton() {
       </div>
 
       {/* 머리의 소식 — 캡션 + 272px 카드 */}
-      <div className="px-5 pb-2.5 pt-4">
+      <div className="px-5 pb-3 pt-3.5 md:pb-2.5 md:pt-4">
         <Skeleton className="h-[22px] w-28" />
       </div>
       <div className="flex gap-2.5 overflow-hidden px-5 pb-1">

@@ -8,7 +8,7 @@ import { ROUTES } from "@/shared/config";
 
 /**
  * 루트 세그먼트 에러 바운더리 — 모든 화면(이적시장·프로필·인증)의 렌더 오류를 받는다.
- * 이 바운더리가 뜨면 화면 셸까지 대체되므로 탈출 경로로 "홈으로"를 함께 둔다.
+ * 이 바운더리가 뜨면 화면 셸까지 대체되므로 탈출 경로로 목록 링크를 함께 둔다.
  * (루트 layout 자체의 오류는 이 파일이 아니라 global-error.tsx가 담당)
  */
 export default function AppError({
@@ -24,14 +24,14 @@ export default function AppError({
   }, [error]);
 
   return (
-    // main·h1을 직접 둔다 — 이 바운더리가 뜨면 화면 셸까지 대체되어
-    // 문서에 랜드마크도 heading도 남지 않는다(EmptyState의 title은 <p>다).
+    // main을 직접 두고 제목은 h1로 그린다(`titleAs`) — 이 바운더리가 뜨면 화면 셸까지 대체되어
+    // 문서에 랜드마크도 heading도 남지 않는다(EmptyState의 title은 기본이 <p>다).
     <main className="flex min-h-0 flex-1 items-center justify-center bg-canvas">
-      <h1 className="sr-only">화면을 표시하지 못했어요</h1>
       <EmptyState
         icon={CircleAlert}
         title="화면을 표시하지 못했어요"
-        description="일시적인 문제일 수 있어요. 다시 시도해 주세요."
+        titleAs="h1"
+        description="잠깐 생긴 문제일 수 있어요. 다시 시도해도 그대로면 이적시장으로 돌아가 주세요."
         action={
           <div className="flex items-center gap-2">
             <Button variant="dark" size="sm" onClick={() => retry()}>
@@ -41,7 +41,7 @@ export default function AppError({
               href={ROUTES.transferList}
               className={buttonClassName({ variant: "secondary", size: "sm" })}
             >
-              홈으로
+              이적시장으로
             </Link>
           </div>
         }

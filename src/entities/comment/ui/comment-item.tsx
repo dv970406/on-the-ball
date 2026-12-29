@@ -56,7 +56,7 @@ export function CommentItem({ comment, reply, isMine, nowMs, actions, children }
           )}
           <time
             dateTime={comment.createdAt}
-            className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-ink-mute-2"
+            className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-ink-mute md:text-ink-mute-2"
           >
             {formatRelativeTime(comment.createdAt, nowMs)}
           </time>

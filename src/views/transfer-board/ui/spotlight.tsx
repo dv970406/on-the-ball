@@ -7,7 +7,7 @@ import type { BoardSpotlight } from "../model/use-transfer-board";
 import { BoardLink } from "./board-link";
 
 /** 곁 링크·버튼의 모양 — 글자 링크(누르는 영역은 `hit-area`가 44px로 넓힌다) */
-const SIDE_ACTION = "hit-area shrink-0 whitespace-nowrap text-[12px] font-medium text-ink-mute transition-colors duration-150 ease-otb hover:text-ink";
+const SIDE_ACTION = "hit-area shrink-0 whitespace-nowrap text-[12px] font-medium text-ink-mute transition-colors duration-150 ease-otb hover:text-ink active:text-ink";
 
 interface SpotlightProps {
   /** 비어 있으면 호출부가 구역 자체를 그리지 않는다 */
@@ -41,8 +41,9 @@ interface SpotlightProps {
 export function Spotlight({ spotlight, nowMs, selectedId, query, watchedCount, isGuest, onSignInRequired }: SpotlightProps) {
   const { mine, entries } = spotlight;
   return (
-    <section aria-labelledby="tm-spotlight-title" className="pt-4 lg:pt-3.5">
-      <div className="flex items-baseline gap-2 px-5 pb-2.5">
+    <section aria-labelledby="tm-spotlight-title" className="pt-3.5 md:pt-4 lg:pt-3.5">
+      {/* 아래 여백 12px(768px 미만) — 곁 링크의 누르는 영역(44px)이 다음 줄의 카드에 가리지 않는 간격이다 */}
+      <div className="flex items-baseline gap-2 px-5 pb-3 md:pb-2.5">
         <h2 id="tm-spotlight-title" className="shrink-0 text-[15px] font-medium tracking-[-0.3px] text-ink">
           {mine ? "내 소식" : "지금 주목할 소식"}
         </h2>

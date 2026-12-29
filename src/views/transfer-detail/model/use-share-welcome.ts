@@ -45,7 +45,7 @@ function documentUrl(): URL {
  * - 문서를 연 경로가 **이 딜의 상세**여야 한다 — 딜 A의 공유 링크로 들어와 앱 안에서 딜 B로 가면 B에서는 뜨지 않는다.
  * ⚠ 브라우저에서만 불린다 — 서버·하이드레이션 렌더는 아래 서버 스냅샷(`false`)을 쓰고, 이 값은 하이드레이션이 끝난 뒤에야
  *   읽힌다. 그래서 서버 HTML에는 안내가 없고 하이드레이션이 갈리지 않는다.
- * ⚠ `useSearchParams`를 쓰지 않는다 — 이 화면의 프리렌더가 CSR로 떨어진다(`nextjs.md`). 주소의 UTM은 지우지 않는다 —
+ * ⚠ `useSearchParams`를 쓰지 않는다 — 문서를 연 주소가 아니라 **지금 주소**를 준다(위 `documentUrl`의 사유). 주소의 UTM은 지우지 않는다 —
  *   GA4가 그 주소로 공유 유입을 센다.
  */
 function readArrival(dealId: number): boolean {

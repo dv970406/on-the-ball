@@ -98,3 +98,11 @@ export function dealMatchesSearch(deal: SearchableDeal, search: string): boolean
   const stem = needle.slice(0, -1);
   return (NEXT_JAMO[needle.slice(-1)] ?? []).some((next) => haystack.includes(stem + next));
 }
+
+/**
+ * 구단이 검색어에 맞는가 — 보드 검색과 **같은 판정**이다(약칭·정식명·다른 표기, 치는 도중의 한글). 구단 하나만 걸린 딜로 넘겨
+ * 별칭 표와 한글 조합 규칙을 두 벌로 두지 않는다. `search`는 `searchTerm`이 다듬은 값이다.
+ */
+export function clubMatchesSearch(club: NonNullable<SearchableDeal["fromClub"]>, search: string): boolean {
+  return dealMatchesSearch({ player: "", playerKo: null, fromClub: club, toClub: null, suitors: [], loanClub: null }, search);
+}

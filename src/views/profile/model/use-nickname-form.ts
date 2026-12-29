@@ -51,7 +51,7 @@ export function useNicknameForm(
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
     setValue(e.target.value);
     setError(undefined);
-    // ⚠ 뮤테이션 에러는 다음 mutate까지 남는다 — "이미 사용 중인 값이에요."가
+    // ⚠ 뮤테이션 에러는 다음 mutate까지 남는다 — "이미 다른 사람이 쓰고 있는 닉네임이에요."가
     //   전혀 다른 닉네임을 입력하는 동안 계속 빨갛게 떠 있었다.
     if (updateNickname.error) updateNickname.reset();
   };

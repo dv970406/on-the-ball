@@ -1,10 +1,13 @@
 "use client";
 
 import { useRef } from "react";
-import { Plus } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Plus } from "lucide-react";
 import { TransferCrest, useFollowedClubsQuery } from "@/entities/transfer";
 import { useToggleClubFollow } from "@/features/follow-club";
-import { Button, EmptyState, Icon, Skeleton, StaleBanner, buttonClassName } from "@/shared/ui";
+import { ROUTES } from "@/shared/config";
+import { Button, EmptyState, Icon, LinkPending, Skeleton, StaleBanner, buttonClassName } from "@/shared/ui";
+import { EmptyNote } from "./empty-note";
 import { ProfileSection } from "./profile-section";
 
 interface FollowedClubsProps {
@@ -46,7 +49,13 @@ export function FollowedClubs({ userId, onOpenPicker }: FollowedClubsProps) {
       title="응원 구단"
       description="고른 구단은 이적시장의 구단 필터 맨 앞에 놓여요."
     >
-      {follows.isPending && <Skeleton className="mt-4 h-12 w-full" />}
+      {/* 한 줄 + `구단 고르기`의 치수다 — 고른 구단이 없거나 하나면 내용이 와도 아래가 밀리지 않는다 */}
+      {follows.isPending && (
+        <>
+          <Skeleton className="mt-4 h-[57px] w-full" />
+          <Skeleton className="mt-4 h-[45px] w-full" />
+        </>
+      )}
 
       {/* 보여줄 데이터가 없을 때만 전체 대체한다(data-and-state.md) */}
       {follows.error && !follows.data && (
@@ -65,7 +74,7 @@ export function FollowedClubs({ userId, onOpenPicker }: FollowedClubsProps) {
       )}
 
       {follows.data && follows.data.length === 0 && (
-        <p className="mt-4 text-[13px] leading-[1.6] text-ink-mute-2">아직 고른 구단이 없어요.</p>
+        <EmptyNote className="min-h-[57px]">아직 고른 구단이 없어요.</EmptyNote>
       )}
 
       {follows.data && follows.data.length > 0 && (
@@ -73,14 +82,23 @@ export function FollowedClubs({ userId, onOpenPicker }: FollowedClubsProps) {
           {follows.data.map((club) => (
             <li
               key={club.code}
-              className="flex items-center gap-3 rounded-sm border border-hairline-cool px-4 py-3"
+              className="flex items-stretch rounded-sm border border-hairline-cool"
             >
-              <TransferCrest club={club} size={24} className="shrink-0" />
-              <span className="min-w-0 truncate text-[14px] font-medium text-ink">{club.name}</span>
+              {/* 이름 쪽은 그 구단의 영입·방출 화면으로 간다 — `빼기`는 링크 밖이다(앵커 안에 버튼을 넣지 않는다) */}
+              <Link
+                href={ROUTES.transferClub(club.code)}
+                prefetch={false}
+                className="relative flex min-h-[55px] min-w-0 flex-1 items-center gap-3 rounded-l-sm pl-4 pr-3 transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
+              >
+                <TransferCrest club={club} size={24} className="shrink-0" />
+                <span className="min-w-0 truncate text-[14px] font-medium text-ink">{club.name}</span>
+                <Icon as={ChevronRight} size={16} className="shrink-0 text-ink-mute" />
+                <LinkPending className="rounded-l-sm rounded-r-none" />
+              </Link>
               <Button
                 variant="secondary"
                 size="sm"
-                className="ml-auto shrink-0"
+                className="mr-4 shrink-0 self-center"
                 onClick={(e) => {
                   // `userId`가 없으면 이 줄 자체가 그려지지 않는다(조회가 닫혀 있다) — 타입만 좁힌다
                   if (!userId || justRemoved(e.timeStamp)) return;

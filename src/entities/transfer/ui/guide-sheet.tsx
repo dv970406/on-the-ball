@@ -73,7 +73,7 @@ export function GuideButton({ onClick, className }: GuideButtonProps) {
     <button
       type="button"
       onClick={onClick}
-      className={cn("hit-area inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-ink-mute", className)}
+      className={cn("hit-area inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-ink-mute transition-colors duration-150 ease-otb active:text-ink", className)}
     >
       <Icon as={CircleHelp} size={14} aria-hidden />
       읽는 법
@@ -81,7 +81,37 @@ export function GuideButton({ onClick, className }: GuideButtonProps) {
   );
 }
 
+/** 출처 공신력 범례 — 놓이는 자리가 여는 화면마다 달라(`GuideSheet`의 `lead`) 따로 둔다 */
+function CredibilityGuide() {
+  return (
+    <>
+      <h3 className="mt-5 text-[13px] font-medium text-ink">출처 공신력</h3>
+      <ul className="mt-2.5 flex flex-col gap-3">
+        <GuideRow mark={<CredibilityMark value={{ kind: "medal" }} />} markClassName="">
+          오피셜에 가까울 만큼 믿을 만한 매체예요.
+        </GuideRow>
+        {/* 달 다섯은 표지 칸(72px)보다 넓다 — 칸에 넣으면 설명 글을 침범하므로 글 위에 한 줄로 세운다 */}
+        <li>
+          <span className="flex items-center gap-1.5">
+            {/* 낮은 쪽부터 — 달이 차오르는 방향으로 읽힌다 */}
+            {MOON_LEVELS.map((level) => (
+              <CredibilityMark key={level} value={{ kind: "moon", level }} />
+            ))}
+          </span>
+          <p className="mt-1.5 text-[13px] leading-[1.5] text-ink-secondary">
+            달이 찰수록 믿을 만한 기자·매체예요. 같은 기자라도 잘 아는 구단·리그의 딜에서는 더 높게 매겨요. 표시가 없으면 아직 평가하지 않은 출처예요.
+          </p>
+        </li>
+      </ul>
+    </>
+  );
+}
+
 interface GuideSheetProps {
+  /**
+   * 맨 앞에 세울 범례 — 여는 자리에서 궁금한 것이 먼저다. 보드는 목록의 뱃지(단계), 딜 상세는 타임라인의 달 표시(출처 공신력) 옆에서 연다.
+   */
+  lead?: "stage" | "credibility";
   open: boolean;
   onClose: () => void;
 }
@@ -94,7 +124,7 @@ interface GuideSheetProps {
  * ⚠ 시트 안에 시트·다이얼로그를 겹치지 않는다(`useFocusTrap`이 이중이 된다) — 읽기만 하는 한 장이다.
  * ⚠ 스크롤 영역(`<main>`) 밖에 렌더한다(`Sheet`가 `absolute`다 — 안에 두면 스크롤한 만큼 화면 밖에 뜬다).
  */
-export function GuideSheet({ open, onClose }: GuideSheetProps) {
+export function GuideSheet({ lead = "stage", open, onClose }: GuideSheetProps) {
   return (
     <Sheet open={open} onClose={onClose} label="이적 소식 읽는 법">
       <div className="px-5 pb-4">
@@ -102,6 +132,8 @@ export function GuideSheet({ open, onClose }: GuideSheetProps) {
         <p className="mt-1.5 text-[13px] leading-[1.5] text-ink-mute">
           여러 기자와 매체의 보도를 모아 딜마다 단계를 정해요. 오피셜 말고는 모두 보도를 기준으로 한 것이라 바뀔 수 있어요.
         </p>
+
+        {lead === "credibility" && <CredibilityGuide />}
 
         <h3 className="mt-5 text-[13px] font-medium text-ink">단계</h3>
         <ul className="mt-2.5 flex flex-col gap-3">
@@ -133,21 +165,7 @@ export function GuideSheet({ open, onClose }: GuideSheetProps) {
           ))}
         </ul>
 
-        <h3 className="mt-5 text-[13px] font-medium text-ink">출처 공신력</h3>
-        <ul className="mt-2.5 flex flex-col gap-3">
-          <GuideRow mark={<CredibilityMark value={{ kind: "medal" }} />} markClassName="">
-            오피셜에 가까울 만큼 믿을 만한 매체예요.
-          </GuideRow>
-          <GuideRow
-            mark={
-              // 낮은 쪽부터 — 달이 차오르는 방향으로 읽힌다
-              MOON_LEVELS.map((level) => <CredibilityMark key={level} value={{ kind: "moon", level }} />)
-            }
-            markClassName="items-center"
-          >
-            달이 찰수록 믿을 만한 기자·매체예요. 같은 기자라도 잘 아는 구단·리그의 딜에서는 더 높게 매겨요. 표시가 없으면 아직 평가하지 않은 출처예요.
-          </GuideRow>
-        </ul>
+        {lead === "stage" && <CredibilityGuide />}
       </div>
     </Sheet>
   );

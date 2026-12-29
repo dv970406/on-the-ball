@@ -36,7 +36,8 @@ export function BoardHeader({ label, countdown, nowMs, serverNowMs, guide }: Boa
           <WindowCountdownText countdown={countdown} nowMs={nowMs} serverNowMs={serverNowMs} />
         </p>
       </div>
-      {guide && <div className="lg:hidden">{guide}</div>}
+      {/* 6px 올려 둔다(768px 미만) — "읽는 법"의 누르는 영역(44px)이 바로 아래 소식의 곁 링크와 겹치지 않게 */}
+      {guide && <div className="mb-1.5 md:mb-0 lg:hidden">{guide}</div>}
     </div>
   );
 }

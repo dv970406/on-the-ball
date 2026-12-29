@@ -4,7 +4,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { ROUTES, trackedTransferWindow } from "@/shared/config";
 import { cn, formatCount, useReferenceNowMs } from "@/shared/lib";
-import { EmptyState, SignInDialog, Skeleton, StaleBanner, chipClassName, textLinkClassName } from "@/shared/ui";
+import {
+  EmptyState,
+  LinkPending,
+  SignInDialog,
+  Skeleton,
+  StaleBanner,
+  buttonClassName,
+  chipClassName,
+  textLinkClassName,
+} from "@/shared/ui";
 import { SubHeader, RestoringSubScrollArea } from "@/widgets/sub-header";
 import {
   DealRow,
@@ -15,6 +24,13 @@ import {
 } from "@/entities/transfer";
 import { ClubFollowButton } from "@/features/follow-club";
 import { useClubBoard } from "../model/use-club-board";
+import { useClubSide } from "../model/use-club-side";
+
+/** 구역 제목 — 보드의 구간 제목과 같은 모양(md+에서는 구간 머리 띠) */
+const SIDE_TITLE_CLASS =
+  "px-5 pb-1.5 pt-3.5 text-[15px] font-medium tracking-[-0.3px] text-ink md:border-b md:border-hairline-cool md:bg-canvas-soft md:py-2 md:text-[13px]";
+/** 영입 목록 뒤에 붙는 제목 — 앞 목록과 갈리도록 위에 선을 긋는다 */
+const ELSEWHERE_TITLE_CLASS = cn(SIDE_TITLE_CLASS, "mt-3 border-t border-hairline-cool md:mt-0");
 
 interface TransferClubViewProps {
   /** 주소의 구단 코드 — 존재 판정(404)은 page가 이미 했다 */
@@ -37,7 +53,8 @@ interface TransferClubViewProps {
  * 구단 하나의 이적시장 — 이번 창에 그 구단이 걸린 딜을 영입 · 방출 · 임대로 뛰는 선수로 가른다(`splitClubDeals`).
  *
  * 검색 착지점이다(`/transfers/club/[code]` — 닫힌 분류라 path다, `board.md` 필터 절). 서버가 본문까지 그린다.
- * - 구역이 둘 이상이면 **한 번에 한 구역만** 보인다(고르는 줄 — 가린 구역도 HTML에 남는다).
+ * - 구역이 둘 이상이면 **한 번에 한 구역만** 보인다(고르는 줄 — 가린 구역도 HTML에 남는다). 고른 구역은 주소에 실린다(`useClubSide`).
+ * - 이 구단이 노렸지만 다른 구단행이 정해진 딜은 영입 구역의 뒤에 제목을 달아 따로 세운다(`splitClubDeals`의 `elsewhere`).
  * - 행은 보드와 같은 `DealRow`다(md+에서는 두 줄 행 — `DealTable` 안에서만 그린다). 구역이 영입·방출이라 상태가 섞인다 →
  *   행마다 상태 칸이 선다(`data-status-head`를 달지 않는다). 구역 제목이 h2, 선수 이름이 h3다(h1은 구단).
  * - 아래에 같은 리그의 다른 구단을 잇는다 — 구단 화면끼리의 길이자 크롤러가 구단 화면을 찾는 길이다.
@@ -62,12 +79,7 @@ export function TransferClubView({
   const windowLabel = nowMs === null ? null : trackedTransferWindow(nowMs).label;
 
   const groups = deals.groups;
-  /**
-   * 고른 구역(영입 · 방출 · 임대로 뛰는 선수) — 고르기 전에는 첫 구역이다(빈 구역은 빠져 있어 값으로 굳히지 않는다:
-   * 낙관적 갱신·재조회로 구역이 늘고 줄 수 있다 — `server-data.md` 탭 절).
-   */
-  const [pickedSide, setPickedSide] = useState<string | null>(null);
-  const side = groups?.find((g) => g.side === pickedSide)?.side ?? groups?.[0]?.side;
+  const { side, pickSide } = useClubSide(groups);
   const tabbed = (groups?.length ?? 0) > 1;
 
   return (
@@ -108,7 +120,15 @@ export function TransferClubView({
                   onRetry={() => clubs.refetch()}
                 />
               ) : (
-                <EmptyState className="pt-10" title="구단을 찾을 수 없어요" />
+                <EmptyState
+                  className="pt-10"
+                  title="구단을 찾을 수 없어요"
+                  action={
+                    <Link href={ROUTES.transferClubs} className={buttonClassName({ variant: "secondary", size: "sm" })}>
+                      구단 목록 보기
+                    </Link>
+                  }
+                />
               )}
             </>
           )}
@@ -176,14 +196,14 @@ export function TransferClubView({
                           key={group.side}
                           type="button"
                           aria-pressed={group.side === side}
-                          onClick={() => setPickedSide(group.side)}
+                          onClick={() => pickSide(group.side)}
                           className={cn(
-                            "-mb-px inline-flex h-11 items-center gap-[5px] whitespace-nowrap border-b-2 border-transparent text-[15px] font-medium tracking-[-0.3px] text-ink-mute-2 transition-colors duration-150 ease-otb",
-                            group.side === side && "border-ink text-ink",
+                            "-mb-px inline-flex h-11 min-w-11 items-center justify-center gap-[5px] whitespace-nowrap border-b-2 text-[15px] font-medium tracking-[-0.3px] transition-colors duration-150 ease-otb active:bg-ink/[0.08] md:min-w-0",
+                            group.side === side ? "border-ink text-ink" : "border-transparent text-ink-mute md:text-ink-mute-2",
                           )}
                         >
                           {group.label}
-                          <span className="font-mono text-[12px] tabular-nums opacity-80">
+                          <span className="font-mono text-[12px] tabular-nums md:opacity-80">
                             {formatCount(group.deals.length)}
                             <span className="sr-only">건</span>
                           </span>
@@ -193,25 +213,39 @@ export function TransferClubView({
                   )}
                   {groups.map((group) => {
                     const titleId = `club-side-${group.side}`;
+                    const elsewhereId = `${titleId}-elsewhere`;
                     return (
-                      <section key={group.side} aria-labelledby={titleId} className={group.side === side ? undefined : "hidden"}>
-                        {/* 구역이 하나면 보드의 구간 제목과 같은 모양(md+에서는 구간 머리 띠)이고, 고르는 줄이 있으면 그 줄이 제목을 대신 보인다 */}
-                        <h2
-                          id={titleId}
-                          className={
-                            tabbed
-                              ? "sr-only"
-                              : "px-5 pb-1.5 pt-3.5 text-[15px] font-medium tracking-[-0.3px] text-ink md:border-b md:border-hairline-cool md:bg-canvas-soft md:py-2 md:text-[13px]"
-                          }
-                        >
-                          {group.label}
-                        </h2>
-                        <ul>
-                          {group.deals.map((deal) => (
-                            <DealRow key={deal.id} deal={deal} nowMs={nowMs} />
-                          ))}
-                        </ul>
-                      </section>
+                      <div key={group.side} className={group.side === side ? undefined : "hidden"}>
+                        {group.deals.length > 0 && (
+                          <section aria-labelledby={titleId}>
+                            {/* 구역이 하나면 보드의 구간 제목과 같은 모양(md+에서는 구간 머리 띠)이고, 고르는 줄이 있으면 그 줄이 제목을 대신 보인다 */}
+                            <h2
+                              id={titleId}
+                              className={tabbed ? "sr-only" : SIDE_TITLE_CLASS}
+                            >
+                              {group.label}
+                            </h2>
+                            <ul>
+                              {group.deals.map((deal) => (
+                                <DealRow key={deal.id} deal={deal} nowMs={nowMs} />
+                              ))}
+                            </ul>
+                          </section>
+                        )}
+                        {/* 관심 구단으로만 걸렸고 다른 구단행이 정해진 딜 — 영입 목록에 섞으면 이 구단이 데려온 선수로 읽힌다 */}
+                        {group.elsewhere.length > 0 && (
+                          <section aria-labelledby={elsewhereId}>
+                            <h2 id={elsewhereId} className={ELSEWHERE_TITLE_CLASS}>
+                              다른 구단행이 정해진 선수
+                            </h2>
+                            <ul>
+                              {group.elsewhere.map((deal) => (
+                                <DealRow key={deal.id} deal={deal} nowMs={nowMs} />
+                              ))}
+                            </ul>
+                          </section>
+                        )}
+                      </div>
                     );
                   })}
                 </DealTable>
@@ -221,15 +255,22 @@ export function TransferClubView({
                 둘러보기 — 보드에서 이 구단만 걸러 보기(2분할 판이 있는 화면) · 같은 리그의 다른 구단 · 구단 전체.
                 ⚠ 보드 필터는 주소의 `?club=`이다(색인 대상이 아닌 query — canonical은 `/transfers`). 링크가 만드는 값이 보드의
                   해석(`parseTransferClub`)과 같아야 한다 — 구단 코드를 그대로 싣는다.
+                ⚠ 소식이 없는 구단에는 필터를 걸지 않은 보드로 잇는다 — 보드에 남은 것이 있어도 결렬·부인된 딜뿐이다.
               */}
               <nav aria-label="다른 구단 둘러보기" className="mt-8 px-5">
-                <Link
-                  href={{ pathname: ROUTES.transferList, query: { club: code } }}
-                  prefetch={false}
-                  className={textLinkClassName()}
-                >
-                  이적시장 보드에서 {club.shortName}만 보기
-                </Link>
+                {groups?.length === 0 ? (
+                  <Link href={ROUTES.transferList} prefetch={false} className={textLinkClassName()}>
+                    이적시장 전체 소식 보기
+                  </Link>
+                ) : (
+                  <Link
+                    href={{ pathname: ROUTES.transferList, query: { club: code } }}
+                    prefetch={false}
+                    className={textLinkClassName()}
+                  >
+                    이적시장 보드에서 {club.shortName}만 보기
+                  </Link>
+                )}
                 {clubs.leagueClubs.length > 0 && (
                   <section aria-labelledby="club-league-heading" className="mt-6">
                     <h2 id="club-league-heading" className="section-title">
@@ -245,6 +286,7 @@ export function TransferClubView({
                           >
                             <TransferCrest club={other} size={16} className="shrink-0" />
                             {other.shortName}
+                            <LinkPending className="rounded-sm" />
                           </Link>
                         </li>
                       ))}

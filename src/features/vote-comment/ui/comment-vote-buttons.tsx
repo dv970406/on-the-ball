@@ -38,7 +38,7 @@ function VoteButton({
       onClick={onClick}
       aria-pressed={pressed}
       className={cn(
-        "hit-area inline-flex h-8 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 text-[12px] text-ink-mute transition-colors duration-150 ease-otb",
+        "hit-area inline-flex h-8 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 text-[12px] text-ink-mute transition-colors duration-150 ease-otb active:bg-ink/[0.08]",
         pressed && activeClassName,
       )}
     >

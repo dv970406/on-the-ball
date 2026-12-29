@@ -1,7 +1,9 @@
 // ⚠ `"use client"`가 없다 — 상호작용이 없는 렌더러라 서버 렌더 여지를 남긴다(`architecture.md`).
 //    그래서 순수 함수는 배럴이 아니라 직접 경로로 가져온다(`credibility-badge.tsx`와 같은 이유).
+import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 import { formatClockTime, formatRelativeTime } from "@/shared/lib/format";
+import { Icon } from "@/shared/ui";
 import { reporterName } from "../lib/reporter";
 import type { CredibilityDeal } from "../lib/credibility";
 import type { TransferReport } from "../model/types";
@@ -32,6 +34,7 @@ interface ReportItemProps {
  *
  * - 요지는 한국어 요약(없으면 영문 발췌 — 매퍼가 고른다)이고 두 줄에서 자른다. 없으면 그 행을 생략한다.
  * - 원문 주소는 `originalUrl`(원저자 주소 우선 — 매퍼가 정한다). 있으면 행 전체를 링크로 감싸고, 없으면 링크 없이 그린다.
+ *   링크인 행은 시각 옆에 바깥으로 나가는 화살표를 단다(768px 미만 — 마우스가 없어 누르기 전에 주소를 볼 길이 없다). 뜻은 `sr-only` 글자가 진다.
  *   ⚠ `target=_blank`에는 `rel="noopener noreferrer"`가 필수다(탭 납치).
  * - 좌측 7px 점은 컨트롤이 아니라 **레일의 표시 요소**라 `rounded-full`이 알약 규칙의 대상이 아니다
  *   (`styling.md` "대상이 아닌 것").
@@ -47,7 +50,7 @@ export function ReportItem({ report, deal, latest, nowMs, clock, hidden }: Repor
           rel="noopener noreferrer"
           className={cn(
             ROW_CLASS,
-            "rounded-sm transition-colors duration-150 ease-otb hover:bg-canvas-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink",
+            "rounded-sm transition-colors duration-150 ease-otb hover:bg-canvas-soft active:bg-ink/[0.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink",
           )}
         >
           <ReportBody
@@ -96,12 +99,15 @@ function ReportBody({ report, deal, latest, nowMs, clock }: Omit<ReportItemProps
           </b>
           <time
             dateTime={report.publishedAt}
-            className="ml-auto shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-ink-mute-2"
+            className="ml-auto shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-ink-mute md:text-ink-mute-2"
           >
             {clock
               ? formatClockTime(report.publishedAt)
               : formatRelativeTime(report.publishedAt, nowMs)}
           </time>
+          {report.originalUrl && (
+            <Icon as={ArrowUpRight} size={13} className="shrink-0 text-ink-mute md:hidden" />
+          )}
         </div>
         {report.gist && (
           // ⚠ 두 줄에서 자른다 — 영문 발췌(최대 280자)는 4~5줄로 늘어 타임라인이 읽히지 않았다. 전문은 행의 링크(원문)가

@@ -15,18 +15,21 @@ interface GroupTabsProps {
   trailing?: ReactNode;
 }
 
-/** 넘친 쪽 끝의 흐림 폭(px) — 활성 탭을 끌어올 때도 이만큼 안쪽에 세운다(흐림 밑에 두지 않는다) */
-const FADE_PX = 24;
+/** 768px 미만의 흐림 폭(px)과 md+의 흐림 폭 — 활성 탭을 끌어올 때도 이만큼 안쪽에 세운다(흐림 밑에 두지 않는다) */
+const FADE_PX = 12;
+const FADE_WIDE_PX = 24;
 
 /**
  * 탭 줄의 넘친 쪽 끝을 흐린다 — 좁은 폭에서 "더 있다"를 알리는 신호(아래 주석). 넘친 쪽에만 건다.
  * ⚠ 완성된 클래스 문자열로 둔다(Tailwind는 소스 텍스트에서 클래스를 훑는다 — 조립하면 생성되지 않는다). 필터 레일(`RAIL_FADE`)과
  *   같은 형태지만 그쪽은 md+ 전용·40px이라 따로 적는다(두 벌 — `code-quality.md`의 중복 허용).
+ * ⚠ 768px 미만은 12px로 좁다 — 넓으면 걸친 탭의 건수(탭의 끝 글자)가 흐림에 묻힌다.
  */
 const TAB_FADE = {
-  both: "[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]",
-  back: "[mask-image:linear-gradient(to_right,transparent,black_24px)]",
-  forward: "[mask-image:linear-gradient(to_left,transparent,black_24px)]",
+  both: "[mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-12px),transparent)] md:[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]",
+  back: "[mask-image:linear-gradient(to_right,transparent,black_12px)] md:[mask-image:linear-gradient(to_right,transparent,black_24px)]",
+  forward:
+    "[mask-image:linear-gradient(to_left,transparent,black_12px)] md:[mask-image:linear-gradient(to_left,transparent,black_24px)]",
 } as const;
 
 /**
@@ -57,8 +60,9 @@ export function GroupTabs({ counts, active, onJump, trailing }: GroupTabsProps) 
     if (!rail || !button) return;
     const view = rail.getBoundingClientRect();
     const r = button.getBoundingClientRect();
-    const left = r.left - (view.left + FADE_PX);
-    const right = r.right - (view.right - FADE_PX);
+    const fadePx = window.matchMedia("(min-width: 48rem)").matches ? FADE_WIDE_PX : FADE_PX;
+    const left = r.left - (view.left + fadePx);
+    const right = r.right - (view.right - fadePx);
     if (left >= 0 && right <= 0) return;
     rail.scrollBy({ left: left < 0 ? left : right, behavior: preferredScrollBehavior() });
   }, [active, railRef]);
@@ -66,13 +70,13 @@ export function GroupTabs({ counts, active, onJump, trailing }: GroupTabsProps) 
   return (
     <div
       {...{ [STICKY_TOP_ATTR]: "" }}
-      className="flex items-center gap-4 border-b border-hairline-cool px-5 lg:sticky lg:top-0 lg:z-10 lg:bg-canvas"
+      className="flex items-center gap-3 border-b border-hairline-cool px-5 md:gap-4 lg:sticky lg:top-0 lg:z-10 lg:bg-canvas"
     >
       {keys.length > 1 && (
         <nav
           ref={railRef}
           aria-label="구간 이동"
-          className={cn("no-scrollbar flex min-w-0 gap-3.5 overflow-x-auto overflow-y-hidden", fade)}
+          className={cn("no-scrollbar flex min-w-0 gap-2.5 overflow-x-auto md:gap-3.5 overflow-y-hidden", fade)}
         >
           {keys.map((key) => (
             <button
@@ -83,18 +87,19 @@ export function GroupTabs({ counts, active, onJump, trailing }: GroupTabsProps) 
               type="button"
               onClick={() => onJump(key)}
               className={cn(
-                "-mb-px inline-flex h-11 shrink-0 items-center gap-[5px] whitespace-nowrap border-b-2 border-transparent text-[13px] font-medium tracking-[-0.3px] text-ink-mute-2 transition-colors duration-150 ease-otb",
-                active === key && "border-ink text-ink",
+                // 45px — `-mb-px`로 1px이 줄 밖에 걸려 잘린다. 남는 높이가 44px이어야 한다
+                "hit-area -mb-px inline-flex h-[45px] shrink-0 items-center gap-1 whitespace-nowrap border-b-2 border-transparent text-[13px] font-medium tracking-[-0.3px] text-ink-mute transition-colors duration-150 ease-otb active:bg-ink/[0.08] md:h-11 md:gap-[5px] md:text-ink-mute-2",
+                active === key && "border-ink text-ink md:text-ink",
               )}
             >
               {GROUP_LABEL[key]}
-              <span className="font-mono text-[11px] tabular-nums opacity-60">{counts[key]}</span>
+              <span className="font-mono text-[11px] tabular-nums text-ink-mute md:text-inherit md:opacity-60">{counts[key]}</span>
             </button>
           ))}
         </nav>
       )}
       {trailing && (
-        <div className="ml-auto flex h-11 shrink-0 items-center gap-3">
+        <div className="ml-auto flex h-11 shrink-0 items-center gap-2.5 md:gap-3">
           {/* 탭과 정렬의 경계 — 없으면 정렬 링크가 여섯 번째 탭으로 읽힌다(실측) */}
           {keys.length > 1 && <span aria-hidden className="h-3.5 w-px bg-hairline" />}
           {trailing}

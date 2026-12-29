@@ -5,7 +5,7 @@ import type { UserIdentity } from "@supabase/supabase-js";
 import { requireBrowserSupabase } from "@/shared/api";
 import { ROUTES, type OAuthProvider } from "@/shared/config";
 import { useDuplicateGuard, useToast } from "@/shared/lib";
-import { identityKeys, toAuthErrorMessage } from "@/entities/session";
+import { identityKeys, toAuthErrorMessage, useProviderDeparture } from "@/entities/session";
 
 /**
  * 다른 로그인 수단을 이 계정에 연결한다.
@@ -47,14 +47,21 @@ export function useLinkIdentity() {
   });
 
   const guard = useDuplicateGuard(mutation);
+  // 뮤테이션이 끝난 뒤에도 화면이 넘어갈 때까지는 다시 시작하지 않는다(사유는 그 훅 주석)
+  const departing = useProviderDeparture(mutation);
 
   const start = (provider: OAuthProvider) => {
-    if (guard.isLocked()) return;
+    if (guard.isLocked() || departing) return;
     guard.lock();
     mutation.mutate(provider);
   };
 
-  return { start, isPending: mutation.isPending, error: mutation.error };
+  return {
+    start,
+    /** 떠나고 있는 프로바이더 — 누른 순간부터 화면이 넘어갈 때까지. 없으면 `null` */
+    departingTo: departing ? (mutation.variables ?? null) : null,
+    error: mutation.error,
+  };
 }
 
 /**

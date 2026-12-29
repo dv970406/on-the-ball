@@ -2,9 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ROUTES, safeNextPath, signInWithNext } from "@/shared/config";
+import { ROUTES, signInWithNext } from "@/shared/config";
 import { track } from "@/shared/lib";
 import { readLastAuthProvider } from "../lib/last-auth-provider";
+import { afterSignInPath } from "../lib/sign-in-destination";
 import { consumeSignOutIntent } from "../lib/sign-out-intent";
 import type { SessionStatus } from "./types";
 
@@ -61,6 +62,8 @@ export function useRedirectGuestToSignIn(status: SessionStatus) {
  *
  * ⚠ 외부 URL 주입(오픈 리다이렉트)은 `safeNextPath`가 걸러낸다. 직접 문자열 검사를 짜지 말 것 —
  *   `startsWith("/")` 계열로는 `/\evil.com`도 `//evil.com`도 못 막는다(둘 다 실제로 뚫렸다).
+ *   목적지는 `afterSignInPath`가 만든다 — 그 검증을 거친 뒤 **로그인 화면 자신을 가리키는 `next`를 버린다**
+ *   (그리로 보내면 이 effect가 다시 돌지 않아 스켈레톤에 갇힌다 — 사유는 `lib/sign-in-destination`).
  *
  * ⚠ **`?next=`를 `useSearchParams`로 읽지 않는다.** 그건 프리렌더를 CSR로 떨어뜨리는데,
  *   이 훅을 쓰는 가드가 `(auth)` 레이아웃에 얹혀 있어서 그 폴백이 인증 화면(`(auth)` 그룹)의 **본문
@@ -92,6 +95,6 @@ export function useRedirectAfterSignIn(status: SessionStatus) {
     //   적어 둔 값이다.
     if (returnedFromProvider.current) track("login", { method: readLastAuthProvider() ?? "unknown" });
     const next = new URLSearchParams(window.location.search).get("next");
-    router.replace(safeNextPath(next, window.location.origin) ?? ROUTES.transferList);
+    router.replace(afterSignInPath(next, window.location.origin));
   }, [status, router]);
 }

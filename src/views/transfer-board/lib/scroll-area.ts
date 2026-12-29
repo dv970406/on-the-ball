@@ -19,10 +19,18 @@ export const STICKY_TOP_ATTR = "data-sticky-top";
  *   점프는 도착한 뒤의 자리(붙은 뒤)를 재야 한다.
  */
 export function stickyBarHeight(main: HTMLElement): number {
+  const bar = stickyBar(main);
   const pinned = main.querySelector<HTMLElement>(`[${STICKY_TOP_ATTR}]`);
-  const pinnedHeight = pinned && getComputedStyle(pinned).position === "sticky" ? pinned.offsetHeight : 0;
-  return (stickyBar(main)?.offsetHeight ?? 0) + pinnedHeight;
+  return pinnedHeight(bar) + pinnedHeight(pinned);
 }
+
+/** 지금 붙는 줄이면 그 높이, 아니면 0 — 앱바도 폭·높이에 따라 붙지 않을 수 있어 둘 다 그 순간의 `position`을 읽는다 */
+function pinnedHeight(el: HTMLElement | null): number {
+  return el && getComputedStyle(el).position === "sticky" ? el.offsetHeight : 0;
+}
+
+/** 손가락으로 누르는 기기인가 — 글자를 치면 자판이 화면 아래쪽을 덮는다. ⚠ 브라우저에서만 부른다(이벤트 핸들러) */
+export const isTouchInput = () => window.matchMedia("(pointer: coarse)").matches;
 
 /**
  * 요소를 스크롤 영역 맨 위(붙어 있는 줄 바로 아래)에 세운다 — 곧바로 옮긴다(부드럽게 굴리지 않는다. 자판이 올라오는 동안

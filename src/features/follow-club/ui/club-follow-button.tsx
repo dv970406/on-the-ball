@@ -28,7 +28,8 @@ interface ClubFollowButtonProps {
  *   (곁다리라 화면을 가리지 않는다 — 프로필이 같은 목록의 실패를 알린다).
  * ⚠ 안내는 담으면 실제로 되는 일만 말한다 — 보드 머리의 "내 소식"이 응원 구단이 걸린 딜을 모은다(`pickMyDeals`). 버튼을
  *   그리지 않을 때 문구만 남지 않게 한 덩어리로 둔다.
- * ⚠ 에메랄드를 쓰지 않는다(`secondary`) — 고른 상태는 체크 아이콘과 글자가 진다.
+ * ⚠ 에메랄드를 쓰지 않는다(`secondary`) — 고른 상태는 체크 아이콘과 글자("응원 중")가 진다.
+ * ⚠ 글자가 상태를 말하므로 `aria-pressed`를 달지 않는다 — 글자와 눌림이 함께 바뀌면 "빼기, 눌림"처럼 뜻이 뒤집혀 읽힌다.
  */
 export function ClubFollowButton({
   club,
@@ -60,16 +61,16 @@ export function ClubFollowButton({
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
       <button
         type="button"
-        aria-pressed={status === "guest" ? undefined : following}
         disabled={waiting}
         onClick={handleClick}
-        className={buttonClassName({ variant: "secondary", size: "sm", disabled: waiting, className: "hit-area" })}
+        className={buttonClassName({ variant: "secondary", size: "sm", disabled: waiting })}
       >
         <Icon as={following ? Check : Plus} size={14} />
-        {following ? "응원 구단에서 빼기" : "응원 구단에 담기"}
+        {following ? "응원 중" : "응원 구단에 담기"}
+        {following && <span className="sr-only">(누르면 응원 구단에서 빼기)</span>}
         {status === "guest" && <span className="sr-only">(로그인 필요)</span>}
       </button>
-      <p className="text-[12px] text-ink-mute">응원하면 이 구단의 새 소식이 이적시장 ‘내 소식’에 올라와요.</p>
+      <p className="break-keep text-[12px] text-ink-mute">응원하면 이 구단의 새 소식이 이적시장 ‘내 소식’에 올라와요.</p>
     </div>
   );
 }

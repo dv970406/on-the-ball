@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, type RefObject } from "react";
+import { isFreshArrival } from "./in-app-history";
 
 /**
  * 탭 스크롤 영역의 위치를 sessionStorage에 저장/복원한다.
@@ -12,6 +13,8 @@ import { useEffect, type RefObject } from "react";
  * 저장 리스너는 복원이 끝난 뒤에 붙인다 — 로드 전 클램프된 scrollTop이
  * 저장값을 덮어써 원래 위치를 잃는 문제 방지.
  *
+ * ⚠ **되살리는 것은 돌아온 화면뿐이다**(뒤로·앞으로 · 새로 고침 · 칸을 바꿔 끼운 이동 — `isFreshArrival`). 링크를 눌러 새로 들어간
+ *   화면은 맨 위에서 시작하고 저장값도 0으로 덮는다 — 안 덮으면 한 번도 굴리지 않고 떠났다 돌아올 때 지난 방문의 자리가 되살아난다.
  * ⚠ 재시도는 rAF **와 타이머 양쪽**에 건다. 이유는 아래 `schedule` 주석에.
  * ⚠ 저장은 스크롤이 멎은 뒤 한 번이다(`SAVE_DEBOUNCE_MS`) — 프레임마다 쓰면 스크롤하는 동안 sessionStorage 쓰기(동기 I/O)가
  *   초당 수십 번 나간다. 대신 아직 쓰지 않은 값은 화면을 떠날 때(cleanup)와 문서를 떠날 때(`pagehide`) 마저 쓴다.
@@ -61,7 +64,9 @@ export function useScrollRestore(ref: RefObject<HTMLElement | null>, screen?: st
       }
     };
 
-    const saved = readSaved();
+    const fresh = isFreshArrival();
+    if (fresh) writeSaved(0);
+    const saved = fresh ? 0 : readSaved();
 
     let disposed = false;
     let raf = 0;

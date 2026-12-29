@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ROUTES } from "@/shared/config";
-import { formatCount, kstDateKey, kstDateLabel, serverUpdatedAt, useReferenceNowMs } from "@/shared/lib";
-import { EmptyState, Icon, Skeleton, StaleBanner } from "@/shared/ui";
+import { cn, formatCount, kstDateKey, kstDateLabel, serverUpdatedAt, useReferenceNowMs } from "@/shared/lib";
+import { EmptyState, Icon, LinkPending, Skeleton, StaleBanner } from "@/shared/ui";
 import { SubHeader, RestoringSubScrollArea } from "@/widgets/sub-header";
 import {
   DayEntry,
@@ -52,11 +52,11 @@ export function TransferDayView({ dateKey, initialDay, serverNowMs }: TransferDa
 
   return (
     <>
-      <SubHeader title="날짜별 소식" fallbackHref={ROUTES.transferDays} />
+      <SubHeader title={`${kstDateLabel(dateKey, { weekday: false })} 소식`} fallbackHref={ROUTES.transferDays} />
       <RestoringSubScrollArea>
         <div className="md:mx-auto md:max-w-[720px] md:pt-4">
           <header className="pt-5">
-            <h1 className="text-[22px] font-semibold leading-[1.3] tracking-[-0.6px] text-ink">
+            <h1 className="break-keep text-[22px] font-semibold leading-[1.3] tracking-[-0.6px] text-ink">
               <time dateTime={dateKey}>{label}</time> 이적 소식
             </h1>
             {day && day.entries.length > 0 && (
@@ -67,40 +67,7 @@ export function TransferDayView({ dateKey, initialDay, serverNowMs }: TransferDa
             )}
           </header>
 
-          {/* 이전 날 · 다음 날 — 소식이 있는 날만 잇는다. 없는 쪽은 자리만 남긴다(두 링크의 자리가 날마다 바뀌지 않게) */}
-          <nav aria-label="다른 날" className="mt-4 flex items-center justify-between gap-3 border-y border-hairline-cool py-1">
-            {day?.prevKey ? (
-              <Link
-                href={ROUTES.transferDay(day.prevKey)}
-                prefetch={false}
-                className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-ink"
-              >
-                <Icon as={ChevronLeft} size={16} />
-                {kstDateLabel(day.prevKey, { weekday: false })}
-              </Link>
-            ) : (
-              <span />
-            )}
-            <Link
-              href={ROUTES.transferDays}
-              prefetch={false}
-              className="inline-flex min-h-11 items-center text-[12px] text-ink-mute underline decoration-hairline-strong underline-offset-[3px] hover:decoration-ink"
-            >
-              날짜 목록
-            </Link>
-            {nextKey ? (
-              <Link
-                href={ROUTES.transferDay(nextKey)}
-                prefetch={false}
-                className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-ink"
-              >
-                {kstDateLabel(nextKey, { weekday: false })}
-                <Icon as={ChevronRight} size={16} />
-              </Link>
-            ) : (
-              <span />
-            )}
-          </nav>
+          <DayNav label="다른 날" prevKey={day?.prevKey ?? null} nextKey={nextKey} className="mt-4" />
 
           {query.isPending && (
             <div aria-hidden className="mt-5 flex flex-col gap-3">
@@ -152,12 +119,72 @@ export function TransferDayView({ dateKey, initialDay, serverNowMs }: TransferDa
 
           {/* 잘림 안내 — 판정은 응답 길이(상한 + 1건)로만 한다(`buildTransferDay`) */}
           {day?.truncated && (
-            <p className="pt-4 text-center text-[12px] text-ink-mute-2">
+            <p className="pt-4 text-center text-[12px] text-ink-mute md:text-ink-mute-2">
               이 날의 보도는 {formatCount(TRANSFER_DAY_REPORT_LIMIT)}건까지만 표시하고 있어요.
             </p>
+          )}
+
+          {/* 다 읽은 자리에서 다음 날로 — 휴대폰에서는 하루가 여러 화면이라 맨 위의 줄까지 되돌아가야 했다 */}
+          {groups.length > 0 && (
+            <DayNav label="다른 날로 이어 보기" prevKey={day?.prevKey ?? null} nextKey={nextKey} className="mt-6 md:hidden" />
           )}
         </div>
       </RestoringSubScrollArea>
     </>
   );
 }
+
+/**
+ * 이전 날 · 날짜 목록 · 다음 날 — 소식이 있는 날만 잇는다. 없는 쪽은 자리만 남긴다.
+ * ⚠ 모바일은 양쪽 폭이 같은 격자다 — 한쪽 날이 없거나 글자 수가 달라도 가운데 링크의 자리가 움직이지 않는다.
+ */
+function DayNav({
+  label,
+  prevKey,
+  nextKey,
+  className,
+}: {
+  label: string;
+  prevKey: string | null;
+  nextKey: string | null;
+  className?: string;
+}) {
+  return (
+    <nav
+      aria-label={label}
+      className={cn(
+        "grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-y border-hairline-cool py-1 md:flex md:justify-between",
+        className,
+      )}
+    >
+      {prevKey ? (
+        <Link href={ROUTES.transferDay(prevKey)} prefetch={false} className={cn(DAY_LINK_CLASS, "justify-self-start")}>
+          <Icon as={ChevronLeft} size={16} className="shrink-0" />
+          {kstDateLabel(prevKey, { weekday: false })}
+          <LinkPending className="rounded-sm" />
+        </Link>
+      ) : (
+        <span />
+      )}
+      <Link
+        href={ROUTES.transferDays}
+        prefetch={false}
+        className="inline-flex min-h-11 items-center whitespace-nowrap text-[12px] text-ink-mute underline decoration-hairline-strong underline-offset-[3px] hover:decoration-ink"
+      >
+        날짜 목록
+      </Link>
+      {nextKey ? (
+        <Link href={ROUTES.transferDay(nextKey)} prefetch={false} className={cn(DAY_LINK_CLASS, "justify-self-end")}>
+          {kstDateLabel(nextKey, { weekday: false })}
+          <Icon as={ChevronRight} size={16} className="shrink-0" />
+          <LinkPending className="rounded-sm" />
+        </Link>
+      ) : (
+        <span />
+      )}
+    </nav>
+  );
+}
+
+const DAY_LINK_CLASS =
+  "relative inline-flex min-h-11 items-center gap-1 break-keep rounded-sm text-[13px] font-medium text-ink transition-colors duration-150 ease-otb active:bg-ink/[0.08]";

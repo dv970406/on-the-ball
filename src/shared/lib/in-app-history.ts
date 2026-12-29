@@ -15,9 +15,41 @@ import { useEffect } from "react";
 let navigated = false;
 let installed = false;
 
+/**
+ * 지금 화면에 **어떻게 왔는가** — 가장 최근의 주소 변화다. `null`이면 이 문서를 받은 뒤 주소가 바뀐 적이 없다(문서 진입).
+ * - `push`: 링크·`router.push`로 새 칸을 쌓았다(새로 들어간 화면)
+ * - `replace`: 지금 칸의 주소를 바꿨다(가드의 이동 · 로그인 복귀 뒤 목적지 · 뒤로가기 폴백)
+ * - `traverse`: 브라우저의 뒤로·앞으로
+ */
+let lastMove: "push" | "replace" | "traverse" | null = null;
+
 /** 클릭 핸들러에서만 읽는다 — 렌더 중에 읽으면 서버(늘 `false`)와 갈린다 */
 export function hasInAppHistory(): boolean {
   return navigated;
+}
+
+/**
+ * 지금 화면이 **새로 들어온 화면**인가 — 링크를 눌러 새 칸을 쌓고 왔거나, 주소를 쳐서(링크를 타고) 문서를 새로 받았다.
+ * 스크롤 복원(`useScrollRestore`)이 이것으로 가른다 — 새로 들어온 화면은 맨 위에서 시작하고, 돌아온 화면(뒤로·앞으로 ·
+ * 새로 고침 · 로그인 복귀처럼 칸을 바꿔 끼운 이동)만 보던 자리로 간다.
+ *
+ * ⚠ effect·핸들러에서만 읽는다. Next는 새 화면을 커밋하는 insertion effect에서 기록을 쓰므로, 그 화면의 effect가 읽을 때는
+ *   이미 이번 이동의 값이다.
+ */
+export function isFreshArrival(): boolean {
+  if (lastMove !== null) return lastMove === "push";
+  const [entry] = performance.getEntriesByType("navigation");
+  // 문서 진입 — 새로 고침·뒤로 앞으로(다른 문서에서 돌아왔다)만 "돌아온 화면"이다
+  if (!(entry instanceof PerformanceNavigationTiming)) return true;
+  return entry.type !== "reload" && entry.type !== "back_forward";
+}
+
+/** 주소(경로 + 쿼리)가 실제로 바뀌는 호출인가 — 해시만 바뀌거나 주소 없이 상태만 적는 호출은 이동이 아니다 */
+function changesAddress(url: string | URL | null | undefined): boolean {
+  if (url === null || url === undefined) return false;
+  const here = window.location;
+  const to = new URL(url, here.href);
+  return to.origin === here.origin && (to.pathname !== here.pathname || to.search !== here.search);
 }
 
 /**
@@ -27,16 +59,26 @@ export function hasInAppHistory(): boolean {
  *   바꾸지만 기록을 쌓지 않는다. 그것까지 세면 OAuth 복귀 화면에서 `back()`이 프로바이더 페이지로 돌아간다.
  * ⚠ Next의 `<Link>`·`router.push`도, 이적 보드의 필터(`navigateBoard`)도 결국 `window.history.pushState`를 부른다 —
  *   Next 자신이 이 메서드를 감싸 두지만 감싼 쪽을 다시 감싸도 순서와 무관하게 모든 호출이 여기를 지난다.
+ * ⚠ `replaceState`는 Next가 라우터 상태를 적을 때마다 부른다(주소가 그대로인 호출이 대부분이다) — 주소가 바뀌는 호출만 이동으로 본다.
  */
 export function useInAppNavigationTracker() {
   useEffect(() => {
     if (installed) return;
     installed = true;
     const history = window.history;
-    const original = history.pushState;
+    const originalPush = history.pushState;
+    const originalReplace = history.replaceState;
     history.pushState = function pushState(...args: Parameters<History["pushState"]>) {
       navigated = true;
-      return original.apply(this, args);
+      lastMove = "push";
+      return originalPush.apply(this, args);
     };
+    history.replaceState = function replaceState(...args: Parameters<History["replaceState"]>) {
+      if (changesAddress(args[2])) lastMove = "replace";
+      return originalReplace.apply(this, args);
+    };
+    window.addEventListener("popstate", () => {
+      lastMove = "traverse";
+    });
   }, []);
 }

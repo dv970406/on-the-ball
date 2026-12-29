@@ -115,8 +115,8 @@ export function ReportTimeline({ reports, deal, error, onRetry, onOpenGuide, now
               onClick={() => setSort(option.key)}
               className={cn(
                 // 글자는 12px이지만 누르는 영역은 `hit-area`가 44px 이상으로 넓힌다
-                "hit-area text-[12px] text-ink-mute-2 transition-colors duration-150 ease-otb",
-                sort === option.key && "font-medium text-ink",
+                "hit-area text-[12px] text-ink-mute md:text-ink-mute-2 transition-colors duration-150 ease-otb active:text-ink",
+                sort === option.key && "font-medium text-ink md:text-ink",
               )}
             >
               {option.label}
@@ -137,13 +137,14 @@ export function ReportTimeline({ reports, deal, error, onRetry, onOpenGuide, now
               earlier.length > 0 && (
                 // 레일(14px) + 간격만큼 들여 요지와 같은 선에서 시작한다. 아래 여백 14px — 목록 끝의 버튼도 넓힌 누르는 영역이
                 // 스크롤 상자(lg)에 잘리지 않는다.
+                // 좁은 화면은 버튼 자체가 44px이다 — 위 보도의 아래 여백에 겹쳐(`-mt`) 줄 간격은 그대로 둔다.
                 // ⚠ 버튼은 대표 보도 바로 뒤, 펼쳐질 보도들 **앞**이다 — 누른 뒤 읽는 순서대로 새 내용이 이어진다(스크린리더·Tab).
                 // ⚠ 펼친 뒤에도 버튼을 남긴다("접기") — 누른 버튼이 사라지면 키보드 포커스가 문서 맨 위로 떨어진다
-                <li key={`more-${key}`} className="pb-3.5 pl-6">
+                <li key={`more-${key}`} className="-mt-2.5 pb-0.5 pl-6 md:mt-0 md:pb-3.5">
                   <button
                     type="button"
                     onClick={() => setOpened(toggled(opened, key))}
-                    className="hit-area inline-flex items-center gap-0.5 text-[12px] font-medium text-ink-mute transition-colors duration-150 ease-otb hover:text-ink"
+                    className="hit-area inline-flex h-11 items-center gap-0.5 text-[12px] font-medium text-ink-mute transition-colors duration-150 ease-otb hover:text-ink active:text-ink md:h-auto"
                   >
                     <span className="sr-only">{name}의 </span>
                     {isOpen ? "앞선 보도 접기" : `앞선 보도 ${formatCount(earlier.length)}건`}

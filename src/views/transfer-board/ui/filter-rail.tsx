@@ -1,13 +1,13 @@
 "use client";
 
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { memo, useRef, type MouseEvent } from "react";
+import { memo, useEffect, useRef, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { cn } from "@/shared/lib";
 import { chipClassName, Icon } from "@/shared/ui";
 import { type BoardQuery, boardHref } from "../lib/board-href";
 import { leagueLabel } from "../lib/league-options";
-import { pinBelowStickyBar } from "../lib/scroll-area";
+import { isTouchInput, pinBelowStickyBar } from "../lib/scroll-area";
 import type { ClubOption } from "../model/use-transfer-board";
 import { BoardLink } from "./board-link";
 import { BoardSearch } from "./board-search";
@@ -17,7 +17,7 @@ import { useRailOverflow } from "./use-rail-overflow";
 interface FilterRailProps {
   /** 칩으로 그릴 구단 — 내 응원 구단이 앞, 그 뒤는 딜 수 많은 순. 고르는 판정(상한·선택된 구단)은 `useTransferBoard`가 갖는다 */
   clubs: readonly ClubOption[];
-  /** 지금 필터 — URL이 소유하고, 구단은 보드에 실제로 있는 구단만 온다(`useTransferBoard`) */
+  /** 지금 필터 — URL이 소유한다. 소식이 없는 구단이면 켜진 칩이 없고 목록 자리의 빈 화면이 푸는 길을 갖는다(`BoardEmpty`) */
   query: BoardQuery;
   /** 입력칸에 친 검색어(`useBoardSearch`) */
   search: string;
@@ -38,8 +38,8 @@ interface FilterRailProps {
 
 const CHIP_LAYOUT = "inline-flex items-center gap-1 whitespace-nowrap";
 
-/** 손가락으로 누르는 기기인가 — 글자를 치면 자판이 화면 아래쪽을 덮는다 */
-const COARSE_POINTER = "(pointer: coarse)";
+/** 고른 구단 칩을 들일 때 줄 양 끝에 남기는 틈(px) — md+의 흐림·넘기기 버튼(40px) 밑에 서지 않게 */
+const CHIP_REVEAL_MARGIN_PX = 40;
 
 /**
  * md+에서 칩 줄의 넘친 쪽 끝을 흐린다 — 가로 스크롤바 대신 "더 있다"를 알리는 신호(아래 주석). 넘친 쪽에만 건다.
@@ -69,6 +69,11 @@ const PAGER =
  *   스크롤 영역 맨 위에 세운다(`pinBelowStickyBar`). 자판이 화면 아래쪽을 덮어, 칸이 제자리에 있으면 칸도 결과도 자판 뒤다. 그 뒤로
  *   칸 위의 높이는 바뀌지 않고(뷰가 소식을 가린다) 목록이 짧아져도 그 자리가 유지된다(뷰가 목록의 최소 높이를 잡는다).
  *   포커스는 `preventScroll`로 준다 — 자리를 여기서 잡았으니 브라우저가 화면을 밀어 다시 맞추지 않게 한다.
+ * ⚠ **모바일에서는 찾는 동안 칩 줄을 접는다** — 자판이 뜨면 남는 화면이 결과 두세 줄이라, 칸이 칩 줄의 자리에 서서 그 높이를 결과에
+ *   내준다. 칩 줄은 지우지 않고 가린다(`max-md:hidden`). 돋보기도 함께 가려지므로 **닫는 것은 칸 옆의 `취소`다**. 접고 펴는 것은 칸을
+ *   여닫는 순간뿐이라 치는 동안 칸의 자리는 그대로다. md+는 칩 줄과 칸이 함께 서고 돋보기를 다시 눌러 닫는다.
+ * ⚠ **고른 구단 칩은 보이는 곳에 둔다** — 주소·뒤로 가기로 들어온 필터의 칩은 줄 저 뒤에 있을 수 있다. 구단이 바뀔 때만 줄을 민다(관심·임대
+ *   칩은 줄의 맨 앞이라 처음부터 보인다). 이미 보이면(화면에서 누른 칩) 움직이지 않는다. `scrollIntoView`를 쓰지 않는다(`board.md`).
  * ⚠ **칩은 이동이다(`BoardLink`)** — 상태를 URL이 소유하므로 정렬 링크와 같은 형태다(`board.md` "필터는 색인
  *   대상인가": 같은 집합의 부분집합이라 색인 대상은 아니고 canonical에서 떨어진다). 누르면 서버를 부르지 않고 주소만
  *   바꾼다. 선택 표시는 `aria-current="page"`, 형태는 `chipClassName`(잉크, 에메랄드 아님).
@@ -118,10 +123,18 @@ export const FilterRail = memo(function FilterRail({
   const searchShown = searchOpen || search !== "";
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const handleSearchToggle = () => {
-    if (searchShown) {
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const handleSearchClose = () => {
+    flushSync(() => {
       onSearchOpenChange(false);
       onSearchChange("");
+    });
+    // 칸과 `취소`가 함께 사라진다 — 포커스가 문서로 빠지지 않게 칸을 연 단추로 돌려준다
+    toggleRef.current?.focus({ preventScroll: true });
+  };
+  const handleSearchToggle = () => {
+    if (searchShown) {
+      handleSearchClose();
       return;
     }
     // 누른 그 순간에 커서를 둔다 — 렌더를 기다렸다 포커스하면 iOS가 자판을 띄우지 않는다
@@ -130,7 +143,7 @@ export const FilterRail = memo(function FilterRail({
   };
   // 칸에 커서가 놓였다(펼쳤거나 칸을 눌렀다) — 자판이 가리지 않는 자리에 세운다. 마우스로 쓰는 화면은 옮기지 않는다(가릴 자판이 없다)
   const handleSearchFocus = () => {
-    if (rootRef.current && window.matchMedia(COARSE_POINTER).matches) pinBelowStickyBar(rootRef.current);
+    if (rootRef.current && isTouchInput()) pinBelowStickyBar(rootRef.current);
   };
   // 글자를 다 지워도 칸은 남긴다 — 찾던 이름 덕에 펼쳐져 있던 칸(상세에서 돌아온 보드)은 지우는 순간 포커스째 사라진다
   const handleSearchChange = (next: string) => {
@@ -139,6 +152,19 @@ export const FilterRail = memo(function FilterRail({
   };
   const { ref: railRef, back, forward, page } = useRailOverflow<HTMLElement>();
   const fade = back && forward ? RAIL_FADE.both : back ? RAIL_FADE.back : forward ? RAIL_FADE.forward : null;
+
+  const { club } = query;
+  useEffect(() => {
+    const rail = railRef.current;
+    // 가려진 줄(찾는 중 · `min-[90rem]`)은 잴 것이 없다 — 다시 보일 때 `searchShown`이 바뀌어 여기로 온다
+    if (club === null || !rail || rail.clientWidth === 0) return;
+    const chip = rail.querySelector<HTMLElement>(`[data-club="${club}"]`);
+    if (!chip) return;
+    const view = rail.getBoundingClientRect();
+    const r = chip.getBoundingClientRect();
+    if (r.left < view.left) rail.scrollLeft += r.left - view.left - CHIP_REVEAL_MARGIN_PX;
+    else if (r.right > view.right) rail.scrollLeft += r.right - view.right + CHIP_REVEAL_MARGIN_PX;
+  }, [club, searchShown, railRef]);
 
   const watchChip = (
     <>
@@ -156,8 +182,9 @@ export const FilterRail = memo(function FilterRail({
 
   return (
     <div ref={rootRef} className="px-5 pb-2.5 pt-3 min-[90rem]:hidden">
-      <div className="flex items-center gap-2">
+      <div className={cn("flex items-center gap-2", searchShown && "max-md:hidden")}>
         <button
+          ref={toggleRef}
           type="button"
           onClick={handleSearchToggle}
           aria-label="선수·구단 찾기"
@@ -169,7 +196,7 @@ export const FilterRail = memo(function FilterRail({
         <button
           type="button"
           onClick={onOpenLeague}
-          className="hit-area inline-flex h-[33px] flex-none items-center gap-1 whitespace-nowrap rounded-sm border border-hairline-strong bg-canvas pl-3 pr-2.5 text-[13px] font-medium text-ink transition-colors duration-150 ease-otb active:bg-canvas-soft"
+          className="hit-area inline-flex h-[33px] flex-none items-center gap-1 whitespace-nowrap rounded-sm border border-hairline-strong bg-canvas pl-3 pr-2.5 text-[13px] font-medium text-ink transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
         >
           {leagueLabel(league)}
           <Icon as={ChevronDown} size={14} />
@@ -237,13 +264,22 @@ export const FilterRail = memo(function FilterRail({
         </div>
       </div>
       {searchShown && (
-        <BoardSearch
-          ref={searchRef}
-          value={search}
-          onChange={handleSearchChange}
-          onFocus={handleSearchFocus}
-          className="mt-2.5"
-        />
+        <div className="flex items-center gap-1 md:mt-2.5">
+          <BoardSearch
+            ref={searchRef}
+            value={search}
+            onChange={handleSearchChange}
+            onFocus={handleSearchFocus}
+            className="min-w-0 flex-1"
+          />
+          <button
+            type="button"
+            onClick={handleSearchClose}
+            className="-mr-2.5 h-11 flex-none whitespace-nowrap rounded-sm px-2.5 text-[14px] font-medium text-ink transition-colors duration-150 ease-otb active:bg-ink/[0.08] md:hidden"
+          >
+            취소
+          </button>
+        </div>
       )}
     </div>
   );

@@ -37,7 +37,6 @@ export default async function Page(props: PageProps<"/sign-in">) {
       //   재시도로 절대 안 풀리는 실패(identity_already_exists 등)는 `error_code`에만 있다.
       errorKind={firstParam(params.error)}
       errorCode={firstParam(params.error_code)}
-      errorDescription={firstParam(params.error_description)}
     />
   );
 }

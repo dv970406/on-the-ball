@@ -18,10 +18,11 @@ import { WatchToggle } from "@/features/watch-transfer";
 import { ROUTES, env } from "@/shared/config";
 import type { CommentList } from "@/entities/comment";
 import type { DealPrediction } from "@/entities/prediction";
-import { cn, formatCount, useReferenceNowMs } from "@/shared/lib";
+import { cn, formatCount, useReferenceNowMs, useScrollRestore } from "@/shared/lib";
 import { AdSlot, EmptyState, SignInDialog, StaleBanner, } from "@/shared/ui";
 import { SubHeader } from "@/widgets/sub-header";
 import { useCommentDeletion } from "../model/use-comment-deletion";
+import { useDetailTab } from "../model/use-detail-tab";
 import { useShareWelcome } from "../model/use-share-welcome";
 import { useTransferDetail } from "../model/use-transfer-detail";
 import { CommentDeleteDialog } from "./comment-delete-dialog";
@@ -29,7 +30,7 @@ import { CommentSection } from "./comment-section";
 import { WIDE_CARD, WIDE_CARD_TITLE } from "./detail-card";
 import { DetailAside } from "./detail-aside";
 import { ClubLinksNav, DealHero, DetailSkeleton, PanelHeading, RelatedDealsSection } from "./detail-parts";
-import { DetailTabs, detailPanelId, detailTabId, type DetailTabKey } from "./detail-tabs";
+import { DetailTabs, detailPanelId, detailTabId } from "./detail-tabs";
 import { ReportTimeline } from "./report-timeline";
 import { ShareWelcome } from "./share-welcome";
 import { useWideLayout } from "./use-wide-layout";
@@ -155,12 +156,10 @@ export function TransferDetailView({
    * `null`이면 닫혀 있다. 뷰가 소유한다(`Dialog`가 `absolute`라 — `SignInDialog` 주석).
    */
   const [signInAction, setSignInAction] = useState<string | null>(null);
-  /**
-   * 보도 타임라인이 기본 선택이다(좁은 화면의 탭 — 넓은 화면에서는 두 패널이 다 보여 이 값이 아무것도 가리지 않는다).
-   * 댓글을 기본으로 두면 들어오자마자 "아직 댓글이 없어요"가 보이고 핵심인 보도는 탭을 눌러야 나왔다 — 거의 모든 딜이 댓글보다
-   * 보도가 많다. 넓은 화면의 좌우 순서(보도 → 댓글)와도 같다.
-   */
-  const [tab, setTab] = useState<DetailTabKey>("reports");
+  /** 좁은 화면의 탭 — 주소가 갖는다(`?tab=comments`). 기본은 보도다 */
+  const { tab, select: selectTab, scrollerRef, rowRef, panelsRef } = useDetailTab();
+  // 다른 화면에 갔다 돌아오면 보던 자리로 — 탭이 주소에 있어 되살아난 위치가 같은 패널의 위치다
+  useScrollRestore(scrollerRef);
   const [guideOpen, setGuideOpen] = useState(false);
   /**
    * 공유 링크로 처음 온 비로그인 방문자에게 한 번 — 판정(주소·세션·처음인가)과 "봤다" 기록은 훅이 갖는다.
@@ -224,18 +223,20 @@ export function TransferDetailView({
           스스로 스크롤하지 않으면 넘친 내용에 닿을 방법이 없다.
         ⚠ `pt-*`를 두지 않는다 — 위쪽 여백은 각 분기의 첫 요소가 진다.
         ⚠ 아래 `pb`는 하단 고정 바(관심 토글) 높이 + safe-area다 — 본문이 바에 가려지지 않게. 넓은 화면은 바가 없다.
-          `scroll-pb`도 같은 높이다 — Tab으로 옮긴 포커스가 바 뒤에 멈추지 않게 한다(WCAG 2.4.11).
+          좁은 화면은 바 높이(약 86px)보다 넉넉히 비운다 — 맨 아래 줄이 바에 붙어 보이지 않게.
+          `scroll-pb`는 바를, `scroll-pt`는 위에 붙는 탭 줄(`DetailTabs`)을 피한다 — Tab으로 옮긴 포커스가 그 뒤에 멈추지 않게 한다(WCAG 2.4.11).
       */}
       <main
+        ref={scrollerRef}
         className={cn(
           // `lg:[container-type:size]` — 곁 칸의 높이 상한(`100cqh`)이 이 스크롤 영역의 높이를 잰다(아래 곁 칸 주석).
           //   높이는 flex가 정하므로(`flex-1 min-h-0`) 크기 봉쇄가 배치를 바꾸지 않는다
-          "no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 lg:scroll-pb-0 lg:px-8 lg:pb-12 lg:[container-type:size]",
+          "no-scrollbar min-h-0 flex-1 overflow-y-auto scroll-pt-14 px-5 md:scroll-pt-0 lg:scroll-pb-0 lg:px-8 lg:pb-12 lg:[container-type:size]",
           // 공유 담기 안내가 뜨면 하단 바가 그만큼 높아진다 — 본문 끝이 바에 가려지지 않게 함께 늘린다.
           // 안내는 두 줄이 기본이고 좁은 폰(360px 아래)에서 세 줄로 접힌다 — 세 줄 높이로 잡는다(남는 여백은 무해하다)
           welcome.show
-            ? "scroll-pb-[calc(164px+env(safe-area-inset-bottom))] pb-[calc(164px+env(safe-area-inset-bottom))]"
-            : "scroll-pb-[calc(110px+env(safe-area-inset-bottom))] pb-[calc(96px+env(safe-area-inset-bottom))]",
+            ? "scroll-pb-[calc(164px+env(safe-area-inset-bottom))] pb-[calc(180px+env(safe-area-inset-bottom))] md:pb-[calc(164px+env(safe-area-inset-bottom))]"
+            : "scroll-pb-[calc(110px+env(safe-area-inset-bottom))] pb-[calc(112px+env(safe-area-inset-bottom))] md:pb-[calc(96px+env(safe-area-inset-bottom))]",
         )}
       >
         <div className="md:mx-auto md:max-w-[720px] lg:max-w-[1240px]">
@@ -338,73 +339,77 @@ export function TransferDetailView({
                 {/* 성사 예측(좁은 화면) — 자리는 보도 수가 정한다(`SHORT_TIMELINE`). 넓은 화면은 곁 칸의 같은 카드가 보인다(위 컴포넌트 주석) */}
                 {!shortTimeline && predictionCard("mt-3 lg:hidden")}
 
-                {/* 탭은 좁은 화면에서만 — 넓은 화면은 두 패널을 나란히 다 보여 줘 고를 것이 없다 */}
-                <DetailTabs
-                  className="lg:hidden"
-                  selected={tab}
-                  onSelect={setTab}
-                  tabs={[
-                    { key: "reports", label: "보도 타임라인", count: reportCount },
-                    // 댓글 + 답글 합계. 상한에 잘렸으면 `+`를 붙인다 — 받은 것만 센 숫자다
-                    { key: "comments", label: "댓글", count: commentCount },
-                  ]}
-                />
+                {/* 탭 줄이 붙어 있는 범위 — 두 패널까지다(`DetailTabs`) */}
+                <div>
+                  {/* 탭은 좁은 화면에서만 — 넓은 화면은 두 패널을 나란히 다 보여 줘 고를 것이 없다 */}
+                  <DetailTabs
+                    className="lg:hidden"
+                    selected={tab}
+                    rowRef={rowRef}
+                    onSelect={selectTab}
+                    tabs={[
+                      { key: "reports", label: "보도 타임라인", count: reportCount },
+                      // 댓글 + 답글 합계. 상한에 잘렸으면 `+`를 붙인다 — 받은 것만 센 숫자다
+                      { key: "comments", label: "댓글", count: commentCount },
+                    ]}
+                  />
 
-                {/*
-                  ⚠ **비활성 패널을 `hidden` 속성이 아니라 `max-lg:hidden` 클래스로 가린다.** 넓은 화면에서는 탭 없이 두 패널이
-                    다 보여야 하는데, Tailwind preflight의 `[hidden] { display: none !important }`가 **base 레이어의 !important**라
-                    어떤 유틸리티(`lg:block!`조차)로도 되살릴 수 없다(important 선언은 앞선 레이어가 이긴다). 클래스로 가려도
-                    HTML에는 두 패널이 그대로 남는다(색인 규약은 지켜진다).
-                  ⚠ 그래서 가린 패널에 display 유틸을 얹을 때 조심한다 — `lg:grid`처럼 **lg에만** 붙는 유틸이어야 `max-lg:hidden`과
-                    부딪히지 않는다(접두어 없는 `flex`·`grid`를 얹으면 좁은 화면에서 가렸는데 보인다).
-                  ⚠ **DOM 순서가 곧 넓은 화면의 좌우 순서다** — 보도 타임라인(왼쪽) → 댓글(오른쪽). 그리드 자리로 뒤집으면 키보드 Tab이
-                    오른쪽 칸을 먼저 밟는다(WCAG 2.4.3). 좁은 화면은 한 번에 패널 하나만 보여 이 순서가 화면에 드러나지 않는다.
-                  ⚠ `role="tabpanel"`은 **좁은 화면에서만** 단다(`wide`). 넓은 화면에는 탭 목록이 없는데(`lg:hidden`) 패널만 탭 패널이라
-                    말하면, 숨은 탭 버튼에서 이름을 빌린 "고를 수 없는 탭"이 된다 — 틀린 ARIA는 없는 것보다 나쁘다. 넓은 화면의 패널은
-                    역할 없이 자기 제목(h2)으로 읽힌다. 서버 HTML은 좁은 화면의 역할이다(폭을 모른다).
-                */}
-                <div className="lg:mt-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
-                  <div
-                    role={wide ? undefined : "tabpanel"}
-                    id={detailPanelId("reports")}
-                    aria-labelledby={wide ? undefined : detailTabId("reports")}
-                    className={cn("lg:min-w-0", WIDE_CARD, tab !== "reports" && "max-lg:hidden")}
-                  >
-                    <PanelHeading count={reportCount}>보도 타임라인</PanelHeading>
-                    <ReportTimeline
-                      reports={reports.list}
-                      deal={deal}
-                      error={reports.error}
-                      onRetry={() => reports.refetch()}
-                      onOpenGuide={() => setGuideOpen(true)}
-                      nowMs={nowMs}
-                    />
-                  </div>
+                  {/*
+                    ⚠ **비활성 패널을 `hidden` 속성이 아니라 `max-lg:hidden` 클래스로 가린다.** 넓은 화면에서는 탭 없이 두 패널이
+                      다 보여야 하는데, Tailwind preflight의 `[hidden] { display: none !important }`가 **base 레이어의 !important**라
+                      어떤 유틸리티(`lg:block!`조차)로도 되살릴 수 없다(important 선언은 앞선 레이어가 이긴다). 클래스로 가려도
+                      HTML에는 두 패널이 그대로 남는다(색인 규약은 지켜진다).
+                    ⚠ 그래서 가린 패널에 display 유틸을 얹을 때 조심한다 — `lg:grid`처럼 **lg에만** 붙는 유틸이어야 `max-lg:hidden`과
+                      부딪히지 않는다(접두어 없는 `flex`·`grid`를 얹으면 좁은 화면에서 가렸는데 보인다).
+                    ⚠ **DOM 순서가 곧 넓은 화면의 좌우 순서다** — 보도 타임라인(왼쪽) → 댓글(오른쪽). 그리드 자리로 뒤집으면 키보드 Tab이
+                      오른쪽 칸을 먼저 밟는다(WCAG 2.4.3). 좁은 화면은 한 번에 패널 하나만 보여 이 순서가 화면에 드러나지 않는다.
+                    ⚠ `role="tabpanel"`은 **좁은 화면에서만** 단다(`wide`). 넓은 화면에는 탭 목록이 없는데(`lg:hidden`) 패널만 탭 패널이라
+                      말하면, 숨은 탭 버튼에서 이름을 빌린 "고를 수 없는 탭"이 된다 — 틀린 ARIA는 없는 것보다 나쁘다. 넓은 화면의 패널은
+                      역할 없이 자기 제목(h2)으로 읽힌다. 서버 HTML은 좁은 화면의 역할이다(폭을 모른다).
+                  */}
+                  <div ref={panelsRef} className="lg:mt-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+                    <div
+                      role={wide ? undefined : "tabpanel"}
+                      id={detailPanelId("reports")}
+                      aria-labelledby={wide ? undefined : detailTabId("reports")}
+                      className={cn("lg:min-w-0", WIDE_CARD, tab !== "reports" && "max-lg:hidden")}
+                    >
+                      <PanelHeading count={reportCount}>보도 타임라인</PanelHeading>
+                      <ReportTimeline
+                        reports={reports.list}
+                        deal={deal}
+                        error={reports.error}
+                        onRetry={() => reports.refetch()}
+                        onOpenGuide={() => setGuideOpen(true)}
+                        nowMs={nowMs}
+                      />
+                    </div>
 
-                  <div
-                    ref={commentsPanelRef}
-                    role={wide ? undefined : "tabpanel"}
-                    id={detailPanelId("comments")}
-                    aria-labelledby={wide ? undefined : detailTabId("comments")}
-                    // 삭제 확정·답글 대상 소실 뒤 포커스를 받는 자리다(프로그램으로만 — Tab 순서에는 넣지 않는다)
-                    tabIndex={-1}
-                    className={cn("outline-none lg:min-w-0", WIDE_CARD, tab !== "comments" && "max-lg:hidden")}
-                  >
-                    <PanelHeading count={commentCount}>댓글</PanelHeading>
-                    <CommentSection
-                      dealId={dealId}
-                      list={commentList}
-                      isPlaceholder={comments.isPlaceholder}
-                      error={comments.error}
-                      onRetry={() => comments.refetch()}
-                      status={session.status}
-                      userId={session.userId}
-                      nowMs={nowMs}
-                      onSignInRequired={setSignInAction}
-                      deletion={deletion.item}
-                      confirmedDeletes={deletion.confirmedIds}
-                      focusFallbackRef={commentsPanelRef}
-                    />
+                    <div
+                      ref={commentsPanelRef}
+                      role={wide ? undefined : "tabpanel"}
+                      id={detailPanelId("comments")}
+                      aria-labelledby={wide ? undefined : detailTabId("comments")}
+                      // 삭제 확정·답글 대상 소실 뒤 포커스를 받는 자리다(프로그램으로만 — Tab 순서에는 넣지 않는다)
+                      tabIndex={-1}
+                      className={cn("outline-none lg:min-w-0", WIDE_CARD, tab !== "comments" && "max-lg:hidden")}
+                    >
+                      <PanelHeading count={commentCount}>댓글</PanelHeading>
+                      <CommentSection
+                        dealId={dealId}
+                        list={commentList}
+                        isPlaceholder={comments.isPlaceholder}
+                        error={comments.error}
+                        onRetry={() => comments.refetch()}
+                        status={session.status}
+                        userId={session.userId}
+                        nowMs={nowMs}
+                        onSignInRequired={setSignInAction}
+                        deletion={deletion.item}
+                        confirmedDeletes={deletion.confirmedIds}
+                        focusFallbackRef={commentsPanelRef}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -452,7 +457,8 @@ export function TransferDetailView({
         // 주면 "이어서 진행할 수 있어요"가 나오는데, 로그인하고 돌아와도 누른 동작은 이어지지 않는다
       />
 
-      <GuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} />
+      {/* 이 화면에서는 타임라인의 달 표시 옆에서 연다 — 그 답이 맨 앞이다 */}
+      <GuideSheet lead="credibility" open={guideOpen} onClose={() => setGuideOpen(false)} />
       <CommentDeleteDialog dialog={deletion.dialog} />
     </>
   );

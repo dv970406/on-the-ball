@@ -12,10 +12,10 @@ import type { TransferClub, TransferDealListItem } from "../model/types";
 import { ClubRoute } from "./club-route";
 import { FeeDelta } from "./fee-delta";
 import { FeeValue } from "./fee-value";
-import { LinkPending } from "./link-pending";
 import { StatusBadge } from "./status-badge";
 import { TransferCrest } from "./transfer-crest";
 import { WatchMark } from "./watch-mark";
+import { LinkPending } from "@/shared/ui";
 
 /** 이 딜이 머리의 소식에 실린 까닭 — 카드 첫 줄이 말한다 */
 export type SpotlightReason =
@@ -57,7 +57,7 @@ export const SpotlightCard = memo(function SpotlightCard({ deal, reason, nowMs, 
         data-deal-id={deal.id}
         aria-current={selected ? "true" : undefined}
         className={cn(
-          "flex flex-col rounded-lg border bg-canvas px-4 py-3.5 transition-colors duration-150 ease-otb active:bg-canvas-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+          "flex flex-col rounded-lg border bg-canvas px-4 py-3.5 transition-colors duration-150 ease-otb active:bg-ink/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
           selected ? "border-hairline lg:border-ink" : "border-hairline",
         )}
       >

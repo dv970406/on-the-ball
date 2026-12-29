@@ -1,6 +1,7 @@
 import type { TransferDeal } from "../model/types";
 import { groupDeals, sortDeals } from "./sort";
-import { isDeadStage } from "./stage";
+import { dealClubs } from "./league";
+import { isDeadStage, isSettledStage } from "./stage";
 
 /** 구단 화면에서 딜이 놓이는 자리 — 그 구단이 데려오려는 선수 · 내보내는 선수 · 지금 임대로 데리고 있는 선수 */
 type ClubDealSide = "in" | "out" | "loan";
@@ -50,7 +51,18 @@ export function clubDealSide(deal: ClubSlots, code: string): ClubDealSide | null
 interface ClubDealGroup<T> {
   side: ClubDealSide;
   label: string;
+  /** 건수로 세는 딜 — `elsewhere`는 들지 않는다 */
   deals: T[];
+  /** 다른 구단행이 정해진 딜(영입 구역만 — `settledElsewhere`). 영입으로 읽히지 않게 화면이 제목을 달아 뒤에 따로 세운다 */
+  elsewhere: T[];
+}
+
+/**
+ * 이 구단이 노렸지만 **다른 구단행이 정해진**(합의 완료·오피셜) 딜인가. 관심 구단으로만 걸린 딜이라 영입 구역에 섞으면, 단계순 정렬이
+ * 그 딜을 맨 위로 올려 이 구단이 데려온 선수로 읽힌다.
+ */
+function settledElsewhere(deal: ClubDealFields, code: string): boolean {
+  return isSettledStage(deal.stage) && deal.toClub !== null && deal.toClub.code !== code;
 }
 
 /**
@@ -58,6 +70,8 @@ interface ClubDealGroup<T> {
  * 진행 중 → 루머)이고, 같은 구간 안은 최신 보도순이다(`sortDeals` → `groupDeals`를 그대로 쓴다 — 보드와 같은 순서).
  * ⚠ 결렬·부인 딜은 싣지 않는다 — 부인된 이적설이 "영입" 아래 서면 그 구단이 데려오는 선수로 읽힌다. 구단 화면의 설명(건수·대표 선수)도
  *   이 결과로 만들어 함께 빠진다. 죽은 딜은 보드의 "결렬·부인" 구간(구단 필터)이 갖는다.
+ * ⚠ 다른 구단행이 정해진 딜은 영입 구역의 `elsewhere`로 갈라 준다 — 구역은 `deals`가 비고 `elsewhere`만 있어도 남는다(건수를 쓰는
+ *   쪽은 0건을 견딘다).
  * ⚠ 원본 배열을 바꾸지 않는다 — 쿼리 캐시의 배열이 그대로 들어온다.
  */
 export function splitClubDeals<T extends ClubDealFields & Pick<TransferDeal, "latestReportedAt" | "feeAmount">>(
@@ -72,8 +86,30 @@ export function splitClubDeals<T extends ClubDealFields & Pick<TransferDeal, "la
   return CLUB_DEAL_SIDES.flatMap((side) => {
     const list = buckets.get(side) ?? [];
     if (list.length === 0) return [];
-    return [{ side, label: CLUB_DEAL_SIDE_LABEL[side], deals: groupDeals(sortDeals(list, "latest")).flatMap((g) => g.deals) }];
+    const ordered = groupDeals(sortDeals(list, "latest")).flatMap((g) => g.deals);
+    const gone = (deal: T) => side === "in" && settledElsewhere(deal, code);
+    return [
+      {
+        side,
+        label: CLUB_DEAL_SIDE_LABEL[side],
+        deals: ordered.filter((deal) => !gone(deal)),
+        elsewhere: ordered.filter(gone),
+      },
+    ];
   });
+}
+
+/**
+ * 구단 코드 → 그 구단의 화면에 실리는 딜 수(다른 구단행이 정해진 딜도 센다 — 화면이 비었는가와 같은 판정). 딜이 없는 구단은 키가 없다.
+ * 구단 목록이 소식 있는 구단을 앞에 세우는 데 쓴다.
+ */
+export function countClubDeals(deals: readonly ClubDealFields[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const deal of deals) {
+    const codes = new Set(dealClubs(deal).map((club) => club.code));
+    for (const code of [...codes].filter((c) => clubDealSide(deal, c) !== null)) counts[code] = (counts[code] ?? 0) + 1;
+  }
+  return counts;
 }
 
 /**

@@ -105,6 +105,16 @@ const SEARCH_PARAMS_ALLOWED = new Map([
       "따라가려면 Next 라우터의 주소를 읽어야 하고, 그 통로가 이 훅뿐이다. `/transfers`는 쿠키를 읽는 동적 라우트다. " +
       "목록·상세 2분할의 고른 딜(`?deal=`)도 같은 이유로 같은 훅이 읽는다(주소를 읽는 자리를 하나로 둔다)",
   ],
+  [
+    "src/views/transfer-club/model/use-club-side.ts",
+    "구단 화면의 고른 구역(`?side=`)은 화면 안에서 주소만 바꾼다(`history.replaceState`). 딜을 열었다 돌아오면 Next가 되살린 " +
+      "페이로드의 prop은 처음 들어올 때의 값이라, 지금 주소를 읽어야 보던 구역이 남는다. `/transfers/club/[code]`는 쿠키를 읽는 동적 라우트다",
+  ],
+  [
+    "src/views/transfer-detail/model/use-detail-tab.ts",
+    "딜 상세의 탭(`?tab=`)은 화면 안에서 주소만 바꾼다(`history.replaceState`). 서버 prop으로 받으면 뒤로 가기가 옛 페이로드를 " +
+      "되살려 주소와 탭이 갈린다. `/transfers/[id]`는 쿠키를 읽는 동적 라우트이고 Suspense로 감싸지 않는다",
+  ],
 ]);
 
 /** styling.md가 못박은 예외 위치. 여기 없는 파일에 나타나면 실패한다. */

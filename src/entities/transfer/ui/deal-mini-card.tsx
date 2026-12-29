@@ -6,14 +6,13 @@ import Link from "next/link";
 import { memo } from "react";
 import { ROUTES } from "@/shared/config";
 import { formatRelativeTime } from "@/shared/lib";
-import { Icon } from "@/shared/ui";
+import { Icon, LinkPending } from "@/shared/ui";
 import { loanNote } from "../lib/deal-form";
 import { destinationClubs, routeLabels } from "../lib/route-label";
 import type { TransferDealListItem } from "../model/types";
 import { DealFormMark } from "./deal-form-mark";
 import { FeeDelta } from "./fee-delta";
 import { FeeValue } from "./fee-value";
-import { LinkPending } from "./link-pending";
 import { TransferCrest } from "./transfer-crest";
 import { WatchMark } from "./watch-mark";
 import { playerName } from "../lib/player-name";
@@ -30,7 +29,7 @@ interface DealMiniCardProps {
  * ⚠ **관심 표시를 이름 앞에 그린다** — 내가 담은 딜이 다른 딜의 상세에서도 내 것으로 보인다.
  * ⚠ **임대** — 형태 표지(`DealFormMark`)를 경로 줄 앞에, 선수가 다른 구단에 임대 중이면 그 아래 "○○ 임대 중"을 둔다(`ClubRoute`와 같은 판단 —
  *   이 카드는 경로를 글자로 그려 `ClubRoute`를 쓰지 않는다).
- * ⚠ 그림자 없음 — press는 `active:bg-canvas-soft`(카드 press `shadow-2`는 규약으로 대체).
+ * ⚠ 그림자 없음 — press는 `active:bg-ink/[0.08]`(카드 press `shadow-2`는 규약으로 대체).
  * ⚠ 트랙의 `snap-start`·너비는 여기가 갖는다 — 트랙(뷰)은 `flex gap-2.5 overflow-x-auto snap-x`만.
  * ⚠ `prefetch={false}` — 동적 상세의 뷰포트 프리페치는 받아 오는 것이 거의 없다(`DealRow`와 같다).
  */
@@ -44,7 +43,7 @@ export const DealMiniCard = memo(function DealMiniCard({ deal, nowMs }: DealMini
       <Link
         href={ROUTES.transfer(deal.id)}
         prefetch={false}
-        className="block rounded-lg border border-hairline bg-canvas px-3.5 py-3 transition-colors duration-150 ease-otb active:bg-canvas-soft"
+        className="block rounded-lg border border-hairline bg-canvas px-3.5 py-3 transition-colors duration-150 ease-otb active:bg-ink/[0.08]"
       >
         <div className="flex items-center gap-1.5">
           <TransferCrest club={deal.fromClub} size={28} />
@@ -77,7 +76,7 @@ export const DealMiniCard = memo(function DealMiniCard({ deal, nowMs }: DealMini
           <FeeValue deal={deal} className="text-[16px] leading-none tracking-[-0.5px] text-ink" />
           <FeeDelta deal={deal} lead className="ml-auto" />
         </div>
-        <LinkPending />
+        <LinkPending className="rounded-lg" />
       </Link>
     </li>
   );

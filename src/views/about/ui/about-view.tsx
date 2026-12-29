@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { CredibilityMark, StatusBadge } from "@/entities/transfer";
 import { ROUTES, env } from "@/shared/config";
 import { SiteInfoLinks } from "@/shared/ui";
-import { SubHeader, SubScrollArea } from "@/widgets/sub-header";
+import { RestoringSubScrollArea, SubHeader } from "@/widgets/sub-header";
 
 /**
  * 서비스 소개 — 무엇을 모으고 어떻게 판정하는지(방법론)를 밝히는 문서 화면.
@@ -14,12 +14,17 @@ import { SubHeader, SubScrollArea } from "@/widgets/sub-header";
  *
  * ⚠ 파이프라인을 설명하는 문장은 `docs/conventions/transfer-pipeline.md`의 규칙과 맞아야 한다 — 수집 주기·귀속 판정·요약 방식을
  *   바꾸면 이 화면도 함께 고친다. 단계 뱃지·공신력 표시는 목록과 같은 컴포넌트를 그대로 쓴다(모양이 어긋나지 않는다).
- * ⚠ 상호작용이 없어 `"use client"`를 붙이지 않는다 — 서버가 본문까지 그린다.
+ * ⚠ 상호작용이 없어 `"use client"`를 붙이지 않는다 — 서버가 본문까지 그린다(스크롤 복원만 클라이언트 래퍼가 맡는다).
  */
 
 const P = "mt-2.5 break-keep text-[14px] leading-[1.75] text-ink-secondary";
 const UL = "mt-2.5 flex list-disc flex-col gap-1.5 pl-5 break-keep text-[14px] leading-[1.7] text-ink-secondary marker:text-ink-mute-2";
-const LINK = "text-ink underline decoration-hairline-strong underline-offset-[3px] hover:decoration-ink";
+/**
+ * 문장 속 링크 — 누르는 영역을 44px로 넓힌다. 넓어진 영역은 위아래 줄의 **글자** 위로만 겹친다 — 링크끼리 이웃한 줄에 두지 않는다.
+ * ⚠ `inline-block`으로 묶지 않는다 — 덩어리 뒤에서 줄이 꺾여 조사("에서"·"을")만 다음 줄로 떨어진다.
+ * 이메일처럼 한 낱말이 칸보다 길 때만 그 안에서 꺾는다.
+ */
+const LINK = "hit-area [overflow-wrap:anywhere] text-ink underline decoration-hairline-strong underline-offset-[3px] hover:decoration-ink active:decoration-ink";
 
 /** 단계 범례 — 진전 순서다. 보드의 "읽는 법" 시트와 같은 단계 대표값을 쓴다(합의 임박은 메디컬로 대표한다) */
 const STAGES = [
@@ -37,7 +42,7 @@ const MOON_LEVELS = [1, 2, 3, 4, 5] as const;
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="mt-9">
-      <h2 id={id} className="section-title">
+      <h2 id={id} className="section-title break-keep">
         {title}
       </h2>
       {children}
@@ -49,10 +54,10 @@ export function AboutView() {
   return (
     <>
       <SubHeader title="서비스 소개" fallbackHref={ROUTES.transferList} />
-      <SubScrollArea>
+      <RestoringSubScrollArea>
         <article className="md:mx-auto md:max-w-[720px] md:pt-4">
           <header className="pt-5">
-            <h1 className="text-[22px] font-semibold tracking-[-0.6px] text-ink">온더볼은 이런 서비스예요</h1>
+            <h1 className="break-keep text-[22px] font-semibold tracking-[-0.6px] text-ink">온더볼은 이런 서비스예요</h1>
             <p className={P}>
               온더볼은 유럽 5대 리그(프리미어리그·라리가·분데스리가·세리에 A·리그 1)의 이적 소식을 한곳에 모아, 선수마다 지금 어디까지
               진행됐는지를 한눈에 볼 수 있게 정리하는 서비스예요. 같은 이적설을 여러 기자와 매체가 조금씩 다르게 전할 때, 그 보도들을
@@ -118,9 +123,10 @@ export function AboutView() {
               따르되 메달은 붙이지 않아요. 한 구단·리그를 오래 맡아 온 기자처럼 잘 아는 쪽이 뚜렷한 출처는, 그 구단·리그가 걸린 딜에서만
               등급을 높게 매겨요 — 같은 기자라도 딜마다 달이 다를 수 있어요. 등급은 보도가 사실이라는 보증이 아니라 읽는 데 참고할 신호예요.
             </p>
+            {/* 모바일의 표시 칸은 달 다섯 개가 들어가는 폭이다 — 이모지 폭이 글자 크기보다 넓어 72px에서는 설명에 붙는다 */}
             <ul className="mt-3.5 flex flex-col gap-3">
               <li className="flex items-start gap-3">
-                <span className="flex w-[72px] shrink-0 justify-start">
+                <span className="flex w-[92px] shrink-0 justify-start md:w-[72px]">
                   <CredibilityMark value={{ kind: "medal" }} />
                 </span>
                 <p className="min-w-0 flex-1 break-keep text-[14px] leading-[1.5] text-ink-secondary">
@@ -128,7 +134,7 @@ export function AboutView() {
                 </p>
               </li>
               <li className="flex items-start gap-3">
-                <span className="flex w-[72px] shrink-0 items-center justify-start">
+                <span className="flex w-[92px] shrink-0 items-center justify-start md:w-[72px]">
                   {MOON_LEVELS.map((level) => (
                     <CredibilityMark key={level} value={{ kind: "moon", level }} />
                   ))}
@@ -184,7 +190,7 @@ export function AboutView() {
 
           <SiteInfoLinks className="mt-10 border-t border-hairline pt-2" />
         </article>
-      </SubScrollArea>
+      </RestoringSubScrollArea>
     </>
   );
 }

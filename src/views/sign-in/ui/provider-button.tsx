@@ -66,8 +66,8 @@ const PROVIDER_META: Record<
   google: {
     label: "Google 계정으로 로그인",
     mark: GoogleMark,
-    // 흰 배경 + #747775 1px 테두리 — 구글 가이드 지정값
-    className: "border border-[#747775] bg-white text-[#1f1f1f] active:bg-[#f7f7f7]",
+    // 흰 배경 + #747775 1px 테두리 — 구글 가이드 지정값. 누름 색도 가이드의 누름 상태(#303030 12%)를 얹은 값이다
+    className: "border border-[#747775] bg-white text-[#1f1f1f] active:bg-[#e6e6e6]",
   },
 };
 
@@ -76,6 +76,8 @@ interface ProviderButtonProps {
   /** 지난번에 이 방법으로 로그인했는지 — 계정이 둘로 갈리는 것을 막는 힌트다 */
   recent?: boolean;
   disabled?: boolean;
+  /** 이 버튼을 눌러 떠나는 중인가 — 누른 쪽은 흐리지 않아 무엇을 골랐는지 남는다 */
+  departing?: boolean;
   onClick: () => void;
 }
 
@@ -83,6 +85,7 @@ export function ProviderButton({
   provider,
   recent,
   disabled,
+  departing,
   onClick,
 }: ProviderButtonProps) {
   const { label, mark: Mark, className } = PROVIDER_META[provider];
@@ -111,7 +114,7 @@ export function ProviderButton({
           // 라운드·높이·이징은 우리 시스템 값이다 — 가이드가 강제하는 건 색·로고·문구뿐이다
           "flex h-[50px] w-full items-center justify-center gap-2 rounded-sm",
           "text-[15px] font-medium transition-colors duration-150 ease-otb",
-          "disabled:opacity-40",
+          !departing && "disabled:opacity-40",
           className,
         )}
       >

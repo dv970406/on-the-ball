@@ -33,6 +33,37 @@ export function validateComment(value: string): string | null {
   return null;
 }
 
+/** 한도까지 이만큼 남으면 글자 수를 보여 준다 */
+const LENGTH_NOTICE_WITHIN = 50;
+
+/**
+ * 그래핌 수 — `lengthOverflow`에 한도를 바꿔 가며 물어 찾는다. 세는 함수를 여기 다시 짜면 판정(폴백 포함)이 제출 검증과 갈린다.
+ * 그래핌 수는 `String.length`를 넘지 않으므로 그 사이를 반씩 좁힌다.
+ */
+function graphemeCount(value: string): number {
+  let low = 0;
+  let high = value.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (lengthOverflow(value, { grapheme: mid, codePoint: Infinity }) === null) high = mid;
+    else low = mid + 1;
+  }
+  return low;
+}
+
+/**
+ * 한도에 가까워졌을 때 입력칸 아래에 보일 글자 수 — 아직 멀면 `null`.
+ * 재는 글은 제출과 같은 앞뒤 공백을 뺀 글이다. 짧은 글(`String.length`가 문턱 아래)은 세지 않고 끝나 렌더 중에 불러도 된다.
+ */
+export function commentLengthNotice(value: string): { count: number; max: number; over: boolean } | null {
+  const trimmed = value.trim();
+  const from = COMMENT_LIMIT.grapheme - LENGTH_NOTICE_WITHIN;
+  if (trimmed.length < from) return null;
+  const count = graphemeCount(trimmed);
+  if (count < from) return null;
+  return { count, max: COMMENT_LIMIT.grapheme, over: count > COMMENT_LIMIT.grapheme };
+}
+
 /**
  * 답글 대상이 그 사이 지워져 DB 트리거(`transfer_deal_comment_check_depth`)가 거부했을 때의 문구.
  * ⚠ 마이그레이션의 P0001 문구와 **글자 하나까지 같아야 한다** — 한쪽만 고치면 아래 판정이 조용히 거짓이 된다.

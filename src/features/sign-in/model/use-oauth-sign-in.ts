@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { requireBrowserSupabase } from "@/shared/api";
 import { ROUTES, withNext, type OAuthProvider } from "@/shared/config";
 import { track, useDuplicateGuard, useToast } from "@/shared/lib";
-import { toAuthErrorMessage } from "@/entities/session";
+import { toAuthErrorMessage, useProviderDeparture } from "@/entities/session";
 
 /**
  * 소셜 로그인 시작 — 프로바이더 동의 화면으로 **페이지를 통째로 넘긴다.**
@@ -51,16 +51,23 @@ export function useOAuthSignIn(next: string | null) {
    *   `signInWithOAuth`는 호출마다 **새 code_verifier를 저장소에 덮어쓴** 뒤 그 challenge를
    *   담은 URL로 이동한다. 저장된 verifier(마지막 호출)와 실제로 커밋된 내비게이션(다른 호출)이
    *   어긋나면 돌아온 code를 교환할 수 없어 로그인이 실패한다.
+   * ⚠ 이 가드는 뮤테이션이 끝나면 풀린다 — 화면이 넘어갈 때까지의 나머지는 `useProviderDeparture`가 막는다.
    */
   const guard = useDuplicateGuard(mutation);
+  const departing = useProviderDeparture(mutation);
 
   const start = (provider: OAuthProvider) => {
-    if (guard.isLocked()) return;
+    if (guard.isLocked() || departing) return;
     guard.lock();
     // 누른 순간에 센다 — 성공하면 이 화면이 프로바이더로 넘어가 `onSuccess`가 돌 자리가 없다(완료는 `login`이 센다)
     track("sign_in_start", { method: provider });
     mutation.mutate(provider);
   };
 
-  return { start, isPending: mutation.isPending, error: mutation.error };
+  return {
+    start,
+    /** 떠나고 있는 프로바이더 — 누른 순간부터 화면이 넘어갈 때까지. 없으면 `null` */
+    departingTo: departing ? (mutation.variables ?? null) : null,
+    error: mutation.error,
+  };
 }
