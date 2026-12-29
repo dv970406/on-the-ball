@@ -28,8 +28,8 @@ const LABEL_REMOVE = "관심 목록에서 빼기";
  * ⚠ **세션 `status`를 3분기한다.** `loading`을 비로그인과 같이 다루면 콜드 로드 직후 로그인한
  *   사용자가 로그인 안내를 본다. `!== "authenticated"`가 아니라 **`=== "guest"`로 판정한다** —
  *   상태가 하나 늘면 부정형만 그 새 상태를 조용히 게스트로 취급한다.
- * ⚠ `disabled`도 중복 가드도 없다 — 낙관적 업데이트의 목적이 즉시 반응이고, 최종 정답은
- *   `onSettled`의 무효화가 확정한다(좋아요와 같은 판단). 연타해도 행은 하나뿐이다(PK).
+ * ⚠ `disabled`는 두지 않는다 — 낙관적 업데이트라 누르는 즉시 라벨이 바뀐다. 요청이 끝나기 전의 탭은
+ *   훅이 조용히 거른다(`useToggleTransferWatch`의 가드 — `mutations.md`).
  * ⚠ `aria-pressed`로 상태를 말한다 — 라벨도 함께 바뀌지만 토글 버튼의 롤 규약이다.
  */
 export function WatchToggle({ dealId, watched, onSignInRequired }: WatchToggleProps) {
@@ -81,7 +81,7 @@ export function WatchToggle({ dealId, watched, onSignInRequired }: WatchTogglePr
     <button
       type="button"
       aria-pressed={watched}
-      onClick={() => toggle.mutate({ dealId, watched })}
+      onClick={() => toggle({ dealId, watched })}
       className={buttonClassName({ variant: watched ? "primary" : "secondary", block: true })}
     >
       <Icon as={Bell} size={18} className={watched ? "fill-current" : undefined} />

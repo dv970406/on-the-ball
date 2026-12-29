@@ -1,8 +1,9 @@
 "use client";
 
+import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SIGN_IN_REQUIRED_MESSAGE, requireBrowserSupabase, toWriteErrorMessage } from "@/shared/api";
-import { track, useToast } from "@/shared/lib";
+import { hasPendingMutation, track, useToast } from "@/shared/lib";
 import {
   applyVote,
   commentKeys,
@@ -55,8 +56,9 @@ const needsResync = new Set<number>();
  * ⚠ **같은 딜의 표는 한 줄로 세운다**(`scope`). 연타로 insert와 delete가 동시에 날아가면 서버에
  *   도착하는 순서가 보장되지 않아 화면과 DB가 갈린다. `onMutate`(낙관적 갱신)는 줄을 서지 않고
  *   곧바로 돈다 — 기다리는 것은 네트워크뿐이다(query-core `Mutation.execute`).
- * ⚠ **가드도 `disabled`도 두지 않는다** — 낙관적 UI의 목적이 즉시 반응이고, 연타해도 행은 PK 하나다
- *   (관심 토글과 같은 판단 — `mutations.md` 가드 표).
+ * ⚠ **같은 댓글의 표가 끝나기 전에는 다시 보내지 않는다**(`hasPendingMutation` — 조기 반환, 줄 서 있는 표 포함).
+ *   다른 댓글은 그대로 눌린다. 맨 `mutate`를 내보내지 않고 가드를 거친 함수만 돌려주며, 그 함수는 **보냈는가**를
+ *   돌려준다(`mutations.md` 가드 표). `disabled`는 두지 않는다 — 누르는 즉시 표시가 바뀐다.
  *
  * ## 조회와 겹칠 때 — 다시 받지 않고 **덮어 넣는다**
  * 표가 날아가는 동안이나 끝난 직후에 도착한 목록 조회는 표가 커밋되기 전의 DB를 읽었을 수 있다. 조회
@@ -85,7 +87,7 @@ export function useVoteComment(dealId: number) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  return useMutation<{ resync: boolean }, Error, VoteCommentVariables, VoteRollback>({
+  const { mutate } = useMutation<{ resync: boolean }, Error, VoteCommentVariables, VoteRollback>({
     mutationKey: commentKeys.voteMutation(dealId),
     scope: { id: `comment-vote:${dealId}` },
     mutationFn: async ({ commentId, userId, current, next }) => {
@@ -202,4 +204,15 @@ export function useVoteComment(dealId: number) {
       queryClient.invalidateQueries({ queryKey: scope, refetchType: "none" });
     },
   });
+
+  return useCallback(
+    (variables: VoteCommentVariables): boolean => {
+      const sameComment = (pending: unknown) =>
+        (pending as VoteCommentVariables | undefined)?.commentId === variables.commentId;
+      if (hasPendingMutation(queryClient, commentKeys.voteMutation(dealId), sameComment)) return false;
+      mutate(variables);
+      return true;
+    },
+    [queryClient, dealId, mutate],
+  );
 }

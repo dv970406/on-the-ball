@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SIGN_IN_REQUIRED_MESSAGE, requireBrowserSupabase, toWriteErrorMessage } from "@/shared/api";
-import { track, useToast } from "@/shared/lib";
+import { hasPendingMutation, track, useToast } from "@/shared/lib";
 import { applyPick, myPickOf, predictionKeys, recordSettledPick, type DealPrediction, type PickMutationVariables } from "@/entities/prediction";
 import { useSessionStore } from "@/entities/session";
 import { transferKeys } from "@/entities/transfer";
@@ -44,7 +44,8 @@ const needsResync = new Set<number>();
  *   바꾸기가 0행(행이 없었다)이면 새로 넣는다(`useVoteComment`와 같은 형태).
  * ⚠ **같은 딜의 예측은 한 줄로 세운다**(`scope`) — 첫 표의 insert와 곧바로 바꾼 update가 동시에 날아가면 도착 순서가
  *   보장되지 않는다. 낙관적 갱신은 줄을 서지 않고 곧바로 돈다.
- * ⚠ **가드도 `disabled`도 두지 않는다** — 낙관적 UI이고, 연타해도 행은 PK 하나다(관심 토글과 같은 판단).
+ * ⚠ **이 딜의 예측이 끝나기 전에는 다시 보내지 않는다**(`hasPendingMutation` — 조기 반환). 맨 `mutate`를 내보내지 않고
+ *   가드를 거친 `predict`(보냈는가를 돌려준다)와 `isPending`만 돌려준다. `disabled`는 두지 않는다.
  * ⚠ 성공 토스트를 내지 않는다 — 고르는 순간 버튼이 눌리고 비율이 열리는 것이 곧 확인이다.
  *
  * ⚠ **조회를 취소하지 않는다** — 데이터가 없는 첫 조회를 되돌리며 취소하면 카드가 데이터 없이 멈춘다. 표가 날아가는 동안의
@@ -57,7 +58,7 @@ export function usePredictDeal(dealId: number) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  return useMutation<void, Error, PredictDealVariables, { prevPick: boolean | null }>({
+  const { mutate, isPending } = useMutation<void, Error, PredictDealVariables, { prevPick: boolean | null }>({
     mutationKey: predictionKeys.predictMutation(dealId),
     scope: { id: `predict-deal:${dealId}` },
     mutationFn: async ({ userId, roundKey, current, next }) => {
@@ -145,4 +146,12 @@ export function usePredictDeal(dealId: number) {
       queryClient.invalidateQueries({ queryKey: scope, refetchType: "none" });
     },
   });
+
+  const predict = (variables: PredictDealVariables): boolean => {
+    if (hasPendingMutation(queryClient, predictionKeys.predictMutation(dealId))) return false;
+    mutate(variables);
+    return true;
+  };
+
+  return { predict, isPending };
 }

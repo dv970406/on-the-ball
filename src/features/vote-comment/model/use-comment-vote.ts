@@ -6,8 +6,8 @@ import { useSessionStore } from "@/entities/session";
 import { useVoteComment } from "./use-vote-comment";
 
 /**
- * 표 한 번을 보낸다 — 보냈으면 `true`. 세션 복원 중이거나 비로그인이면 보내지 않고 `false`다
- * (비로그인은 안내를 띄운다). 버튼은 `true`일 때만 "마지막으로 요청한 표"를 적어 둔다.
+ * 표 한 번을 보낸다 — 보냈으면 `true`. 세션 복원 중이거나 비로그인이면, 또는 그 댓글의 표가 아직 끝나지 않았으면
+ * 보내지 않고 `false`다(비로그인은 안내를 띄운다). 버튼은 `true`일 때만 "마지막으로 요청한 표"를 적어 둔다.
  */
 export type CommentVoteFn = (commentId: number, current: CommentVote, next: CommentVote) => boolean;
 
@@ -24,7 +24,7 @@ export type CommentVoteFn = (commentId: number, current: CommentVote, next: Comm
  *   (`reply-composer.tsx`의 `open`·`close`와 같은 형태).
  */
 export function useCommentVote(dealId: number, onSignInRequired: () => void): CommentVoteFn {
-  const { mutate } = useVoteComment(dealId);
+  const send = useVoteComment(dealId);
   const signInRef = useRef(onSignInRequired);
   useEffect(() => {
     signInRef.current = onSignInRequired;
@@ -38,9 +38,9 @@ export function useCommentVote(dealId: number, onSignInRequired: () => void): Co
         signInRef.current();
         return false;
       }
-      mutate({ commentId, userId: user.id, current, next });
-      return true;
+      // 같은 댓글의 표가 아직 끝나지 않았으면 보내지 않는다(`useVoteComment`의 가드) — 그때는 `false`다
+      return send({ commentId, userId: user.id, current, next });
     },
-    [mutate],
+    [send],
   );
 }

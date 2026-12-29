@@ -19,8 +19,9 @@ interface UsePredictionChoiceArgs {
  * 예측 카드의 회차·내 표·고르기 — 판정과 방어를 갖고, 무엇을 그릴지는 카드가 정한다.
  *
  * ⚠ **세션 `status`를 3분기한다**(`WatchToggle`과 같다) — `loading`에 비로그인 안내를 띄우면 복원 중인 로그인 사용자가 안내를 본다.
- * ⚠ **같은 tick의 연타를 prop으로 판정하지 않는다**(`CommentVoteButtons`와 같다) — 낙관적 갱신은 캐시를 곧바로 고치지만 `prediction` prop은 다음 렌더에야
- *   바뀌어, 그 사이 들어온 두 번째 클릭은 옛 표를 보고 같은 요청을 한 번 더 만든다. 마지막으로 요청한 표를 ref에 적어 두고 캐시가 따라오면 비운다.
+ * ⚠ 앞선 예측이 끝나기 전의 탭은 `predict`가 보내지 않는다(`usePredictDeal`의 가드).
+ * ⚠ **"지금 표"를 prop만으로 판정하지 않는다**(`CommentVoteButtons`와 같다) — 낙관적 갱신은 캐시를 곧바로 고치지만 `prediction` prop은 다음 렌더에야
+ *   바뀌어, 요청이 끝난 직후 그 렌더보다 먼저 들어온 탭은 옛 표를 보고 같은 요청을 한 번 더 만든다. 마지막으로 요청한 표를 ref에 적어 두고 캐시가 따라오면 비운다.
  */
 export function usePredictionChoice({ dealId, settled, prediction, userId, nowMs, onSignInRequired }: UsePredictionChoiceArgs) {
   const status = useSessionStore((s) => s.status);
@@ -57,8 +58,8 @@ export function usePredictionChoice({ dealId, settled, prediction, userId, nowMs
     const current = requestedRef.current ?? pick;
     // 고른 것을 다시 누르면 아무 일도 하지 않는다(거두기가 없다)
     if (current === next) return;
-    requestedRef.current = next;
-    predict.mutate({ userId, roundKey: round.key, current, next });
+    // 보내지 않았으면(앞선 예측이 아직 끝나지 않았다) 적어 두지 않는다 — 적으면 캐시가 따라오지 않아 다음 판정이 어긋난다
+    if (predict.predict({ userId, roundKey: round.key, current, next })) requestedRef.current = next;
   };
 
   return { status, round, pick, choose };

@@ -39,6 +39,8 @@ export const transferKeys = {
   clubs: () => [...transferKeys.all, "clubs"] as const,
   /** 내 응원 구단 */
   follows: (userId: string) => [...transferKeys.all, "follows", userId] as const,
+  /** 관심 쓰기(뮤테이션) — 같은 딜의 요청이 끝나기 전에 다시 보내지 않는 판정에 쓴다 */
+  watchMutation: () => [...transferKeys.all, "watch-mutation"] as const,
   /** 응원 구단 쓰기(뮤테이션) — 요청을 한 줄로 세우고 줄 끝을 판정하는 데 쓴다 */
   followMutation: () => [...transferKeys.all, "follow-mutation"] as const,
 } as const;

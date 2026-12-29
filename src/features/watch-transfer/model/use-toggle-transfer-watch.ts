@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { SIGN_IN_REQUIRED_MESSAGE, requireBrowserSupabase, toWriteErrorMessage } from "@/shared/api";
-import { track, useToast } from "@/shared/lib";
+import { hasPendingMutation, track, useToast } from "@/shared/lib";
 import { useSessionStore } from "@/entities/session";
 import { transferKeys, type TransferDeal, type TransferDealListItem } from "@/entities/transfer";
 
@@ -46,8 +46,10 @@ function withWatched<T extends Pick<TransferDeal, "id" | "isWatched">>(deal: T, 
  * ⚠ **목록은 `refetchType: "none"`** — `onMutate`가 이미 정답(`isWatched`)을 그려 놨는데 활성
  *   리페치를 걸면 토글 한 번에 목록 상한(`TRANSFER_DEAL_LIMIT`)만큼의 딜 행 + 임베딩 조회가 나간다. stale로만 찍어 두면 다음
  *   마운트(뒤로가기·탭 전환)에 최신화된다. 상세는 한 건이라 즉시 리페치한다.
- * ⚠ 무효화 Promise를 **반환하지 않는다** — 반환하면 리페치가 끝날 때까지 `isPending`이 유지되는데
- *   화면은 이미 정답을 보여주고 있어 연타만 막혀 반응이 둔해진다(`mutations.md` 표).
+ * ⚠ **같은 딜의 요청이 끝나기 전에는 다시 보내지 않는다**(`hasPendingMutation` — 조기 반환). 그래서 맨 `mutate`를 내보내지
+ *   않고 가드를 거친 함수 하나만 돌려준다(`code-quality.md` "훅이 감춘 것은 다시 새어 나오면 안 된다").
+ * ⚠ 무효화 Promise를 **반환하지 않는다** — 반환하면 리페치가 끝날 때까지 pending이 유지되어, 화면은 이미 정답을
+ *   보여주는데 가드가 그만큼 더 오래 잠긴다(`mutations.md` 표). 잠기는 것은 요청 하나가 오가는 동안뿐이다.
  * ⚠ 성공 토스트는 **여기**(훅의 `onSuccess`)가 낸다 — 호출부마다 기억해야 하는 문구는 방어가 아니다.
  */
 export function useToggleTransferWatch() {
@@ -56,7 +58,8 @@ export function useToggleTransferWatch() {
   const toast = useToast();
 
   // 결과값은 "행이 실제로 바뀌었는가"다 — 이미 담긴 딜을 또 담은 요청(23505 흡수)은 성공이지만 바뀐 것이 없다
-  return useMutation<boolean, Error, ToggleWatchVariables, WatchSnapshot>({
+  const { mutate } = useMutation<boolean, Error, ToggleWatchVariables, WatchSnapshot>({
+    mutationKey: transferKeys.watchMutation(),
     mutationFn: async ({ dealId, watched }) => {
       const supabase = await requireBrowserSupabase();
       if (!user) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
@@ -137,4 +140,10 @@ export function useToggleTransferWatch() {
       queryClient.invalidateQueries({ queryKey: transferKeys.details() });
     },
   });
+
+  return (variables: ToggleWatchVariables) => {
+    const sameDeal = (pending: unknown) => (pending as ToggleWatchVariables | undefined)?.dealId === variables.dealId;
+    if (hasPendingMutation(queryClient, transferKeys.watchMutation(), sameDeal)) return;
+    mutate(variables);
+  };
 }

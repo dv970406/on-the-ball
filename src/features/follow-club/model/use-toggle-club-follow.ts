@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SIGN_IN_REQUIRED_MESSAGE, requireBrowserSupabase, toWriteErrorMessage } from "@/shared/api";
-import { track, useToast } from "@/shared/lib";
+import { hasPendingMutation, track, useToast } from "@/shared/lib";
 import { useSessionStore } from "@/entities/session";
 import { compareClubs, transferKeys, type TransferClub } from "@/entities/transfer";
 
@@ -44,7 +44,9 @@ function applyFollow(list: TransferClub[], club: TransferClub, follow: boolean):
  * - **실패는 그 구단 하나만 되돌린다.** 목록 스냅샷으로 되돌리면 그 사이 누른 다른 구단까지 옛 상태가 된다.
  * - **재동기화는 실패·낡은 목록 신호가 있었을 때만, 줄 끝에서 한 번이다.** 줄 선 쓰기가 남아 있을 때 다시 받으면 커밋되기 전의 DB를
  *   읽어 방금 누른 구단이 되돌아가고, 성공할 때마다 다시 받으면 누른 수만큼 조회가 는다.
- * ⚠ 가드도 `disabled`도 없다 — 연타해도 행은 PK 하나뿐이고, 목적이 즉시 반응이다.
+ * ⚠ **같은 구단의 요청이 끝나기 전에는 다시 보내지 않는다**(`hasPendingMutation` — 조기 반환, 줄 서 있는 요청 포함).
+ *   다른 구단은 그대로 눌린다 — 여러 구단을 잇달아 고르는 자리다. 맨 `mutate`를 내보내지 않고 가드를 거친 함수만
+ *   돌려주며, 그 함수는 **보냈는가**를 돌려준다(호출부가 "방금 요청한 상태"를 적어 두는 기준). `disabled`는 두지 않는다.
  * ⚠ 성공 토스트를 내지 않는다 — 누른 줄의 체크가 곧 성공 표시이고, 여러 구단을 고르는 동안 토스트가 줄줄이 뜬다.
  *   실패는 언제나 토스트로 보낸다(앱의 유일한 알림 채널).
  */
@@ -53,7 +55,7 @@ export function useToggleClubFollow() {
   const toast = useToast();
 
   // 결과값은 "행이 실제로 바뀌었는가"다 — 이미 목표 상태였던 요청(23505 흡수 · 지울 행 없음)은 성공이지만 바뀐 것이 없다
-  return useMutation<boolean, Error, ToggleClubFollowVariables>({
+  const { mutate } = useMutation<boolean, Error, ToggleClubFollowVariables>({
     mutationKey: transferKeys.followMutation(),
     scope: { id: "transfer-club-follow" },
 
@@ -137,4 +139,12 @@ export function useToggleClubFollow() {
       queryClient.invalidateQueries({ queryKey: key, refetchType: "none" });
     },
   });
+
+  return (variables: ToggleClubFollowVariables): boolean => {
+    const sameClub = (pending: unknown) =>
+      (pending as ToggleClubFollowVariables | undefined)?.club.code === variables.club.code;
+    if (hasPendingMutation(queryClient, transferKeys.followMutation(), sameClub)) return false;
+    mutate(variables);
+    return true;
+  };
 }

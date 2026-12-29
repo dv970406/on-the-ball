@@ -33,6 +33,8 @@ export {
 } from "./text";
 // 줄 세운 낙관적 쓰기의 조회 쪽 덮어 넣기(사유는 그 파일 주석)
 export { createPendingOverlay } from "./pending-overlay";
+// 낙관적 쓰기의 중복 실행 가드 — 같은 대상의 쓰기가 끝나기 전에는 다시 보내지 않는다(사유는 그 파일 주석)
+export { hasPendingMutation } from "./pending-mutation";
 export { useNextParam } from "./use-next-param";
 export { useDuplicateGuard } from "./use-duplicate-guard";
 // 목록의 **항목별** 가드 — 댓글 삭제처럼 뮤테이션 하나를 여러 항목이 나눠 쓸 때(사유는 그 파일 주석)

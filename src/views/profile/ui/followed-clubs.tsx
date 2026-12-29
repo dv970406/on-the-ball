@@ -103,7 +103,7 @@ export function FollowedClubs({ userId, onOpenPicker }: FollowedClubsProps) {
                   // `userId`가 없으면 이 줄 자체가 그려지지 않는다(조회가 닫혀 있다) — 타입만 좁힌다
                   if (!userId || justRemoved(e.timeStamp)) return;
                   lastRemovedAt.current = e.timeStamp;
-                  toggle.mutate({ club, following: true, userId });
+                  toggle({ club, following: true, userId });
                   pickerButtonRef.current?.focus({ preventScroll: true });
                 }}
               >

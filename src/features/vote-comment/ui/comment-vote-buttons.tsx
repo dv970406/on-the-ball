@@ -63,8 +63,9 @@ function VoteButton({
  * - 세션 `status`의 3분기(`loading`을 비로그인처럼 다루지 않는다)는 `vote`(`useCommentVote`)가 누르는 순간에 한다 —
  *   이 버튼은 세션을 구독하지 않는다(댓글마다 구독이 둘씩 붙지 않게).
  *
- * ⚠ **같은 tick의 연타를 prop으로 판정하지 않는다.** 낙관적 갱신은 캐시를 곧바로 고치지만 이 컴포넌트의
- *   `comment` prop은 다음 렌더에야 바뀌어서, 그 사이 들어온 두 번째 클릭은 옛 표를 보고 같은 요청을 한 번 더 만든다.
+ * ⚠ 표가 끝나기 전의 탭은 `vote`가 보내지 않는다(`useVoteComment`의 가드 — 그때 `false`를 돌려준다).
+ * ⚠ **"지금 표"를 prop만으로 판정하지 않는다.** 낙관적 갱신은 캐시를 곧바로 고치지만 이 컴포넌트의 `comment` prop은
+ *   다음 렌더에야 바뀐다 — 표가 끝난 직후, 그 렌더보다 먼저 들어온 탭은 옛 표를 보고 같은 요청을 한 번 더 만든다.
  *   → 마지막으로 요청한 표를 ref에 동기로 적어 두고, 캐시가 따라오면(`myVote`가 바뀌면) 비운다.
  *   롤백도 `myVote`를 바꾸므로 그때 함께 비워져 다시 캐시를 믿는다. 이 ref는 **행마다** 둔다(뮤테이션은 목록이 한 벌).
  */
@@ -78,7 +79,7 @@ export function CommentVoteButtons({ comment, vote }: CommentVoteButtonsProps) {
   const press = (pressed: 1 | -1) => {
     const current = requestedRef.current ?? comment.myVote;
     const next: CommentVote = current === pressed ? 0 : pressed;
-    // 보내지 않았으면(복원 중·비로그인) 적어 두지 않는다 — 적으면 캐시가 따라오지 않아 다음 판정이 어긋난다
+    // 보내지 않았으면(복원 중·비로그인·앞선 표가 진행 중) 적어 두지 않는다 — 적으면 캐시가 따라오지 않아 다음 판정이 어긋난다
     if (vote(comment.id, current, next)) requestedRef.current = next;
   };
 

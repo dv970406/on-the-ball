@@ -54,7 +54,7 @@ interface PredictionCardProps {
  *   고른 버튼은 칩과 같은 잉크 채움이다.
  * ⚠ **세션 `status`를 3분기한다**(`WatchToggle`과 같다) — `loading`에 비로그인 안내를 띄우면 복원 중인 로그인 사용자가
  *   안내를 본다. 그동안은 서버가 그린 내 표를 그대로 보여 주고 누르는 것만 막는다.
- * ⚠ 중복 가드는 없다 — 낙관적 갱신이다(`usePredictDeal` 주석). `disabled`는 세션 복원 중에만 건다.
+ * ⚠ 앞선 예측이 끝나기 전의 탭은 훅이 거른다(`usePredictDeal`의 가드). `disabled`는 세션 복원 중에만 건다.
  * ⚠ **같은 tick의 연타를 prop으로 판정하지 않는다**(`CommentVoteButtons`와 같다) — 낙관적 갱신은 캐시를 곧바로 고치지만
  *   `prediction` prop은 다음 렌더에야 바뀌어, 그 사이 들어온 두 번째 클릭은 옛 표를 보고 같은 요청을 한 번 더 만든다
  *   (분석 이벤트도 두 번 센다). 마지막으로 요청한 표를 ref에 적어 두고 캐시가 따라오면(`pick`이 바뀌면) 비운다.

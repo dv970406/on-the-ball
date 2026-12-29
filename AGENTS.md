@@ -55,7 +55,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **로그인 필수 화면의 `robots: { index: false }`를 지우지 않는다** — 유일한 색인 차단이다(`seo.md`).
 - **분석 이벤트에 사람을 가리키는 값·사용자가 쓴 글을 싣지 않는다**(`seo.md`).
 - **렌더 중에 시계를 읽지 않는다** — SSR 화면은 서버 시각을 인자로 흘려보낸다(`data-and-state.md`).
-- **연타가 흔적을 남기는 뮤테이션에는 동기 가드를 둔다** — `disabled`는 막지 못한다(`mutations.md`).
+- **쓰기는 진행 중에 다시 실행하지 않는다 — 낙관적 업데이트여도 조기 반환한다.** 가드는 동기여야 한다(`disabled`는 막지 못한다 — `mutations.md`).
 
 사용자의 승인이 필요한 것:
 

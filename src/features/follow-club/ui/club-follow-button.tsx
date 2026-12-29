@@ -54,7 +54,7 @@ export function ClubFollowButton({
   const waiting = status === "loading" || (status === "authenticated" && follows.data === undefined);
   const handleClick = () => {
     if (status === "guest") return onSignInRequired();
-    if (userId) toggle.mutate({ club, following, userId });
+    if (userId) toggle({ club, following, userId });
   };
 
   return (

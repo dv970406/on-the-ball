@@ -19,8 +19,9 @@ interface ClubPickerSheetProps {
  * ⚠ 구단 목록은 **열릴 때** 받는다(`enabled: open`) — 프로필을 여는 사람 대부분은 이 시트를 열지 않는다.
  *   구단 표는 파생이 채우는 운영 데이터라 한 번 받으면 세션 동안 다시 받지 않는다(그 훅의 staleTime).
  * ⚠ 두 조회가 **모두** 와야 줄을 그린다 — 내 응원 구단을 모르는 채로 줄을 누르면 "지금 상태"를 틀리게 넘긴다.
+ * ⚠ 같은 구단의 요청이 끝나기 전의 탭은 `toggle`이 보내지 않는다(`useToggleClubFollow`의 가드 — 그때 `false`를 돌려준다).
  * ⚠ **"지금 상태"를 prop만으로 판정하지 않는다.** 낙관적 갱신은 캐시를 곧바로 고치지만 이 컴포넌트의 값은 다음 렌더에야
- *   바뀌어, 그 사이의 두 번째 탭은 옛 값을 읽고 같은 방향 요청을 또 보낸다(`mutations.md` "같은 tick의 연타").
+ *   바뀌어, 요청이 끝난 직후 그 렌더보다 먼저 들어온 탭은 옛 값을 읽고 같은 방향 요청을 또 보낸다(`mutations.md`).
  *   마지막으로 요청한 상태를 ref에 동기로 적어 두고, 캐시가 따라오면 비운다.
  */
 export function ClubPickerSheet({ open, onClose, userId }: ClubPickerSheetProps) {
@@ -42,8 +43,8 @@ export function ClubPickerSheet({ open, onClose, userId }: ClubPickerSheetProps)
   const handleToggle = (club: TransferClub, selected: boolean) => {
     if (!userId) return;
     const current = requested.current.get(club.code) ?? selected;
-    requested.current.set(club.code, !current);
-    toggle.mutate({ club, following: current, userId });
+    // 보내지 않았으면(같은 구단의 요청이 아직 끝나지 않았다) 적어 두지 않는다 — 적으면 캐시가 따라오지 않아 다음 판정이 어긋난다
+    if (toggle({ club, following: current, userId })) requested.current.set(club.code, !current);
   };
   const error = clubs.error ?? follows.error;
   const retry = () => Promise.all([clubs.refetch(), follows.refetch()]);
