@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, useMemo } from "react";
 import { ROUTES } from "@/shared/config";
 import { cn, formatCount, serverUpdatedAt } from "@/shared/lib";
 import { Button, EmptyState, LinkPending, Skeleton, StaleBanner, TextField } from "@/shared/ui";
@@ -14,6 +14,7 @@ import {
   searchTerm,
   useTransferClubListQuery,
 } from "@/entities/transfer";
+import { useClubSearch } from "../model/use-club-search";
 
 interface TransferClubListViewProps {
   /** 서버가 익명으로 받은 5대 리그 구단 — 실패하면 `undefined`(클라이언트가 받는다) */
@@ -31,15 +32,15 @@ interface TransferClubListViewProps {
  * ⚠ 리그 순서는 `TRANSFER_LEAGUES`(리그 시트와 같은 순서), 리그 안은 **소식 있는 구단 먼저 → 약칭순**이다. 정식명으로 세우면 로마자로
  *   시작하는 구단(AC 밀란·AS 로마)이 리그 끝으로 밀린다.
  * ⚠ 찾기는 클라이언트 상태다 — 주소에 실으려고 `searchParams`·`useSearchParams`를 쓰면 통째로 프리렌더되는 이 라우트(`○`)가 깨진다.
- *   서버 HTML에는 늘 전부 실린다.
+ *   서버 HTML에는 늘 전부 실린다. 구단을 열었다 돌아왔을 때의 되살리기와 안드로이드의 뒤로 가기는 `useClubSearch`가 갖는다.
  */
 export function TransferClubListView({ initialClubs, dealCounts, serverNowMs }: TransferClubListViewProps) {
   const clubs = useTransferClubListQuery({
     initialData: initialClubs,
     initialDataUpdatedAt: serverUpdatedAt(serverNowMs),
   });
-  const [query, setQuery] = useState("");
-  const search = searchTerm(query);
+  const clubSearch = useClubSearch();
+  const search = searchTerm(clubSearch.value);
   const ordered = useMemo(() => {
     const quiet = (club: TransferClub) => (dealCounts && !dealCounts[club.code] ? 1 : 0);
     return (clubs.data ?? [])
@@ -76,8 +77,8 @@ export function TransferClubListView({ initialClubs, dealCounts, serverNowMs }: 
               <TextField
                 label="구단 찾기"
                 type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                value={clubSearch.value}
+                onChange={(e) => clubSearch.change(e.target.value)}
                 onKeyDown={handleSearchKeyDown}
                 placeholder="구단 이름"
                 autoComplete="off"
@@ -119,7 +120,7 @@ export function TransferClubListView({ initialClubs, dealCounts, serverNowMs }: 
               title="찾는 구단이 없어요"
               description="유럽 5대 리그 구단만 찾을 수 있어요."
               action={
-                <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+                <Button variant="secondary" size="sm" onClick={clubSearch.clear}>
                   전체 구단 보기
                 </Button>
               }
@@ -140,6 +141,7 @@ export function TransferClubListView({ initialClubs, dealCounts, serverNowMs }: 
                       <Link
                         href={ROUTES.transferClub(club.code)}
                         prefetch={false}
+                        onClick={clubSearch.keep}
                         className="relative flex h-full min-h-12 items-center gap-2 rounded-md border border-hairline px-2.5 py-2 text-[14px] font-medium text-ink transition-colors duration-150 ease-otb hover:bg-canvas-soft active:bg-ink/[0.08] md:gap-2.5 md:px-3"
                       >
                         <TransferCrest club={club} size={24} className="shrink-0" />

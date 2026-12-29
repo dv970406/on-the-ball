@@ -12,6 +12,8 @@ export { isPlainClick } from "./plain-click";
 // 서버 시각 → 기기 시계 기준(쿼리의 initialDataUpdatedAt 등 기기 시계와 빼는 자리) — 사유는 그 파일 주석
 export { serverToClientTime, serverUpdatedAt } from "./server-clock";
 export { useFocusTrap } from "./use-focus-trap";
+// 안드로이드의 뒤로 가기로 시트·다이얼로그만 닫는다 — 오버레이 안에서 주소를 바꾸는 동작은 `dismissOverlaysThen`을 거친다(사유는 그 파일 주석)
+export { clearBackEntriesThen, dismissOverlaysThen, replaceAddress, useBackDismiss } from "./overlay-history";
 // 코드로 굴리는 스크롤의 behavior(동작 줄이기면 즉시) — 브라우저에서만 부른다
 export { preferredScrollBehavior, scrollScreenToTop } from "./scroll-behavior";
 export { useToast, useToastStore } from "./toast-store";

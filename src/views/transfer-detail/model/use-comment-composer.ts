@@ -11,7 +11,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { hasVisibleChar, useDuplicateGuard, useToast } from "@/shared/lib";
+import { hasVisibleChar, useBackDismiss, useDuplicateGuard, useToast } from "@/shared/lib";
 import type { Comment } from "@/entities/comment";
 import { commentLengthNotice, isReplyTargetMissing, useWriteComment, validateComment } from "@/features/write-comment";
 
@@ -179,6 +179,20 @@ export function useCommentComposer(
     setReplyTo(null);
     returnFocus();
   };
+
+  /**
+   * 안드로이드의 뒤로 가기 — **칸만 닫고 화면은 남는다.** 쓰던 글은 버리지 않고 초안으로 둔다(`답글`을 다시 누르면 되살아난다) —
+   * 뒤로 가기는 `취소`가 아니라 "떠 있는 것을 걷는" 동작이라, 그 한 번에 쓰던 글이 사라지면 안 된다.
+   * ⚠ 칸이 **보이는 동안만** 받는다 — 로그아웃되면 입력칸은 사라지는데 대상은 목록을 다시 받을 때까지 남는다.
+   */
+  useBackDismiss(
+    replyTo !== null && watch?.signedIn !== false,
+    () => {
+      stashDraft();
+      closeReply();
+    },
+    "state",
+  );
 
   /**
    * `답글` 버튼 — 같은 댓글이면 닫고(다시 탭하면 닫힘), 다른 댓글이면 그리로 옮긴다. 어느 쪽이든 쓰던 글은 초안으로 남는다.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isOverlayHistoryState, noteHistoryPush } from "./overlay-history";
 
 /**
  * 이 탭에서 **앱 안의 이동으로 쌓인 기록이 있는가** — 뒤로가기 버튼이 `router.back()`을 써도 되는지의 판정이다.
@@ -59,6 +60,8 @@ function changesAddress(url: string | URL | null | undefined): boolean {
  *   바꾸지만 기록을 쌓지 않는다. 그것까지 세면 OAuth 복귀 화면에서 `back()`이 프로바이더 페이지로 돌아간다.
  * ⚠ Next의 `<Link>`·`router.push`도, 이적 보드의 필터(`navigateBoard`)도 결국 `window.history.pushState`를 부른다 —
  *   Next 자신이 이 메서드를 감싸 두지만 감싼 쪽을 다시 감싸도 순서와 무관하게 모든 호출이 여기를 지난다.
+ * ⚠ **오버레이가 쌓는 칸은 세지 않는다**(`overlay-history` — 안드로이드에서 시트·다이얼로그가 뒤로 가기를 받으려고 쌓는다).
+ *   세면 공유 링크로 바로 들어온 화면에서 시트를 한 번 열었다 닫은 것만으로 화면의 뒤로가기가 사이트를 나간다.
  * ⚠ `replaceState`는 Next가 라우터 상태를 적을 때마다 부른다(주소가 그대로인 호출이 대부분이다) — 주소가 바뀌는 호출만 이동으로 본다.
  */
 export function useInAppNavigationTracker() {
@@ -69,8 +72,12 @@ export function useInAppNavigationTracker() {
     const originalPush = history.pushState;
     const originalReplace = history.replaceState;
     history.pushState = function pushState(...args: Parameters<History["pushState"]>) {
-      navigated = true;
-      lastMove = "push";
+      if (!isOverlayHistoryState(args[0])) {
+        navigated = true;
+        lastMove = "push";
+        // 뒤로 가기용 칸 위에 쌓이는 이동이다 — 그 칸들이 묻혔음을 알린다
+        noteHistoryPush();
+      }
       return originalPush.apply(this, args);
     };
     history.replaceState = function replaceState(...args: Parameters<History["replaceState"]>) {

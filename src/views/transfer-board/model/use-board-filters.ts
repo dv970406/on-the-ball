@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo, type MouseEvent } from "react";
-import { parsePostId, isPlainClick } from "@/shared/lib";
+import { parsePostId, isPlainClick, replaceAddress } from "@/shared/lib";
 import {
   parseTransferClub,
   parseTransferLeague,
@@ -31,11 +31,13 @@ interface BoardFilters extends BoardQuery {
  * ⚠ `window.history`를 쓴다 — Next가 이 두 메서드를 감싸 라우터 상태에 반영하므로(`next/dist/client/components/app-router.js`)
  *   `useSearchParams`가 새 주소를 돌려주고, 뒤로가기·상세 왕복도 Next의 기록으로 복원된다.
  * ⚠ 지금 주소와 같으면 기록을 쌓지 않는다(`<Link>`가 같은 URL에서 그러듯).
+ * ⚠ 바꿔 끼우는 쪽은 `replaceAddress`다 — 안드로이드에서 찾는 중에는 맨 위가 찾기의 뒤로 가기용 칸이라, 맨 `replaceState`는 그 칸의
+ *   표지를 지운다(`@/shared/lib`의 `overlay-history`).
  */
 export function navigateBoard(href: string, mode: "push" | "replace" = "push") {
   if (href === window.location.pathname + window.location.search) return;
   if (mode === "push") window.history.pushState(null, "", href);
-  else window.history.replaceState(null, "", href);
+  else replaceAddress(href);
 }
 
 /**

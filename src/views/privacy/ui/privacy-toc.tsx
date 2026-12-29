@@ -1,7 +1,7 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import { isPlainClick } from "@/shared/lib";
+import { isPlainClick, replaceAddress } from "@/shared/lib";
 
 interface PrivacyTocProps {
   /** 절의 제목과 앵커 id — 본문 제목과 같은 목록이다(단일 소스는 `privacy-view.tsx`의 `SECTIONS`) */
@@ -22,7 +22,7 @@ export function PrivacyToc({ sections }: PrivacyTocProps) {
     // 새 탭·새 창으로 열기는 브라우저에 맡긴다
     if (!heading || !isPlainClick(e)) return;
     e.preventDefault();
-    window.history.replaceState(null, "", `#${id}`);
+    replaceAddress(`#${id}`);
     heading.scrollIntoView();
     heading.focus({ preventScroll: true });
   };

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronLeft, Link2, MessageCircle, Share2 } from "lucide-react";
 import { ROUTES } from "@/shared/config";
-import { scrollScreenToTop } from "@/shared/lib";
+import { dismissOverlaysThen, scrollScreenToTop } from "@/shared/lib";
 import { Icon, Sheet, SheetItem } from "@/shared/ui";
 import { useBackOrFallback } from "../model/use-back-or-fallback";
 import { useShareLink } from "../model/use-share-link";
@@ -44,9 +44,13 @@ export function SubHeader({ title, fallbackHref = ROUTES.transferList, shareable
     setSheet({ native: typeof navigator.share === "function" });
   };
   // 항목을 누르면 시트를 닫고 고른 공유를 한다 — 카카오 창·OS 시트가 열리는 것이 그 결과다
+  // ⚠ 공유는 `dismissOverlaysThen`을 거친다 — 안드로이드에서는 시트가 쌓아 둔 기록 칸을 걷은 뒤에 바깥 앱으로 넘긴다
+  //   (걷는 뒤로 가기와 카카오톡으로 넘어가는 이동이 겹치지 않게 — `overlay-history`). 다른 환경에서는 곧바로 실행된다.
   const pick = (action: () => Promise<void>) => () => {
     setSheet(null);
-    action();
+    dismissOverlaysThen(() => {
+      action();
+    });
   };
 
   return (

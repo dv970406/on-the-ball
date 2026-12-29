@@ -10,7 +10,7 @@ import {
   GuideSheet,
 } from "@/entities/transfer";
 import { LG_MEDIA_QUERY, ROUTES, trackedTransferWindow, transferWindowCountdown } from "@/shared/config";
-import { cn, formatCount, useReferenceNowMs } from "@/shared/lib";
+import { cn, dismissOverlaysThen, formatCount, useReferenceNowMs } from "@/shared/lib";
 import { EmptyState, SignInDialog, SiteInfoLinks, StaleBanner } from "@/shared/ui";
 import { AppBar } from "@/widgets/app-bar";
 import { AuthStatus } from "@/widgets/auth-status";
@@ -203,12 +203,14 @@ export function TransferBoardView({
 
   /**
    * 리그는 URL이 소유한다 — 칩·정렬(`BoardLink`)과 같은 `push`라 뒤로 가기가 리그를 되돌린다.
+   * ⚠ 주소는 `dismissOverlaysThen`으로 바꾼다 — 안드로이드에서는 시트가 뒤로 가기용 기록 칸을 쌓아 두고 있어, 그 칸을 걷기 전에
+   *   쌓으면 걷는 뒤로 가기가 방금 고른 리그를 되돌린다(`overlay-history`). 다른 환경에서는 곧바로 실행된다.
    */
   const handleLeagueSelect = (next: TransferLeague | null) => {
     setLeagueSheetOpen(false);
     if (next === query.league) return;
     const href = boardHref(withLeague(query, next));
-    navigateBoard(href);
+    dismissOverlaysThen(() => navigateBoard(href));
   };
 
   // ⚠ `nowMs`가 `null`인 것은 서버 시각 없이 마운트된 하이드레이션 전 한 프레임뿐이다(이 앱의

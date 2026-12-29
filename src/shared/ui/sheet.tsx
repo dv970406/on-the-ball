@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import type { ReactNode } from "react";
-import { cn, useFocusTrap } from "@/shared/lib";
+import { cn, useBackDismiss, useFocusTrap } from "@/shared/lib";
 import { useExitTransition } from "./use-exit-transition";
 import { useSheetDrag } from "./use-sheet-drag";
 
@@ -50,6 +50,8 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
 
   // 퇴장 중에는 active=false여야 포커스가 트리거로 돌아가고 Escape 리스너가 떨어진다
   useFocusTrap(ref, open, onClose);
+  // 안드로이드의 뒤로 가기는 이 시트만 닫는다(화면을 떠나지 않는다 — `overlay-history`)
+  useBackDismiss(open, onClose);
 
   if (!exit.mounted) return null;
 

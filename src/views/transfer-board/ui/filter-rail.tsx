@@ -3,7 +3,7 @@
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { memo, useEffect, useRef, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
-import { cn } from "@/shared/lib";
+import { cn, useBackDismiss } from "@/shared/lib";
 import { chipClassName, Icon } from "@/shared/ui";
 import { type BoardQuery, boardHref } from "../lib/board-href";
 import { leagueLabel } from "../lib/league-options";
@@ -72,6 +72,8 @@ const PAGER =
  * ⚠ **모바일에서는 찾는 동안 칩 줄을 접는다** — 자판이 뜨면 남는 화면이 결과 두세 줄이라, 칸이 칩 줄의 자리에 서서 그 높이를 결과에
  *   내준다. 칩 줄은 지우지 않고 가린다(`max-md:hidden`). 돋보기도 함께 가려지므로 **닫는 것은 칸 옆의 `취소`다**. 접고 펴는 것은 칸을
  *   여닫는 순간뿐이라 치는 동안 칸의 자리는 그대로다. md+는 칩 줄과 칸이 함께 서고 돋보기를 다시 눌러 닫는다.
+ * ⚠ **안드로이드의 뒤로 가기도 찾기를 닫는다**(`useBackDismiss`) — 찾는 동안 기록 칸을 하나 쌓아 두고, `취소`로 닫으면 그 칸을 걷는다.
+ *   결과에서 딜을 열었다 돌아오면 찾던 보드가 되살아나므로(`useBoardSearch`) 그 칸도 다시 선다.
  * ⚠ **고른 구단 칩은 보이는 곳에 둔다** — 주소·뒤로 가기로 들어온 필터의 칩은 줄 저 뒤에 있을 수 있다. 구단이 바뀔 때만 줄을 민다(관심·임대
  *   칩은 줄의 맨 앞이라 처음부터 보인다). 이미 보이면(화면에서 누른 칩) 움직이지 않는다. `scrollIntoView`를 쓰지 않는다(`board.md`).
  * ⚠ **칩은 이동이다(`BoardLink`)** — 상태를 URL이 소유하므로 정렬 링크와 같은 형태다(`board.md` "필터는 색인
@@ -132,6 +134,9 @@ export const FilterRail = memo(function FilterRail({
     // 칸과 `취소`가 함께 사라진다 — 포커스가 문서로 빠지지 않게 칸을 연 단추로 돌려준다
     toggleRef.current?.focus({ preventScroll: true });
   };
+  // 안드로이드의 뒤로 가기는 찾기를 닫는다(시트·다이얼로그와 같은 장치) — 자판이 떠 있으면 첫 번째 뒤로 가기는 자판만 내리고
+  // (자판이 그 키를 가져간다), 그다음 것이 여기로 온다. 이 장치가 없으면 그 뒤로 가기가 찾던 보드를 통째로 떠난다.
+  useBackDismiss(searchShown, handleSearchClose, "state");
   const handleSearchToggle = () => {
     if (searchShown) {
       handleSearchClose();

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { replaceAddress } from "@/shared/lib";
 
 /** 고른 구역을 싣는 쿼리 이름 — `/transfers/club/arsenal?side=out` */
 const SIDE_PARAM = "side";
@@ -26,7 +27,7 @@ export function useClubSide<S extends string>(groups: readonly { side: S; deals:
     // 기본 구역은 주소에 적지 않는다 — 구단의 기본 주소가 하나로 남는다(`nextjs.md`)
     if (next === fallback?.side) url.searchParams.delete(SIDE_PARAM);
     else url.searchParams.set(SIDE_PARAM, next);
-    window.history.replaceState(null, "", url.pathname + url.search);
+    replaceAddress(url.pathname + url.search);
   };
 
   return { side, pickSide };

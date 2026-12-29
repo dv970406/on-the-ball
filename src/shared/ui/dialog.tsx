@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { cn, useFocusTrap } from "@/shared/lib";
+import { cn, useBackDismiss, useFocusTrap } from "@/shared/lib";
 
 /**
  * 확인 버튼의 성격.
@@ -56,7 +56,7 @@ interface DialogProps {
  *
  * ⚠ 기본 role은 `alertdialog`(사용자의 응답을 기다리는 중단성 대화)이고,
  *   긴급하지도 파괴적이지도 않은 자리는 `role="dialog"`를 넘긴다 — 아래 prop 주석 참고.
- * ⚠ 스크림 클릭·Escape는 **취소**로 처리한다 — 파괴적 액션이 기본값이 되면 안 된다.
+ * ⚠ 스크림 클릭·Escape·안드로이드의 뒤로 가기는 **취소**로 처리한다 — 파괴적 액션이 기본값이 되면 안 된다.
  * ⚠ **이 층은 컬러 이벤트를 스스로 하나 갖는다.** 스크림이 아래를 덮어 같은 뷰포트로
  *   세지 않기 때문이다 — 사유는 `styling.md`의 다이얼로그 항목.
  */
@@ -76,6 +76,8 @@ export function Dialog({
   const titleId = useId();
   const descId = useId();
   useFocusTrap(ref, open, onCancel);
+  // 안드로이드의 뒤로 가기는 **취소**다(화면을 떠나지 않고 이 다이얼로그만 닫는다 — `overlay-history`)
+  useBackDismiss(open, onCancel);
   /** 열린 시각 — 여는 클릭의 두 번째 탭이 스크림에 떨어져 곧바로 닫히는 것을 막는다(아래 스크림 주석) */
   const openedAtRef = useRef(0);
   useEffect(() => {

@@ -107,15 +107,33 @@ const SEARCH_PARAMS_ALLOWED = new Map([
   ],
   [
     "src/views/transfer-club/model/use-club-side.ts",
-    "구단 화면의 고른 구역(`?side=`)은 화면 안에서 주소만 바꾼다(`history.replaceState`). 딜을 열었다 돌아오면 Next가 되살린 " +
+    "구단 화면의 고른 구역(`?side=`)은 화면 안에서 주소만 바꾼다(`replaceAddress`). 딜을 열었다 돌아오면 Next가 되살린 " +
       "페이로드의 prop은 처음 들어올 때의 값이라, 지금 주소를 읽어야 보던 구역이 남는다. `/transfers/club/[code]`는 쿠키를 읽는 동적 라우트다",
   ],
   [
     "src/views/transfer-detail/model/use-detail-tab.ts",
-    "딜 상세의 탭(`?tab=`)은 화면 안에서 주소만 바꾼다(`history.replaceState`). 서버 prop으로 받으면 뒤로 가기가 옛 페이로드를 " +
+    "딜 상세의 탭(`?tab=`)은 화면 안에서 주소만 바꾼다(`replaceAddress`). 서버 prop으로 받으면 뒤로 가기가 옛 페이로드를 " +
       "되살려 주소와 탭이 갈린다. `/transfers/[id]`는 쿠키를 읽는 동적 라우트이고 Suspense로 감싸지 않는다",
   ],
 ]);
+
+/**
+ * `history.replaceState`를 **직접 부르는** 자리. 그 밖의 파일은 `replaceAddress`(`@/shared/lib`)를 쓴다.
+ *
+ * 안드로이드에서는 열린 시트·찾기·답글 칸이 뒤로 가기용 기록 칸을 쌓아 두는데(`overlay-history.ts`), 맨 `replaceState`는
+ * 그 칸의 표지를 지운다 — 표지를 잃은 칸은 걷히지 않고 남아 뒤로 가기가 한 번 헛돈다. 빌드도 화면도 멀쩡해 조용히 난다.
+ *
+ * ⚠ **양방향으로 본다** — 목록 밖에서 부르면 실패하고, 목록에 있는데 그 파일이 더는 부르지 않아도 실패한다.
+ */
+const REPLACE_STATE_ALLOWED = new Map([
+  ["src/shared/lib/overlay-history.ts", "`replaceAddress`의 구현 — 칸의 표지를 옮겨 적는 자리다"],
+  [
+    "src/views/transfer-club-list/model/use-club-search.ts",
+    "주소는 그대로 두고 지금 칸의 상태에 검색어만 적는다 — 지금 상태(Next의 라우터 상태·칸의 표지)를 통째로 옮겨 적는다",
+  ],
+]);
+/** 호출만 잡는다 — 메서드를 감싸려고 읽거나 대입하는 자리(`in-app-history.ts`)는 호출이 아니다 */
+const REPLACE_STATE_CALL = /\bhistory\s*\.\s*replaceState\s*\(/;
 
 /** styling.md가 못박은 예외 위치. 여기 없는 파일에 나타나면 실패한다. */
 const STYLE_ALLOWED = {
@@ -474,6 +492,11 @@ for (const f of files) {
       "banned-api",
       `${r}: useSearchParams — 프리렌더가 CSR로 떨어진다. useNextParam을 쓴다(예외는 SEARCH_PARAMS_ALLOWED에 사유를 적는다)`,
     );
+  if (REPLACE_STATE_CALL.test(c) && !REPLACE_STATE_ALLOWED.has(r))
+    fail(
+      "banned-api",
+      `${r}: history.replaceState — 뒤로 가기용 칸의 표지를 지운다. replaceAddress(@/shared/lib)를 쓴다(예외는 REPLACE_STATE_ALLOWED에 사유를 적는다)`,
+    );
   if (/\)\s*:\s*CSSProperties/.test(c))
     fail("banned-api", `${r}: CSSProperties를 반환하는 헬퍼 — className 문자열을 반환한다`);
   if (r.startsWith("src/") && /^\s*export\s+default\b/m.test(c))
@@ -506,6 +529,11 @@ for (const r of SEARCH_PARAMS_ALLOWED.keys()) {
   const f = files.find((x) => rel(x) === r);
   if (!f || !/\buseSearchParams\b/.test(code.get(f)))
     fail("banned-api", `${r}가 SEARCH_PARAMS_ALLOWED에 있는데 useSearchParams를 쓰지 않는다 — 목록을 정리한다`);
+}
+for (const r of REPLACE_STATE_ALLOWED.keys()) {
+  const f = files.find((x) => rel(x) === r);
+  if (!f || !REPLACE_STATE_CALL.test(code.get(f)))
+    fail("banned-api", `${r}가 REPLACE_STATE_ALLOWED에 있는데 history.replaceState를 부르지 않는다 — 목록을 정리한다`);
 }
 for (const r of ROUTE_HANDLER_ALLOWED.keys()) {
   if (!routeFiles.includes(r)) {

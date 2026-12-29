@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { signInWithNext } from "@/shared/config";
-import { currentReturnPath } from "@/shared/lib";
+import { currentReturnPath, dismissOverlaysThen } from "@/shared/lib";
 import { Dialog } from "./dialog";
 
 interface SignInDialogProps {
@@ -50,9 +50,13 @@ export function SignInDialog({ open, onClose, action, next }: SignInDialogProps)
       //   값 때문에 이 다이얼로그를 단 화면 전부가 라우트 변화마다 리렌더된다.
       // ⚠ 쿼리까지 싣는다 — 이적 보드의 필터(`?league=`)·딜 패널(`?deal=`)은 주소에만 있어서,
       //   경로만 실으면 로그인하고 돌아왔을 때 보던 딜·필터가 사라진다(`safeNextPath`가 쿼리를 통과시킨다).
-      onConfirm={() =>
-        router.push(signInWithNext(next ?? currentReturnPath()))
-      }
+      // ⚠ 이동은 `dismissOverlaysThen`을 거친다 — 안드로이드에서는 이 다이얼로그가 뒤로 가기용 기록 칸을 쌓아 두고 있어,
+      //   그 칸을 걷은 뒤에 가야 로그인 화면에서 뒤로 갔을 때 한 번에 이 화면으로 돌아온다(`overlay-history`).
+      //   복귀 주소는 걷기 **전에** 읽는다(주소는 같지만 읽는 시점을 누른 순간으로 둔다).
+      onConfirm={() => {
+        const href = signInWithNext(next ?? currentReturnPath());
+        dismissOverlaysThen(() => router.push(href));
+      }}
       title="로그인이 필요해요"
       description={`${action} 먼저 로그인해 주세요. ${
         next ? "로그인하면 이어서 진행할 수 있어요." : "로그인하면 이 화면으로 돌아와요."

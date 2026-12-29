@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
+import { clearBackEntriesThen, replaceAddress } from "@/shared/lib";
 
 export type DetailTabKey = "comments" | "reports";
 
@@ -48,7 +49,7 @@ export function useDetailTab() {
       const hidden = row.getBoundingClientRect().bottom - panels.getBoundingClientRect().top;
       if (hidden > 1) scrollerRef.current.scrollTop -= hidden;
     }
-    window.history.replaceState(null, "", withTab(window.location.href, next));
+    clearBackEntriesThen(() => replaceAddress(withTab(window.location.href, next)));
   };
 
   return { tab, select, scrollerRef, rowRef, panelsRef };
