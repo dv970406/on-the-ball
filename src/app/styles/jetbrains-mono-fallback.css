@@ -1,0 +1,19 @@
+/* =========================================================
+   JetBrains Mono — 크기 보정 대체 면. 웹폰트가 오기 전(프리로드가 늦는 망) 숫자를 그린다.
+   Next의 자동 대체 면(`adjustFontFallback` — 평균 글자 폭에 맞춘 Arial)은 숫자에서 약 20% 넓어 금액 줄을 꺾었다(src/app/fonts.ts).
+   시스템 고정폭은 글자 폭이 JetBrains Mono와 같다(0.6em — Consolas만 0.55em으로 좁다. 좁은 쪽은 줄을 꺾지 않는다).
+   그래서 폭은 손대지 않고(size-adjust 100%) 라인박스만 맞춘다 — 안 맞추면 교체 때 줄마다 0.5px 안팎이 쌓여 아래가 밀린다.
+   JetBrains Mono 메트릭(em=1000, hhea asc=1020, desc=-300, gap=0):
+     ascent  1020/1000 = 102%
+     descent  300/1000 = 30%
+   ========================================================= */
+@font-face {
+	font-family: 'JetBrains Mono Fallback';
+	src: local('Menlo'), local('Menlo-Regular'), local('Consolas'),
+		local('Droid Sans Mono'), local('DejaVu Sans Mono'),
+		local('Liberation Mono'), local('Courier New');
+	ascent-override: 102%;
+	descent-override: 30%;
+	line-gap-override: 0%;
+	size-adjust: 100%;
+}

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./pretendard-fallback.css";
+@import "./jetbrains-mono-fallback.css";
 
 /* =========================================================
    Tifo 디자인 토큰.
@@ -52,12 +53,13 @@
 /* 폰트 패밀리 연결
    - sans: 자체 호스팅 동적 서브셋("Pretendard Variable" — 번들 밖 CSS를 늦게 붙인다, src/app/fonts.ts)
            → CLS 보정 fallback("Pretendard Fallback") → 시스템 한글 순
-   - mono: JetBrains Mono는 next/font/local 변수(--font-jetbrains-mono) 유지 */
+   - mono: JetBrains Mono는 next/font/local 변수(--font-jetbrains-mono) 유지
+           → 라인박스를 맞춘 fallback("JetBrains Mono Fallback" — 시스템 고정폭, jetbrains-mono-fallback.css) → 시스템 고정폭 순 */
 @theme inline {
   --font-sans: "Pretendard Variable", "Pretendard Fallback",
     "Apple SD Gothic Neo", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace,
-    Menlo, Monaco, Consolas, monospace;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", "JetBrains Mono Fallback",
+    ui-monospace, Menlo, Monaco, Consolas, monospace;
 }
 
 /* =========================================================

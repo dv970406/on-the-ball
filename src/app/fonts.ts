@@ -35,11 +35,15 @@ export const jetbrainsMono = localFont({
   ],
   display: "swap",
   /**
-   * ⚠ preload하지 않는다. 기본값(true)이면 두 웨이트(약 47KB)가 모든 라우트에서 첫 페인트 자원과
-   *   경쟁하는데, 이 폰트가 그리는 것은 상대시각·카운트·이적료 같은 **작은 보조 숫자**뿐이다.
-   *   `swap` + Next가 만드는 폴백 메트릭(`adjustFontFallback`)이 교체 시 시프트를 막는다.
-   *   Pretendard도 preload하지 않는다(위 절).
+   * 프리로드한다(기본값) — 두 웨이트(약 47KB)를 머리를 읽는 순간 CSS와 함께 받기 시작해, 첫 화면을 그릴 때 이미 와 있게 한다.
+   *   프리로드가 없으면 스타일 계산 때에야 요청이 나가 **캐시에 있어도** 첫 화면이 대체 글꼴로 먼저 그려진다
+   *   (실측: 재방문 6번 중 6번 — 금액·건수·시각이 바뀌어 보인다). 비용은 느린 4G 첫 방문의 첫 화면 약 0.2초다.
+   * ⚠ `adjustFontFallback`을 끈다 — Next가 만드는 대체 면(평균 글자 폭에 맞춘 Arial)은 이 폰트가 주로 그리는 **숫자에서 약 20% 넓다.**
+   *   프리로드가 늦는 망에서 금액 줄이 꺾였다 펴지며 아래가 밀렸다(실측: 768px 보드 CLS 0.031). 끄면 `--font-mono`의
+   *   대체 면(`styles/jetbrains-mono-fallback.css` — 시스템 고정폭을 이 폰트의 라인박스에 맞춘 것)이 대신 그린다.
+   *   고정폭끼리는 글자 폭이 같아 교체돼도 줄이 움직이지 않는다 — 그 스택에서 대체 면을 빼지 않는다.
+   * Pretendard는 프리로드하지 않는다(위 절).
    */
-  preload: false,
+  adjustFontFallback: false,
   variable: "--font-jetbrains-mono",
 });
