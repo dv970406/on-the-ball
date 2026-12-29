@@ -52,7 +52,7 @@ export function InstallBanner() {
             홈 화면에서 바로 열어 보세요
           </p>
           <Button variant="dark" size="sm" className="shrink-0" onClick={handleAdd}>
-            {mode === "ios" ? "방법 보기" : "추가하기"}
+            {mode === "prompt" ? "추가하기" : "방법 보기"}
           </Button>
           <button
             type="button"

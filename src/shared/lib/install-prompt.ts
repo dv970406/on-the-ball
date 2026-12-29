@@ -22,9 +22,10 @@ declare global {
 
 /**
  * 이 브라우저에서 홈 화면에 추가하는 방법.
- * `prompt` — 브라우저의 설치 창을 연다(안드로이드 크로미움) · `ios` — 사용자가 공유 메뉴에서 직접 한다 · `null` — 할 수 없거나 이미 앱으로 열었다
+ * `prompt` — 브라우저의 설치 창을 연다(안드로이드 크로미움) · `ios` — 사용자가 공유 메뉴에서 직접 한다 ·
+ * `android` — 사용자가 크롬 메뉴에서 직접 한다(설치 창을 열 이벤트가 오지 않았다) · `null` — 할 수 없거나 이미 앱으로 열었다
  */
-type InstallMode = "prompt" | "ios" | null;
+type InstallMode = "prompt" | "ios" | "android" | null;
 
 interface InstallState {
   mode: InstallMode;
@@ -58,6 +59,27 @@ function isIosBrowser(): boolean {
   return isIos() && /Safari\//.test(ua) && !/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|GSA\//i.test(ua);
 }
 
+/**
+ * 메뉴에 "홈 화면에 추가"가 있는 안드로이드 크롬인가 — 설치 이벤트(`beforeinstallprompt`)는 크롬이 줄 때만 오고(이미 한 번
+ * 거절했거나 조건을 못 채웠다고 보면 오지 않는다), 그때도 메뉴의 항목은 남아 있다.
+ * ⚠ **크롬만이다.** 인앱 브라우저·웹뷰(`; wv`)에는 그 메뉴가 없고, 다른 브라우저는 메뉴의 이름과 자리가 달라 같은 안내가 맞지 않는다 —
+ *   할 수 없는 방법을 안내하지 않는다. 다른 브라우저의 UA에도 `Chrome/`이 들어 있어 이름으로 하나씩 걷는다.
+ */
+function isAndroidChrome(): boolean {
+  const ua = navigator.userAgent;
+  return (
+    /Android/.test(ua) &&
+    /Chrome\//.test(ua) &&
+    !/; wv\)|SamsungBrowser|EdgA|OPR\/|Firefox|Whale|YaBrowser|UCBrowser|DuckDuckGo|KAKAOTALK|NAVER|DaumApps|Instagram|FBAN|FBAV|Line\//i.test(ua)
+  );
+}
+
+/** 설치 창 없이 사용자가 직접 추가하는 방법 — 설치 창을 쓸 수 없을 때의 값이다 */
+function manualMode(): InstallMode {
+  if (isIosBrowser()) return "ios";
+  return isAndroidChrome() ? "android" : null;
+}
+
 /** ⚠ 표식을 읽지 못하면 띄우지 않는다 — 닫은 적이 있는지 모르는 채로 띄우면 올 때마다 뜬다(`seo.md` 분석 절) */
 function isReturningVisit(): boolean {
   try {
@@ -87,7 +109,8 @@ function closeBanner(): void {
 export function useInstallPromptCapture(): void {
   useEffect(() => {
     if (isStandalone()) return;
-    if (isIosBrowser()) useInstallStore.setState({ mode: "ios" });
+    // 설치 이벤트가 오면 아래에서 `prompt`로 바뀐다 — 오지 않는 브라우저에는 직접 하는 방법을 안내한다
+    useInstallStore.setState({ mode: manualMode() });
 
     const onPrompt = (event: Event) => {
       // 데스크톱은 브라우저의 설치 버튼에 맡긴다 — "홈 화면"이라는 문구가 맞지 않는다
@@ -120,18 +143,26 @@ export function useInstallPromptCapture(): void {
 /**
  * 브라우저의 설치 창을 연다. 사용자가 거절하면 보드의 안내도 걷는다.
  * ⚠ 이벤트는 한 번만 쓸 수 있다 — 여는 순간 비워 연타의 두 번째가 예외를 내지 않게 한다(브라우저가 새 이벤트를 주면 다시 열린다).
+ *   **창이 닫힌 뒤에** 직접 하는 방법으로 물러난다 — 거절한 뒤에도 프로필의 진입점이 남는다. 수락했으면 더 안내할 것이 없다.
+ * ⚠ `mode`는 창이 떠 있는 동안 `prompt` 그대로 둔다 — 여는 순간 바꾸면 설치 창 뒤에서 버튼 문구가 "…하는 방법"으로
+ *   바뀌어 보인다(실측). 그동안의 두 번째 누름은 이벤트가 비어 있어 아무것도 하지 않는다.
  */
 async function openInstallPrompt(): Promise<void> {
   const { promptEvent } = useInstallStore.getState();
   if (!promptEvent) return;
-  useInstallStore.setState({ mode: null, promptEvent: null });
+  useInstallStore.setState({ promptEvent: null });
   try {
     await promptEvent.prompt();
     const { outcome } = await promptEvent.userChoice;
     track("app_install", { action: outcome === "accepted" ? "accepted" : "declined" });
     if (outcome === "dismissed") closeBanner();
+    // 창이 떠 있는 동안 브라우저가 새 이벤트를 줬으면 그대로 `prompt`다 — 덮지 않는다
+    if (useInstallStore.getState().promptEvent === null) {
+      useInstallStore.setState({ mode: outcome === "accepted" ? null : manualMode() });
+    }
   } catch (e) {
     console.error("[install] 설치 창을 열지 못했어요:", e);
+    if (useInstallStore.getState().promptEvent === null) useInstallStore.setState({ mode: manualMode() });
   }
 }
 

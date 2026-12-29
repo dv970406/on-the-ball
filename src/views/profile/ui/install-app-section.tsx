@@ -26,7 +26,7 @@ export function InstallAppSection({ onOpenGuide }: { onOpenGuide: () => void }) 
   return (
     <ProfileSection title="앱처럼 쓰기" description="홈 화면에 추가하면 주소창 없이 바로 열려요.">
       <Button variant="secondary" block icon={Smartphone} className="mt-4" onClick={handleClick}>
-        {mode === "ios" ? "홈 화면에 추가하는 방법" : "홈 화면에 추가"}
+        {mode === "prompt" ? "홈 화면에 추가" : "홈 화면에 추가하는 방법"}
       </Button>
     </ProfileSection>
   );
