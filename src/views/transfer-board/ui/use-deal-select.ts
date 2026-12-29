@@ -41,13 +41,16 @@ const dealIdOf = (el: HTMLElement) => Number(el.dataset.dealId);
  * 행을 스크롤 영역(`main`) 안에 들인다 — 이미 보이면 그대로, 위로 벗어났으면 위에, 아래로 벗어났으면 아래에 붙인다.
  * ⚠ `scrollIntoView`가 아니라 스크롤 영역의 `scrollTo`다 — `scrollIntoView`는 조상 전부를 스크롤해 `overflow-hidden`인
  *   앱 프레임까지 밀 수 있다(`board.md` 2분할 절).
+ * ⚠ 자리는 **행이 다 들어오는 쪽으로** 정수에 맞춘다(위로는 내림, 아래로는 올림) — 행의 자리는 소수인데 스크롤 자리는 정수로만 잡히고,
+ *   소수를 어느 쪽으로 접는지는 엔진마다 다르다. 맡겨 두면 사파리는 아래로 넘길 때 행의 끝이, 크롬은 위로 넘길 때 행의 머리가
+ *   1px 못 미쳐 잘린다(실측).
  */
 function scrollRowIntoArea(main: HTMLElement, row: HTMLElement) {
   const view = main.getBoundingClientRect();
   const top = view.top + stickyBarHeight(main);
   const rect = row.getBoundingClientRect();
-  if (rect.top < top) main.scrollTo({ top: main.scrollTop + rect.top - top });
-  else if (rect.bottom > view.bottom) main.scrollTo({ top: main.scrollTop + rect.bottom - view.bottom });
+  if (rect.top < top) main.scrollTo({ top: Math.floor(main.scrollTop + rect.top - top) });
+  else if (rect.bottom > view.bottom) main.scrollTo({ top: Math.ceil(main.scrollTop + rect.bottom - view.bottom) });
 }
 
 /**
