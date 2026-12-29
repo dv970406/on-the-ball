@@ -72,6 +72,9 @@ interface TransferBoardViewProps {
  *   소유한다 — 고르면 주소가 그 딜의 상세 경로(`/transfers/<id>`)가 된다(`useDealSelection`). 딜 링크는 상세 주소를 가진 앵커로 남고 이 폭의 일반 클릭만 선택으로
  *   가로챈다(`useDealSelect`).
  * - `min-[90rem]`(1440px): 왼쪽 레일(`BoardRail` — 관심 딜·리그·구단)이 `FilterRail`을 대신한다(3분할).
+ *   **이 폭부터 늘어나는 너비는 판이 먼저 받는다** — 목록은 1440px에서의 폭(744px)에 머물고 판이 800px까지 넓어진 뒤에야 목록이 다시
+ *   는다(`calc(100% - 976px)` = 전체 − 레일 232px − 목록 744px). 목록의 칸은 그 폭이면 다 읽히고, 넓어진 만큼은 이름과 이적료 사이의
+ *   빈 자리가 될 뿐이다 — 보도 요약·경로·예측을 읽는 판이 그 너비를 쓴다.
  *   ⚠ `min-[1440px]`로 쓰지 않는다 — 단위가 다른 임의 브레이크포인트는 `md:`·`lg:`(rem)보다 **앞에** 정렬돼 같은 속성의
  *   `md:`·`lg:` 규칙에 진다(`styling.md`).
  * - 내용 폭은 1920px에서 멈추고 가운데 정렬한다.
@@ -273,7 +276,7 @@ export function TransferBoardView({
               ⚠ 하한은 가운데가 무너지지 않는 선이다 — 1024px에서 목록이 640px 아래로 줄면 머리의 소식 카드 석 장과 표의 칸이
                 이름을 꺾기 시작한다. 판 하한을 올리려면 그 폭에서 가운데 열부터 다시 잰다.
             */}
-            <div className="contents lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(384px,37%,520px)] min-[90rem]:grid-cols-[232px_minmax(0,1fr)_clamp(460px,32%,620px)]">
+            <div className="contents lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(384px,37%,520px)] min-[90rem]:grid-cols-[232px_minmax(0,1fr)_clamp(460px,calc(100%-976px),800px)]">
               {/* 왼쪽 레일 — 1440 미만에서는 상자째 없다(display:none). 높이는 상단 바(safe-area 포함)를 뺀 화면 높이 */}
               <div className="hidden border-r border-hairline-cool min-[90rem]:sticky min-[90rem]:top-0 min-[90rem]:block min-[90rem]:h-[calc(100dvh-56px-env(safe-area-inset-top))] min-[90rem]:self-start min-[90rem]:overflow-y-auto">
                 <BoardRail
