@@ -24,13 +24,14 @@ export function AppBar({ leading }: { leading?: ReactNode }) {
     <header className="sticky top-0 z-5 flex [@media(max-height:480px)]:static lg:hidden items-center gap-3 border-b border-hairline-cool bg-canvas px-5 pb-3 pt-[max(16px,env(safe-area-inset-top))]">
       <Wordmark />
       {/*
-        ⚠ `min-h-[37px]` — `leading`에 오는 로그인 버튼(`buttonClassName` sm)의 실측 높이다(py-2 16 + 13px×줄높이 1.5
-          + 선 ≈ 36.6px. 기본 클래스의 `leading-none`은 뒤에 오는 `text-[13px]`에 twMerge가 지워 줄높이 1.5가 남는다).
+        ⚠ `min-h-[37.5px]` — `leading`에 오는 로그인 버튼(`buttonClassName` sm)의 실측 높이다(py-2 16 + 13px×줄높이 1.5 = 19.5
+          + 선 2 = 37.5px. 기본 클래스의 `leading-none`은 뒤에 오는 `text-[13px]`에 twMerge가 지워 줄높이 1.5가 남는다).
+          0.5px이라도 모자라면 하이드레이션 때 본문 전체가 그만큼 내려앉아 화면이 한 번 떨린다.
           `AuthStatus`는 세션이 확정되기 전까지 `null`이라 서버 HTML엔 없고 하이드레이션 뒤에야 들어오는데,
           워드마크 줄(28.5px)보다 커서 자리를 미리 잡지 않으면 헤더가 9px 자라며 본문 전체가 밀렸다(실측 — CLS).
           버튼 높이를 바꾸면 이 값도 함께 바꾼다.
       */}
-      <div className="ml-auto flex min-h-[37px] min-w-0 items-center gap-2.5">{leading}</div>
+      <div className="ml-auto flex min-h-[37.5px] min-w-0 items-center gap-2.5">{leading}</div>
     </header>
   );
 }

@@ -76,7 +76,7 @@ export function TopBar() {
         ⚠ `min-w`·`min-h` — 세션이 확정되기 전(`loading`)에는 아무것도 그리지 않으므로 자리를 미리 잡는다
           (앱바의 `AuthStatus` 자리와 같은 이유 — 하이드레이션 뒤에 들어와도 내비가 밀리지 않는다).
       */}
-      <div className="ml-auto flex min-h-[37px] min-w-[72px] items-center justify-end">
+      <div className="ml-auto flex min-h-[37.5px] min-w-[72px] items-center justify-end">
         {/* ⚠ 라벨이 "로그인"이라 `SignInDialog`를 끼지 않고 곧바로 이동한다 — 복귀 목적지(쿼리 포함)는 `SignInLink`가 싣는다 */}
         {status === "guest" && <SignInLink />}
         {status === "authenticated" && (
