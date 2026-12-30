@@ -20,4 +20,6 @@ export const commentKeys = {
    * (`applyPendingVotes`). 줄 끝 판정(`isMutating`)도 이 키로 센다.
    */
   voteMutation: (dealId: number) => ["comment-vote", dealId] as const,
+  /** 작성 뮤테이션 키 — 목록 조회가 "등록 중인 댓글"을 찾는 데 쓴다(`applyPendingWrites`) */
+  writeMutation: (dealId: number) => ["comment-write", dealId] as const,
 } as const;

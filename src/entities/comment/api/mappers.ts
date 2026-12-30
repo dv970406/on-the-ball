@@ -44,7 +44,8 @@ function toVote(value: number | undefined): CommentVote {
   return value === 1 || value === -1 ? value : 0;
 }
 
-function buildComment(row: CommentSelectRow): Comment {
+/** 행 하나 → 댓글. 작성 훅이 insert가 돌려준 행(같은 select)을 이것으로 옮긴다 */
+export function buildComment(row: CommentSelectRow): Comment {
   const myVote = toVote(row.my_vote[0]?.value);
   return {
     id: row.id,

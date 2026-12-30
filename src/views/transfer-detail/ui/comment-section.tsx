@@ -5,6 +5,7 @@ import {
   COMMENT_LIST_LIMIT,
   CommentItem,
   buildCommentThreads,
+  isPendingComment,
   sortThreads,
   type Comment,
   type CommentList,
@@ -107,7 +108,7 @@ export function CommentSection({
         status={status}
         onSignInRequired={onSignInRequired}
         // 등록하면 새 댓글이 맨 위에 오도록 최신순으로 바꾼다
-        onPosted={() => setSort("latest")}
+        onSubmitted={() => setSort("latest")}
       />
 
       {/*
@@ -201,14 +202,14 @@ function RootComposer({
   dealId,
   status,
   onSignInRequired,
-  onPosted,
+  onSubmitted,
 }: {
   dealId: number;
   status: SessionStatus;
   onSignInRequired: (action: string) => void;
-  onPosted: () => void;
+  onSubmitted: () => void;
 }) {
-  const root = useCommentComposer(dealId, { onPosted });
+  const root = useCommentComposer(dealId, { onSubmitted });
 
   if (status === "guest") {
     return (
@@ -373,6 +374,10 @@ function CommentActions({
   onSignInRequired: (action: string) => void;
   onDelete: (commentId: number) => void;
 }) {
+  // 등록 중인 댓글 — 서버에 아직 없어 표·답글·삭제를 걸 수 없다. 같은 높이의 문구로 자리를 지킨다(응답이 와도 줄이 밀리지 않게)
+  if (isPendingComment(comment)) {
+    return <span className="inline-flex h-8 items-center px-2 text-[12px] text-ink-mute">등록 중…</span>;
+  }
   return (
     <>
       <CommentVoteButtons comment={comment} vote={vote} />

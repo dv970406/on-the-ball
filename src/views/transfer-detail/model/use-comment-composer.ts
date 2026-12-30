@@ -22,8 +22,11 @@ interface ReplyTarget {
 }
 
 export interface UseCommentComposerOptions {
-  /** 성공 후(목록 리페치까지 끝난 뒤) — 루트 입력칸은 정렬을 최신순으로 바꾼다 */
-  onPosted?: () => void;
+  /**
+   * 제출한 순간(검증을 지나 요청을 보낼 때) — 루트 입력칸은 정렬을 최신순으로 바꾼다. 등록 중인 댓글이 그 순간 목록에
+   * 그려지므로(`useWriteComment`의 낙관적 갱신) 성공을 기다리면 새 댓글이 인기순의 아래쪽에 먼저 나타난다.
+   */
+  onSubmitted?: () => void;
   /**
    * 칸을 연 `답글` 버튼이 사라졌을 때(그 댓글이 지워졌다) 포커스를 받을 자리 — 없으면 `<body>`로 떨어진다.
    */
@@ -95,7 +98,7 @@ function revealInScroller(el: HTMLElement) {
  */
 export function useCommentComposer(
   dealId: number,
-  { onPosted, fallbackFocusRef, watch }: UseCommentComposerOptions = {},
+  { onSubmitted, fallbackFocusRef, watch }: UseCommentComposerOptions = {},
 ) {
   const writeComment = useWriteComment(dealId);
   const toast = useToast();
@@ -261,9 +264,8 @@ export function useCommentComposer(
     const target = replyTo;
 
     /**
-     * ⚠ 입력창은 **제출 즉시** 비운다. `mutate(..., { onSuccess })`의 콜백은 훅의 onSuccess(무효화
-     *   Promise)를 await한 **뒤에** 실행된다 — 거기서 비우면 느린 회선에서 리페치가 끝나는 순간,
-     *   그 사이 사용자가 타이핑해 둔 다음 댓글이 통째로 지워진다.
+     * ⚠ 입력창은 **제출 즉시** 비운다 — 등록 중인 댓글이 이미 목록에 그려졌는데 같은 글이 입력칸에 남아 있으면 안 되고,
+     *   응답 뒤에 비우면 그 사이 사용자가 타이핑해 둔 다음 댓글이 통째로 지워진다.
      *   답글 칸도 함께 닫고(포커스는 `답글` 버튼으로), 실패하면 **둘 다** 되돌린다.
      * ⚠⚠ **답글 대상 복원을 빠뜨리면 안 된다.** 입력값만 되돌리면 재전송이 루트 댓글로 등록된다.
      * ⚠ ref도 **동기로** 비운다 — 뮤테이션이 즉시 실패하면(env 미설정 등) onError가 위 setState의
@@ -279,10 +281,10 @@ export function useCommentComposer(
       // `등록`을 키보드로 눌렀다 — 칸이 비면 그 버튼이 꺼져 포커스가 `<body>`로 떨어진다. 손으로 눌렀을 때는 옮기지 않는다(모바일 키보드가 다시 올라온다)
       inputRef.current?.focus({ preventScroll: true });
     }
+    onSubmitted?.();
     writeComment.mutate(
       { content: trimmed, parentId: target?.commentId ?? null },
       {
-        onSuccess: () => onPosted?.(),
         onError: () => {
           // 그 사이 사용자가 새로 입력했거나 다른 답글 칸을 열었다면 덮지 않는다 — 둘을 같은 기준으로.
           // ⚠ 판정을 setState 업데이터 안에서 하지 않는다 — 업데이터는 순수해야 하고 StrictMode에서
@@ -379,7 +381,7 @@ export function useCommentComposer(
       /** 한도에 가까워졌을 때의 글자 수 — 멀면 `null`이라 그리지 않는다(판정은 `commentLengthNotice`) */
       length: commentLengthNotice(content),
       /**
-       * 빈 값이면 `등록`이 꺼진다. isPending은 무효화 리페치가 끝날 때까지 유지된다.
+       * 빈 값이면 `등록`이 꺼진다. isPending은 등록 응답이 올 때까지다(그동안 다음 글을 칠 수는 있다).
        * ⚠ 여기서 보는 것은 **버튼을 켤지**뿐이다 — 제출 가능 여부의 판정은 `validateComment`가 갖는다.
        */
       canSubmit: !writeComment.isPending && hasVisibleChar(content),

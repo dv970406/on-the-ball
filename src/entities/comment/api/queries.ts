@@ -7,6 +7,7 @@ import { commentKeys } from "./keys";
 import { buildCommentListQuery } from "./list-query";
 import { buildCommentList } from "./mappers";
 import { applyPendingVotes } from "./pending-votes";
+import { applyPendingWrites } from "./pending-writes";
 
 /**
  * 한 딜의 댓글 — 화면에는 오래된 순으로 넘기지만 **최신 것부터 잘라 온다**(`buildCommentList` 주석).
@@ -16,7 +17,7 @@ import { applyPendingVotes } from "./pending-votes";
  * ⚠ 키가 userId로 스코프된다 — 프리페치가 있으면 **서버가 본 userId**로 불러야 캐시에 닿는다
  *   (호출부가 세션 복원 전 그 값을 넘긴다 — `useTransferDetail`).
  * ⚠ 받은 목록에 **아직 끝나지 않은 내 표**를 입혀서 돌려준다(`applyPendingVotes`) — 표가 날아가는 동안의
- *   조회가 방금 누른 표를 되돌리지 않게.
+ *   조회가 방금 누른 표를 되돌리지 않게. **등록 중인 내 댓글**도 같은 방식으로 다시 넣는다(`applyPendingWrites`).
  */
 interface UseCommentListQueryArgs {
   dealId: number;
@@ -63,7 +64,8 @@ export function useCommentListQuery({
         console.error("[comment] 목록 조회 실패:", error);
         throw new Error(toDbErrorMessage(error));
       }
-      return applyPendingVotes(buildCommentList(data ?? []), queryClient, dealId, userId, startedAt);
+      const list = applyPendingVotes(buildCommentList(data ?? []), queryClient, dealId, userId, startedAt);
+      return applyPendingWrites(list, queryClient, dealId, userId, startedAt);
     },
     enabled: enabled && Number.isSafeInteger(dealId) && dealId > 0,
   });

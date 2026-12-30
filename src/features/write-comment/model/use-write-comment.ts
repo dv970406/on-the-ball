@@ -1,9 +1,21 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type MutateOptions } from "@tanstack/react-query";
 import { SIGN_IN_REQUIRED_MESSAGE, requireBrowserSupabase, toWriteErrorMessage } from "@/shared/api";
 import { hasVisibleChar, lengthOverflow, track, useToast, type TextLimit } from "@/shared/lib";
-import { commentKeys, refreshCommentLists } from "@/entities/comment";
+import {
+  COMMENT_SELECT,
+  buildComment,
+  buildPendingComment,
+  commentKeys,
+  recordSettledWrite,
+  settleComment,
+  withComment,
+  type Comment,
+  type CommentList,
+  type WriteMutationVariables,
+} from "@/entities/comment";
+import { useProfileQuery } from "@/entities/profile";
 import { useSessionStore } from "@/entities/session";
 
 /**
@@ -78,21 +90,22 @@ export function isReplyTargetMissing(error: Error | null): boolean {
   return error?.message === REPLY_TARGET_MISSING_MESSAGE;
 }
 
-interface WriteCommentInput {
-  content: string;
-  /** null = 루트 댓글. 깊이 1 제한은 DB 트리거가 P0001로 거부한다(사유가 그대로 노출된다) */
-  parentId: number | null;
-}
+type WriteCommentInput = Pick<WriteMutationVariables, "content" | "parentId">;
 
 /**
- * 댓글·답글 작성.
+ * 댓글·답글 작성 — **낙관적 업데이트다.** 누르는 순간 목록에 등록 중인 댓글(임시 id)을 그리고, 응답이 오면 서버가 돌려준
+ * 댓글로 바꾸며, 실패하면 그 댓글만 뺀다(`mutations.md` 낙관적 업데이트 절의 "행을 만드는 쓰기").
  *
- * ⚠ 무효화 Promise를 **반환한다** — 리페치 완료까지 `isPending`이 유지되어 입력창이 비워지기 전
- *   재클릭으로 중복 등록되는 레이스를 막는다(낙관적 업데이트가 없는 행 생성 — `mutations.md` 표).
- *   그 대가로 호출부의 per-call `onSuccess`는 **리페치가 끝난 뒤** 돈다 — 입력창은 호출부가
- *   제출 즉시 비워야 한다(`use-comment-composer`).
- * ⚠ 무효화는 **그 딜의 모든 사용자 스코프**를 잡는다(`commentKeys.deal`) — 로그인 직후 옛 스코프가
- *   비활성 캐시로 남아 있으면 되돌아왔을 때 방금 쓴 댓글이 빠진 목록이 한 프레임 보인다.
+ * ⚠ **연타 방어는 이 훅이 아니라 조립하는 쪽의 동기 가드다**(`use-comment-composer`의 `useDuplicateGuard`) — 요청이 끝나기
+ *   전의 제출은 거기서 조기 반환한다. 낙관적이어도 행이 생기는 쓰기라 가드는 그대로 필요하다.
+ * ⚠ **`mutate`는 변수를 스스로 채운다** — 등록 중인 댓글을 뮤테이션 변수에 실어야 목록 조회가 그것을 다시 넣을 수 있다
+ *   (`applyPendingWrites` — 등록이 날아가는 동안 도착한 조회가 방금 그린 댓글을 지우지 않게). 맨 뮤테이션은 내보내지 않는다.
+ * ⚠ **조회를 취소하지 않는다**(`cancelQueries` 없음) — 이 목록의 규약이다(표와 같다). 덮어 넣기가 취소의 목적을 대신한다.
+ * ⚠ 낙관적 갱신·끝맺음은 **쓴 사람의 목록 키 하나만** 고친다 — 다른 사용자 스코프 캐시에 등록 중인 댓글을 넣지 않는다.
+ * ⚠ 작성자 표기(닉네임·아바타)는 프로필 조회에서 온다 — 아직 받지 못했으면 목록의 내 댓글에서 찾고, 그래도 없으면 먼저
+ *   그리지 않는다(응답이 온 뒤에 목록에 넣는다). 이름 없는 댓글을 그렸다가 바꾸지 않는다.
+ * ⚠ 성공 뒤 목록은 **stale로만 찍는다** — 응답으로 받은 댓글이 이미 정답이라 누를 때마다 목록을 다시 받지 않는다.
+ *   실패하면 다시 받는다(아래 `onError`).
  * ⚠ 성공 토스트는 **루트 댓글에만** 낸다 — 답글은 입력칸이 닫히고 그 자리에 답글이
  *   붙는 것이 곧 성공 표시다. 실패는 언제나 토스트로 보낸다(앱의 유일한 알림 채널).
  */
@@ -100,37 +113,94 @@ export function useWriteComment(dealId: number) {
   const queryClient = useQueryClient();
   const user = useSessionStore((s) => s.user);
   const toast = useToast();
+  // 등록 중인 댓글에 적을 작성자 표기 — 프로필 화면과 같은 캐시다(로그인 사용자만 받는다)
+  const profile = useProfileQuery(user?.id).data;
 
-  return useMutation<void, Error, WriteCommentInput>({
-    mutationFn: async ({ content, parentId }) => {
+  const mutation = useMutation<Comment, Error, WriteMutationVariables>({
+    mutationKey: commentKeys.writeMutation(dealId),
+    mutationFn: async ({ content, parentId, userId }) => {
       const supabase = await requireBrowserSupabase();
-      if (!user) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
+      if (!userId) throw new Error(SIGN_IN_REQUIRED_MESSAGE);
 
-      const { error } = await supabase
+      // ⚠ 목록과 **같은 select**로 돌려받는다 — 임시 댓글을 바꿔 끼울 댓글이 목록의 댓글과 같은 모양이어야 한다
+      const { data, error } = await supabase
         .from("transfer_deal_comment")
-        .insert({ deal_id: dealId, user_id: user.id, content, parent_id: parentId });
+        .insert({ deal_id: dealId, user_id: userId, content, parent_id: parentId })
+        .select(COMMENT_SELECT)
+        .single();
 
       if (error) {
         console.error("[comment] 작성 실패:", error);
         throw new Error(await toWriteErrorMessage(supabase, error));
       }
+      return buildComment(data);
     },
-    // ⚠ 토스트는 **리페치가 끝난 뒤** 낸다 — 먼저 내면 느린 회선에서 "등록했어요"가 나오고 2~3초 동안
-    //   목록에 새 댓글이 없다(QA 실측). 호출부의 최신순 전환(per-call onSuccess)과도 같은 순간이 된다.
-    onSuccess: async (_data, { parentId }) => {
-      // 리페치를 기다리기 전에 센다 — 이벤트는 "등록이 일어났다"이지 목록이 갱신됐다가 아니다
-      track("comment_write", { deal_id: dealId, is_reply: parentId !== null });
-      await refreshCommentLists(queryClient, dealId);
-      if (parentId === null) toast("댓글을 등록했어요");
+    onMutate: ({ userId, optimistic }) => {
+      if (!optimistic) return;
+      queryClient.setQueryData<CommentList>(commentKeys.list(dealId, userId), (old) =>
+        old ? withComment(old, optimistic) : old,
+      );
+    },
+    onSuccess: (comment, variables) => {
+      // 이 등록보다 먼저 시작해 나중에 도착하는 조회가 이 댓글을 빠뜨려도 다시 넣을 수 있게 기억한다
+      recordSettledWrite(dealId, { ...variables, optimistic: comment });
+      queryClient.setQueryData<CommentList>(commentKeys.list(dealId, variables.userId), (old) =>
+        old ? settleComment(old, variables.optimistic?.id ?? null, comment) : old,
+      );
+      track("comment_write", { deal_id: dealId, is_reply: variables.parentId !== null });
+      queryClient.invalidateQueries({ queryKey: commentKeys.deal(dealId), refetchType: "none" });
+      if (variables.parentId === null) toast("댓글을 등록했어요");
     },
     /**
-     * ⚠ 실패해도 목록을 다시 받는다 — 가장 흔한 실패가 "답글을 달 댓글이 그 사이 지워졌다"(P0001)인데,
+     * 등록 중이던 댓글 **하나만** 뺀다(목록 스냅샷으로 되돌리지 않는다 — 그 사이 새로 받은 목록까지 옛 것이 된다).
+     * ⚠ 실패하면 목록을 다시 받는다 — 가장 흔한 실패가 "답글을 달 댓글이 그 사이 지워졌다"(P0001)인데,
      *   다시 받지 않으면 지워진 루트와 되살아난 답글 칸이 그대로 남아 재전송이 같은 실패만 반복한다.
      *   반환하지 않는다 — 실패 문구·입력값 복원을 리페치 뒤로 미룰 이유가 없다.
      */
-    onError: (error) => {
+    onError: (error, { userId, optimistic }) => {
+      if (optimistic) {
+        queryClient.setQueryData<CommentList>(commentKeys.list(dealId, userId), (old) =>
+          old ? settleComment(old, optimistic.id, null) : old,
+        );
+      }
       toast(error.message);
       queryClient.invalidateQueries({ queryKey: commentKeys.deal(dealId) });
     },
   });
+
+  /** 제출 — 이벤트 핸들러에서만 부른다(등록 중인 댓글의 id·작성 시각을 이 순간에 만든다) */
+  const mutate = (
+    { content, parentId }: WriteCommentInput,
+    options?: MutateOptions<Comment, Error, WriteMutationVariables>,
+  ) => {
+    const userId = user?.id ?? "";
+    const comments = queryClient.getQueryData<CommentList>(commentKeys.list(dealId, user?.id))?.comments ?? [];
+    const mine = comments.find((c) => c.userId === userId);
+    const nickname = profile?.nickname ?? mine?.authorNickname;
+    const optimistic =
+      user && nickname !== undefined
+        ? buildPendingComment({
+            dealId,
+            userId,
+            authorNickname: nickname,
+            authorAvatarPath: profile ? profile.avatarPath : (mine?.authorAvatarPath ?? null),
+            content,
+            parentId,
+            createdAt: new Date().toISOString(),
+          })
+        : null;
+    const afterId = comments.reduce((max, c) => Math.max(max, c.id), 0);
+    mutation.mutate({ content, parentId, userId, optimistic, afterId }, options);
+  };
+
+  // ⚠ 맨 `mutation.mutate`·`mutateAsync`는 내보내지 않는다 — 변수를 채우지 않은 호출은 등록 중인 댓글 없이 나간다
+  return {
+    mutate,
+    reset: mutation.reset,
+    error: mutation.error,
+    isPending: mutation.isPending,
+    // 가드(`useDuplicateGuard`)가 읽는 둘
+    status: mutation.status,
+    submittedAt: mutation.submittedAt,
+  };
 }

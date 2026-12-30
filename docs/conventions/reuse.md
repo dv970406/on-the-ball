@@ -205,12 +205,13 @@
 - `CommentItem` — 댓글 한 개(`article`). 표·답글·삭제 줄(`actions`)과 답글 목록(`children`)은 **뷰가 조립해 넘긴다**(쓰기는 features다). `"use client"`가 없다.
 - `COMMENT_LIST_LIMIT` — 목록 상한(서버 안전한 `api/mappers.ts`). 화면이 잘림을 안내한다.
 - **`applyVote(list, commentId, next)`** — 목록에 목표 표를 입히는 계산(멱등). 표의 낙관적 갱신과 목록 조회(`applyPendingVotes` — 아직 끝나지 않은 표와 **그 조회가 시작된 뒤 커밋된 표**(`recordSettledVote`)를 덮는다)가 **같은 함수**를 쓴다. 표 뮤테이션 키는 `commentKeys.voteMutation(dealId)`.
-- **`refreshCommentLists(queryClient, dealId)`** — 쓰기(작성·삭제) 뒤 목록을 다시 받을 때까지 기다린다(성공 토스트는 그 뒤 — 토스트와 목록 변경이 같은 순간). ⚠ 기다림에 **상한**(3초)이 있다 — 쓰기는 성공했는데 목록 조회가 계속 실패하면 재시도가 끝날 때까지 버튼 잠금·성공 토스트가 묶인다. ⚠ 이 리페치를 **되돌리며 취소**(`cancelQueries`)하는 호출부를 두지 않는다 — 취소되면 await가 받지도 않은 채 끝나 "등록했어요" 뒤 1초 넘게 새 댓글이 없다(실측). 겹친 리페치가 `cancelRefetch`로 새로 시작되는 것은 괜찮다(먼저 건 await가 새 조회에 얹힌다).
+- **`isPendingComment(comment)` · `buildPendingComment` · `withComment` · `settleComment`** — 등록 중인 댓글(임시 id는 음수)과 그것을 목록에 넣고 끝맺는 계산. 작성 훅의 낙관적 갱신과 목록 조회(`applyPendingWrites` — 등록 중인 댓글과 **그 조회가 시작된 뒤 등록된 댓글**(`recordSettledWrite`)을 다시 넣는다)가 같은 함수를 쓴다. ⚠ 등록 중인 댓글에는 표·답글·삭제를 걸지 않는다 — 댓글마다 컨트롤을 그리는 자리는 `isPendingComment`로 가른다. 작성 뮤테이션 키는 `commentKeys.writeMutation(dealId)`.
+- **`refreshCommentLists(queryClient, dealId)`** — 쓰기(삭제) 뒤 목록을 다시 받을 때까지 기다린다(성공 토스트는 그 뒤 — 토스트와 목록 변경이 같은 순간). ⚠ 기다림에 **상한**(3초)이 있다 — 쓰기는 성공했는데 목록 조회가 계속 실패하면 재시도가 끝날 때까지 버튼 잠금·성공 토스트가 묶인다. ⚠ 이 리페치를 **되돌리며 취소**(`cancelQueries`)하는 호출부를 두지 않는다 — 취소되면 await가 받지도 않은 채 끝나 "등록했어요" 뒤 1초 넘게 새 댓글이 없다(실측). 겹친 리페치가 `cancelRefetch`로 새로 시작되는 것은 괜찮다(먼저 건 await가 새 조회에 얹힌다).
 - 서버에서는 배럴 대신 `model/types`·`api/mappers`·`api/list-query`를 직접 import.
 
 ## `@/features/write-comment` · `delete-comment` · `vote-comment`
 - **`commentLengthNotice(text)`** — 한도에 가까워지면(50자 전부터) 글자 수 표시를 준다. 입력칸이 길이를 다시 세지 않는다(`TextLimit`·`lengthOverflow`의 함정은 `@/shared/lib` 절).
-- `useWriteComment(dealId)` / `validateComment` / `isReplyTargetMissing(error)` — 댓글·답글 작성과 검증(`hasVisibleChar` → `lengthOverflow`, 한도 `COMMENT_LIMIT` — 값은 `api-and-db.md`의 길이 한도 표). ⚠ 무효화 Promise를 반환해 리페치까지 `isPending`을 유지한다. `isReplyTargetMissing`은 실패 사유가 "답글 대상이 지워졌다"(트리거의 P0001 문구)인지 판정한다 — 답글 칸이 같은 안내를 겹쳐 내지 않는 데만 쓰고, 문구는 마이그레이션과 글자 하나까지 같아야 한다. ⚠ **가드는 여기 없다** — 실패 시 입력창·답글 대상을 되돌리는 것은 화면의 상태라 `views/transfer-detail/model/use-comment-composer`가 조립한다.
+- `useWriteComment(dealId)` / `validateComment` / `isReplyTargetMissing(error)` — 댓글·답글 작성과 검증(`hasVisibleChar` → `lengthOverflow`, 한도 `COMMENT_LIMIT` — 값은 `api-and-db.md`의 길이 한도 표). ⚠ **낙관적 업데이트다** — 누르는 순간 등록 중인 댓글을 목록에 그리고 응답으로 받은 댓글로 바꾼다(`mutations.md` 낙관적 업데이트 절). 훅이 돌려주는 `mutate`가 뮤테이션 변수(등록 중인 댓글)를 스스로 채우며, 작성자 표기는 `useProfileQuery`에서 얻는다. `isReplyTargetMissing`은 실패 사유가 "답글 대상이 지워졌다"(트리거의 P0001 문구)인지 판정한다 — 답글 칸이 같은 안내를 겹쳐 내지 않는 데만 쓰고, 문구는 마이그레이션과 글자 하나까지 같아야 한다. ⚠ **가드는 여기 없다** — 실패 시 입력창·답글 대상을 되돌리는 것은 화면의 상태라 `views/transfer-detail/model/use-comment-composer`가 조립한다.
 - `useDeleteComment(dealId)` — 본인 댓글 hard delete. 0행이면 "이미 삭제된 댓글이에요."(실패해도 다시 받아 유령 행을 걷는다). 확인 다이얼로그·항목별 가드는 뷰 model(`use-comment-deletion`)이 갖는다. ⚠ 확인 문구의 답글 수는 **누르는 순간 목록을 다시 받아** 최신 캐시로 세고, 받는 동안에는 확인 버튼을 막는다(`Dialog`의 `confirmDisabled`) — 받기 전 문구로 확정하면 알리지 않은 남의 답글이 cascade로 지워진다.
 - `useCommentVote(dealId, onSignInRequired)` / `CommentVoteButtons({ comment, vote })` — 좋아요·싫어요. **목록이 `useCommentVote`로 표 보내기를 한 벌 만들어**(안정된 참조 — 세션 3분기와 비로그인 안내 호출을 누르는 순간에 한다) 행마다 버튼에 내려보낸다. ⚠ 버튼마다 뮤테이션·세션 구독을 두지 않는다 — 댓글 수만큼 옵저버가 생기고 행 `memo`가 깨진다. 같은 tick 연타를 막는 "마지막으로 요청한 표" ref는 버튼(행)이 갖는다. 뮤테이션 훅(`useVoteComment`)은 배럴에 없다(`useCommentVote`가 유일한 호출부). 낙관적 갱신 + 같은 딜의 표를 `scope`로 직렬화 + "목표 표로 수렴"하는 요청 + 실패·0행만 줄 끝에서 한 번 재동기화(그때는 진행 중인 조회가 있어도 새로 받는다 — 표 때문에 조회를 취소하지는 않는다)(`mutations.md` 낙관적 업데이트 절). 가드도 `disabled`도 없다.
 - ⚠ 세 슬라이스 모두 비로그인 안내를 직접 띄우지 않는다 — `onSignInRequired`로 올리고 **뷰가 `SignInDialog` 한 벌**을 문구만 바꿔 쓴다.
@@ -328,7 +329,7 @@
   - 활성 내비는 **잉크 밑줄**이다(에메랄드 자리 표 밖). 판정은 `activeNavHref`(`@/shared/config`).
   - 비로그인의 로그인 링크는 `AuthStatus`와 같은 `SignInLink`다(라벨이 "로그인"이라 곧바로 이동한다).
 - `AppBar` — 목록 화면 상단(워드마크 + `leading` 슬롯). `lg`부터 숨는다(`TopBar`가 대신한다).
-- `BottomTabBar` — 하단 탭바. **`backdrop-blur`가 허용된 유일한 요소**다(`styling.md`). 화면 바닥에 `fixed`로 뜨는 가운데 최대폭 알약이고, `lg`부터 숨는다(`TopBar`의 내비가 대신한다).
+- `BottomTabBar` — 하단 탭바. **`backdrop-blur`가 허용된 유일한 요소**다(`styling.md`). 그림자는 얹지 않는다(`styling.md` 그림자 예외 절). 화면 바닥에 `fixed`로 뜨는 가운데 최대폭 알약이고, `lg`부터 숨는다(`TopBar`의 내비가 대신한다).
   - ⚠ 탭바를 렌더하는 화면은 본문 하단을 탭바 몫만큼 비우는데, 그 여백도 `lg`에서 걷는다(`TabScrollArea`가 선례).
   - 탭 목록은 이적시장(`ROUTES.transferList`, 아이콘 `ArrowLeftRight`)·프로필 순이다.
   - ⚠ **로그인해야 열리는 탭을 추가하면 `signInAction` 문구를 함께 적는다.** 그 값이 있는 탭만 비로그인의 이동을 가로채 `SignInDialog`를 띄운다 — 앵커는 그대로 두고 `preventDefault`만 한다. 빠뜨리면 그 탭은 안내 없이 이동했다가 `AuthRequired`에 막혀 로그인 화면으로 떨궈진다.
