@@ -121,3 +121,15 @@ function hash(s) {
   // ⚠ 16자리 소문자 hex — `transfer_news.cluster_key`의 CHECK와 한 쌍이다
   return sha1Hex(s, 16);
 }
+
+/**
+ * 인용 매체 표기 → `reporters.json`의 `cited` 키.
+ * ⚠ `src/entities/transfer/lib/reporter.ts`의 `citedKey`와 같아야 한다 — 파이프라인이 TS를 import할 수 없어 규칙을 옮겼다.
+ *   테스트(`test-transfer-names-todo.mjs`)가 그 TS 함수를 읽어 같은 입력에 같은 값을 내는지 대조한다.
+ */
+export function citedKey(outlet) {
+  return outlet
+    .toLowerCase()
+    .replace(/^the\s+/u, "")
+    .replace(/[^a-z0-9]/gu, "");
+}

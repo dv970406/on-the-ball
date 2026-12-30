@@ -10,7 +10,7 @@
  */
 import { extractTransfer } from "./lib/transfer/extract.mjs";
 import { existsSync, readFileSync } from "node:fs";
-import { detectClubs, isKnownClub, knownClubNames } from "./lib/transfer/clubs.mjs";
+import { detectClubs, isKnownClub, knownClubNames, namedClub } from "./lib/transfer/clubs.mjs";
 import { clubCode, clubDisplay, presetClubs } from "./lib/transfer/club-display.mjs";
 import { slugify } from "./lib/sync-db.mjs";
 import { normalizePlayer } from "./lib/transfer/derive-deals.mjs";
@@ -299,7 +299,12 @@ for (const [key, v] of Object.entries(players)) {
   if (v.position != null && (typeof v.position !== "string" || !v.position.trim() || [...v.position].length > 20)) bad(`players-ko.json "${key}": position 형식`);
   if (v.birthYear != null && !(Number.isInteger(v.birthYear) && v.birthYear >= 1950 && v.birthYear <= 2015)) bad(`players-ko.json "${key}": birthYear 범위`);
   if (v.nationality != null && !/^[A-Z]{3}$/.test(v.nationality)) bad(`players-ko.json "${key}": nationality 형식`);
-  const extra = Object.keys(v).filter((k) => !["ko", "position", "birthYear", "nationality"].includes(k));
+  if (v.wikidataId != null && !/^Q\d+$/.test(v.wikidataId)) bad(`players-ko.json "${key}": wikidataId 형식`);
+  // 한 낱말 이름은 이름으로 항목을 찾을 수 없다 — 적지 않으면 그 선수의 옛 소속이 출발로 읽혀도 걸러지지 않는다
+  if (!key.includes(" ") && v.wikidataId == null) bad(`players-ko.json "${key}": 한 낱말 이름인데 wikidataId가 없다`);
+  // 구단으로 가리는 한 낱말 이름 — 그 낱말이 사전의 키이기도 하면 구단과 무관하게 먼저 받아들여져 가리는 뜻이 없다
+  if (v.oneName != null && (normalizePlayer(v.oneName.name ?? "") !== v.oneName.name || v.oneName.name.includes(" ") || players[v.oneName.name] || !v.oneName.club?.trim() || v.wikidataId == null)) bad(`players-ko.json "${key}": oneName 형식(한 낱말 정규형 · 사전 키와 겹치지 않음 · club · wikidataId)`);
+  const extra = Object.keys(v).filter((k) => !["ko", "position", "birthYear", "nationality", "wikidataId", "oneName"].includes(k));
   if (extra.length) bad(`players-ko.json "${key}": 모르는 필드 ${extra.join(", ")}`);
 }
 
@@ -434,9 +439,13 @@ const CLUB_CASES = [
   { text: "Defensor Sporting sell the midfielder to Sporting.", expect: ["Defensor Sporting", "Sporting CP"] },
   { text: "Deportivo Alaves reach agreement with Real Madrid.", expect: ["Alaves", "Real Madrid"] },
   { text: "Deportivo Cali sign winger.", expect: ["Deportivo Cali"] },
+  { text: "Newcastle will not sign Al-Ahl's striker Ivan Toney.", expect: ["Al Ahli", "Newcastle United"] },
+  { text: "Celtic want Al Ahly midfielder Emam Ashour.", expect: ["Al Ahly", "Celtic"] },
   { text: "El director deportivo del club habló.", expect: [] },
   { text: "Real Madrid, como siempre, spurs no one.", expect: ["Real Madrid"] },
-  { text: "Chelsea loan Rio Ngumoha to #FCBayern.", expect: ["Chelsea"] },
+  // 해시태그는 통째로 같아야 한다 — "#FCB"(바르셀로나)가 더 긴 해시태그의 앞부분에 걸리지 않는다
+  { text: "Chelsea loan Rio Ngumoha to #FCBayern.", expect: ["Bayern Munich", "Chelsea"] },
+  { text: "Chelsea loan Rio Ngumoha to #FCBasel.", expect: ["Chelsea"] },
   { text: "Chelsea Women sign Kim from Arsenal Women.", expect: [] },
   // 홀로 쓴 "Sporting"은 스포르팅 CP다 — 직함("Sporting director")·다른 구단(Gijon·Kansas City)은 아니다
   { text: "Milan send new offer to Sporting for Inacio.", expect: ["AC Milan", "Sporting CP"] },
@@ -481,3 +490,9 @@ for (const c of CLUB_CASES) {
 }
 console.log(`구단 판정 ${clubPass}/${CLUB_CASES.length} 통과`);
 if (clubPass !== CLUB_CASES.length) process.exit(1);
+
+// 구단이라고 이미 정해진 자리의 표기 — 해시태그 약자에서 "#"을 떼고 옮긴 것까지 읽되, 본문에서는 약자만으로 구단을 세지 않는다
+const NAMED = [["#NUFC", "Newcastle United"], ["NUFC", "Newcastle United"], ["LFC", "Liverpool"], ["Unknown Town", null], ["", null]];
+const namedBad = NAMED.filter(([raw, want]) => namedClub(raw) !== want);
+for (const [raw, want] of namedBad) console.log(`❌ 구단 표기 "${raw}" → ${namedClub(raw)} (기대 ${want})`);
+if (namedBad.length || detectClubs("NUFC").length) process.exit(1);

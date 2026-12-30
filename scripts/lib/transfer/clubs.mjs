@@ -78,7 +78,7 @@ const CLUB_ALIASES = {
   "Venezia": ["Venezia"],
   "Frosinone": ["Frosinone"],
 
-  "Bayern Munich": ["Bayern Munich", "Bayern"],
+  "Bayern Munich": ["Bayern Munich", "Bayern", "#FCBayern"],
   "Borussia Dortmund": ["Borussia Dortmund", "Dortmund", "#BVB"],
   "RB Leipzig": ["RB Leipzig", "Leipzig"],
   "Bayer Leverkusen": ["Bayer Leverkusen", "Leverkusen"],
@@ -147,7 +147,7 @@ const CLUB_ALIASES = {
   "Al Ittihad": ["Al Ittihad", "Al-Ittihad", "Al Ittihad Jeddah"],
   // ⚠ 이집트의 알아흘리는 철자가 "Al Ahly"라 여기 걸리지 않는다(낱말 경계 — 아래 가로채기 항목도 둔다).
   //   카타르·바레인·UAE의 동명 구단("Al Ahli Doha"·"Shabab Al Ahli")은 `ALIAS_NOT_FOLLOWED`·`ALIAS_NOT_PRECEDED`가 뺀다
-  "Al Ahli": ["Al Ahli", "Al-Ahli", "Al Ahli Saudi"],
+  "Al Ahli": ["Al Ahli", "Al-Ahli", "Al Ahli Saudi", "Al-Ahl"], // "Al-Ahl" — BBC 칼럼이 이렇게 적는다
   "Al Ettifaq": ["Al Ettifaq", "Al-Ettifaq", "Ettifaq"],
   "Al Qadsiah": ["Al Qadsiah", "Al-Qadsiah", "Al Qadisiyah", "Al-Qadisiyah"],
   "Philadelphia Union": ["Philadelphia Union"],
@@ -178,7 +178,11 @@ const CLUB_ALIASES = {
   "Luton Town": ["Luton Town", "Luton"],
   "Plymouth Argyle": ["Plymouth Argyle", "Plymouth"],
   "Reading": ["Reading FC"],
-  "Boca Juniors": ["Boca Juniors"],
+  "Boca Juniors": ["Boca Juniors", "Boca Junior"],
+  "Corinthians": ["SC Corinthians Paulista", "Sport Club Corinthians Paulista", "Corinthians Paulista", "Corinthians"],
+  "Estudiantes": ["Estudiantes de La Plata", "Estudiantes La Plata", "Estudiantes"],
+  "Union Saint-Gilloise": ["Royale Union Saint-Gilloise", "Union Saint-Gilloise", "Union St.-Gilloise", "Union St Gilloise", "Union SG"],
+  "Willem II": ["Willem II Tilburg", "Willem II"],
   "FC Copenhagen": ["FC Copenhagen", "FC København"],
 
   // ── 동명 구단(가로채기용) ────────────────────────────────────────────
@@ -217,7 +221,7 @@ const CLUB_ALIASES = {
  * ⚠ 나머지는 대소문자를 무시한다(해시태그·소문자 표기를 받으려고). 이 목록은 "소문자로 쓰이면 구단이 아닌" 것만이다:
  *   "spurs"(동사), "villa"(별장), "palace"·"forest", "hull"(선체), 스페인어 "como"·"rayo"·"levante", "om"·"ol".
  */
-const CASE_SENSITIVE = new Set(["Como", "Rayo", "Levante", "Spurs", "OM", "OL", "Villa", "Forest", "Palace", "Sporting", "Hull"]);
+const CASE_SENSITIVE = new Set(["Como", "Rayo", "Levante", "Spurs", "OM", "OL", "Villa", "Forest", "Palace", "Sporting", "Hull", "Estudiantes"]);
 /**
  * 별칭 바로 뒤에 오면 그 구단이 아닌 낱말 — "Sporting director"(직함)·"Sporting Club de …"(다른 구단 이름의 머리),
  * "Hull KR"·"Hull FC"(럭비 리그 구단 — 헐 시티는 "Hull City"로 먼저 잡힌다)
@@ -228,7 +232,9 @@ const ALIAS_NOT_FOLLOWED = {
   // 아랍 구단 이름은 나라마다 겹친다 — 뒤에 도시가 붙으면 사우디 구단이 아니다(Al-Ittihad Kalba는 UAE, Al Ahli Doha는 카타르,
   //   Al-Hilal Omdurman은 수단). 하이픈 표기와 띄어쓴 표기에 같은 규칙을 건다(아래 `sameRule`)
   ...sameRule(["Al Ittihad", "Al-Ittihad"], String.raw`(?![\s-]+(?:Kalba|Tripoli|Alexandria|Aleppo|Misrata|Benghazi|Doha|Manama)\b)`),
-  ...sameRule(["Al Ahli", "Al-Ahli"], String.raw`(?![\s-]+(?:Doha|Manama|Tripoli|Benghazi|Amman|Dubai|Sanaa|Aleppo|Bahrain|Qatar)\b)`),
+  // "de Mérida" · "de Río Cuarto"는 다른 구단이다
+  Estudiantes: String.raw`(?!\s+de\s+(?!La\s+Plata))`,
+  ...sameRule(["Al Ahli", "Al-Ahli", "Al-Ahl"], String.raw`(?![\s-]+(?:Doha|Manama|Tripoli|Benghazi|Amman|Dubai|Sanaa|Aleppo|Bahrain|Qatar)\b)`),
   ...sameRule(["Al Hilal", "Al-Hilal"], String.raw`(?![\s-]+(?:Omdurman|Benghazi|Port\s+Sudan|Kadougli)\b)`),
   ...sameRule(["Al Nassr", "Al-Nassr"], String.raw`(?![\s-]+(?:Dubai|Benghazi|Oman)\b)`),
 };
@@ -250,7 +256,7 @@ function sameRule(aliases, re) {
  * ⚠ 남자 1군으로 잡으면 글에 남자팀 엠블럼과 한국어명이 붙어 사실과 다른 표기가 된다.
  *   구단으로 세지 않되 자리는 지워서, 짧은 별칭이 다시 잡지 못하게 한다.
  */
-const NOT_FIRST_TEAM = /^[\s-]*(?:Women|Ladies|Femenino|Feminino|Féminines|Frauen|WFC|II\b|B\b|U-?\d{2}\b|Castilla|Atl[eè]tic|Futures|Academy|Youth|Reserves)/;
+const NOT_FIRST_TEAM = /^[\s-]*(?:Women|Ladies|Femenino|Feminino|Féminines|Frauen|WFC|II\b|B\b|U-?\d{2}\b|Castilla|Atl[eè]tic|Mestalla|Next\s+Gen|Futuro|Futures|Academy|Youth|Reserves)/;
 
 
 /**
@@ -308,6 +314,17 @@ export function canonicalClubName(name) {
   const t = name.trim();
   const hit = ALIAS_INDEX.find((a) => (CASE_SENSITIVE.has(a.alias) ? a.alias === t : a.alias.toLowerCase() === t.toLowerCase()));
   return hit ? hit.canonical : name;
+}
+
+/**
+ * 모델이 구단으로 옮겨 적은 말이 가리키는 사전 구단 — 해시태그 약자("#NUFC")에서 "#"을 떼고 옮긴 것("NUFC")까지 읽는다.
+ * 약자만으로는 본문에서 구단으로 세지 않으므로(`detectClubs`), 구단이라고 이미 정해진 자리에서만 쓴다.
+ * ⚠ 뜻이 갈리는 약자는 "#" 없이 받지 않는다 — FCB는 독일 기자의 글에서 바이에른이고, AFC는 아시아축구연맹이다.
+ */
+const AMBIGUOUS_SHORT = new Set(["AFC", "BFC", "CFC", "EFC", "FFC", "FCB", "WBA"]);
+export function namedClub(name) {
+  const t = String(name ?? "").trim();
+  return detectClubs(t)[0] ?? (AMBIGUOUS_SHORT.has(t) ? null : ALIAS_INDEX.find((a) => a.alias === `#${t}`)?.canonical) ?? null;
 }
 
 export function isClubName(s) {

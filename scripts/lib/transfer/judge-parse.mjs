@@ -8,7 +8,7 @@ import { FROM, collectVotes } from "./direction.mjs";
 import { personName } from "./extract.mjs";
 import { FEE_CURRENCIES, FEE_KINDS, JUDGE_STAGES, LOAN_CLAUSES, LOAN_FEE_KINDS, LOAN_FORMS, MOVE_FORMS, SUITORS_MAX } from "./judge-prompt.mjs";
 import { dropClubForms, loadGlossary, renameInSummary, replaceKoWord, replaceName, replacePhrases } from "./names-ko.mjs";
-import { normalizePlayer } from "./player-key.mjs";
+import { normalizePlayer, readsAnotherPlayer, samePersonName } from "./player-key.mjs";
 import { DEAD, RENEWAL, isRoundupItem } from "./story.mjs";
 import { DAY_MS, escapeRe, HOUR_MS, MAX_FEE_M, sameAmount } from "./util.mjs";
 import { clampCp } from "../sync-db.mjs";
@@ -47,6 +47,15 @@ export function normalizeQuote(s) {
 }
 
 const quotedIn = (text, quote) => quote !== "" && normalizeQuote(text).includes(normalizeQuote(quote));
+
+/**
+ * 이름이 원문에 **낱말로** 있는가 — 글자열로만 보면 "interested"가 Inter를, "Romano"가 Roma를 원문에 있는 구단으로 만든다.
+ * 한글은 경계로 친다(조사가 바로 붙는다 — "첼시가").
+ */
+const nameIn = (text, name) => {
+  const q = normalizeQuote(name);
+  return q !== "" && new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(q)}(?!(?![가-힣])[\\p{L}\\p{N}])`, "u").test(normalizeQuote(text));
+};
 
 /** 대조용 낱말 — 앞뒤 문장부호를 걷는다("kone,"와 "kone"은 같은 낱말이다). 통화 기호·퍼센트는 남긴다 */
 const wordsOf = (s) => normalizeQuote(s).split(" ").map((w) => w.replace(/^[^\p{L}\p{N}£€$]+|[^\p{L}\p{N}%]+$/gu, "")).filter(Boolean);
@@ -107,7 +116,15 @@ export function evidenceIn(text, quote) {
 export function mentionIn(mention, sentText) {
   if (typeof mention !== "string") return null;
   const raw = mention.trim().replace(/\s+/gu, " ");
-  return raw && quotedIn(sentText, raw) ? raw : null;
+  return raw && nameIn(sentText, raw) ? raw : null;
+}
+
+/** 모델이 적은 선수 — 악센트만 다른 표기("Kökçü" · 원문 "Kokcu")도 원문에 있는 이름이다 */
+function playerMentionIn(mention, sentText) {
+  const verbatim = mentionIn(mention, sentText);
+  if (verbatim || typeof mention !== "string") return verbatim;
+  const key = normalizePlayer(mention);
+  return key && ` ${normalizePlayer(sentText.replace(/[^\p{L}\p{M}\p{N}'’‑-]+/gu, " ").replace(/['’]s\b/gu, ""))} `.includes(` ${key} `) ? mention.trim().replace(/\s+/gu, " ") : null;
 }
 
 /**
@@ -277,6 +294,7 @@ export function judgeFee(fee, sentText) {
   // 모델이 옮긴 원문 표기(`text` — "£60m")가 원문에 그대로 있으면 그 표기로 대조한다 — 표기 읽기(`moneyMentions`)가 모르는 꼴
   // ("60 million pounds plus add-ons")도 받는다. 단 그 표기가 읽히는 금액과 어긋나면(표기 £60m인데 amount 65) 받지 않는다.
   const text = typeof fee.text === "string" ? fee.text.trim() : "";
+  if (text && !/\p{N}/u.test(text)) return null; // 금액이 없는 표기("undisclosed fee")에 붙은 숫자는 지어낸 것이다
   if (text && quotedIn(sentText, text)) {
     const read = moneyMentions(text);
     // 자릿수만 말한 금액("seven-figure")은 값이 아니다 — 모델이 £1m로 지어 적었다
@@ -339,6 +357,19 @@ export function fullNameFor(token, sentText, names) {
 }
 
 /**
+ * 한 낱말로만 불리는 선수를 구단으로 가린다 — "Corinthians midfielder André". 같은 이름의 선수가 여럿이라 이름만으로는 받지 않고, 사전에 적은
+ * 소속 구단이 맞을 때만 그 선수다. 판정이 출발·보유 구단을 읽었으면 그 구단이어야 하고(다른 구단의 동명이인을 거른다), 못 읽었으면 원문에 있어야 한다.
+ */
+function oneNameFor(token, obj, sentText, names) {
+  const same = (a, b) => normalizePlayer(a) === normalizePlayer(b);
+  // 사려는 구단은 소속의 근거가 아니다 — "Corinthians are in talks to sign André"의 André는 코린치안스 선수가 아니다
+  const buyers = [obj.to, ...(Array.isArray(obj.suitors) ? obj.suitors : [])].filter((c) => typeof c === "string");
+  const read = [obj.from, obj.on_loan?.owner, obj.on_loan?.at].filter((c) => typeof c === "string" && c.trim());
+  const hits = (names?.playersByOneName?.(normalizePlayer(token)) ?? []).filter(({ club }) => (read.length ? read.some((c) => same(c, club)) : mentionIn(club, sentText) !== null && !buyers.some((c) => same(c, club))));
+  return hits.length === 1 ? hits[0].name : null;
+}
+
+/**
  * 요약 검증 — 한글이 있고 상한 안이어야 저장한다.
  * @returns {{ text: string } | { reason: string }}
  */
@@ -346,7 +377,9 @@ export function judgeSummary(raw, corrections) {
   if (typeof raw !== "string") return { reason: "요약이 없다" };
   // 문장이 끝난 뒤의 JSON 꼬리(`.”}, `)를 걷는다 — 모델이 요약 문자열 안에 닫는 따옴표·괄호를 흘린 것이 화면에 나갔다(벤치 실측)
   const trimmed = raw.replace(/\s+/g, " ").trim().replace(/(?<=[.!?다요])[\s"'“”‘’{}[\],]+$/u, "").replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
-  const text = dropClubForms(tidySummary(applyCorrections(stripMetaSentences(trimmed), corrections)));
+  const text = dropClubForms(tidySummary(applyCorrections(stripMetaSentences(trimmed), corrections)))
+    // "의무 조항이 포함된 임대"만으로는 무엇이 의무인지 읽히지 않는다
+    .replace(/(?<!이적 |영입 )의무 조항이 (포함된|붙은|딸린|달린|있는) 임대/gu, "완전 이적 의무 조항이 $1 임대");
   if (!text) return { reason: "요약이 비었다" };
   // 그래도 괄호가 남았으면 출력 형식이 요약에 섞인 것이다 — 버리고 다시 묻는다
   if (/[{}]/u.test(text)) return { reason: "요약에 출력 형식 조각({ })이 섞였다" };
@@ -512,26 +545,33 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
   // 선수 — 규칙이 뽑아 물은 이름이 있으면 그대로, 없으면 모델이 읽은 이름(원문에 있고 사람 이름처럼 생겨야 한다 — "Argentine international"은 이름이 아니다)
   // 한 토큰 이름("Haaland")은 전체 이름으로 풀리면 받는다(`fullNameFor`) — 사람 사전에 없는 한 토큰 이름을 통째로 버렸더니
   // 보드에 있는 선수의 보도까지 "선수 미특정"으로 지워졌다(운영: "이동 아님" 95건 중 놓친 5건의 4건).
-  const mention = mentionIn(obj.player, sentText);
+  const said = typeof obj.player === "string" ? obj.player.trim() : "";
+  const mention = playerMentionIn(said, sentText);
   // 모델이 성만 나온 글에 전체 이름을 적었으면("Mitchell" → "Tyrick Mitchell") 원문 대조에 걸린다 — 확인된 선수이고 그 성이 원문에 있으면 받는다
-  const expanded = !mention && typeof obj.player === "string" && obj.player.trim().includes(" ") && names?.isVerifiedPlayer?.(normalizePlayer(obj.player)) && mentionIn(obj.player.trim().split(/\s+/u).at(-1), sentText)
+  const expanded = !mention && typeof obj.player === "string" && obj.player.trim().includes(" ") && names?.isVerifiedPlayer?.(normalizePlayer(obj.player)) && playerMentionIn(obj.player.trim().split(/\s+/u).at(-1), sentText)
     ? personName(obj.player) : null;
-  const read = personName(mention) ?? (mention ? fullNameFor(mention, sentText, names) : expanded);
+  const full = personName(mention) ?? (mention ? fullNameFor(mention, sentText, names) : expanded);
+  const oneName = !full && mention ? oneNameFor(mention, obj, sentText, names) : null;
+  const read = full ?? oneName;
   // 규칙이 뽑아 물은 이름이 확인되지 않은 선수인데("Old Trafford"·"Sports Switzerland"·"Reims’ Yaya Fofana") 모델이 다른 이름을 적었으면 모델을 따른다.
   // 모델이 적은 이름까지 확인된 선수여야 한다고 하면, 처음 보는 선수는 틀린 이름으로 굳어 위키데이터 확인도 그 틀린 이름으로 간다
-  const misread = player && read && names?.isVerifiedPlayer && normalizePlayer(player) !== normalizePlayer(read) && !names.isVerifiedPlayer(normalizePlayer(player));
-  const found = misread ? read : (player ?? read);
+  // 확인된 선수로 물었어도 모델이 **다른 사람**의 이름을 적었으면 모델을 따른다(`readsAnotherPlayer`)
+  const misread = player && read && names?.isVerifiedPlayer && normalizePlayer(player) !== normalizePlayer(read)
+    && (!names.isVerifiedPlayer(normalizePlayer(player)) || readsAnotherPlayer(normalizePlayer(player), normalizePlayer(read), names));
+  // 다른 사람을 적었는데 그 이름을 한 사람으로 풀지 못했거나("Singo") 원문에서 확인하지 못했으면(원문은 "Zitolo", 답은 "Marco Zitolo") 물은 이름으로 되돌아가지 않는다 — 남의 이적이 물은 선수의 딜이 된다
+  const lost = Boolean(player && normalizePlayer(said) && !read && !samePersonName(normalizePlayer(player), normalizePlayer(said)));
+  const found = lost ? null : misread ? read : (player ?? read);
   // 이동이라는데 선수를 특정할 수 없는 글("South American star"·"£60m full-back")은 **영영 딜이 될 수 없다** — 판정 불가로 두면 24시간마다
   // 같은 글에 다시 물어 비용만 반복된다(감사: 판정 불가 18건 중 8건). 후보가 아니라는 뜻으로 not_move에 접고 표시만 남긴다.
   // 정규형이 비는 이름(키릴·아랍 문자 등 — 딜 키를 만들 수 없다)도 같다. 그대로 두면 판정 저장이 CHECK(선수 키 1자 이상)에 걸려 매시 다시 물린다
-  if (!found || !normalizePlayer(found)) return { kind: "not_move", evidence: clampCp(evidence, EVIDENCE_MAX_CHARS), unnamed: true, mention: mention ?? found ?? null };
+  if (!found || !normalizePlayer(found)) return { kind: "not_move", evidence: clampCp(evidence, EVIDENCE_MAX_CHARS), unnamed: true, mention: mention ?? found ?? (said || null) };
   // 기사 본문을 받았는데 **본문에 그 선수가 없으면** 제목의 낱말만으로 만든 이적설이다 — 라이브 블로그·소식 모음의 제목
   // ("Transfer news LIVE: Arsenal target Alexander-Arnold; …")이 본문(임원 선임)과 무관한 딜이 됐다. 지시문으로 막았는데도 모델이
   // 실행마다 다르게 읽어 코드가 접는다. 성(마지막 토큰)으로 본다 — 본문은 성만 쓰는 일이 많다. 한 이름으로 불리는 선수(사람 사전의 한 토큰
   // 이름)는 첫 토큰도 본다 — "Estevao Willian"의 본문은 "Estevao"만 일곱 번 썼는데 "Willian"이 없다고 제목뿐인 글이 됐다.
   const inArticle = (token) => normalizePlayer(article).includes(normalizePlayer(token));
   const [first, last] = [found.split(/\s+/u)[0], normalizePlayer(found).split(" ").at(-1)];
-  if (article && !inArticle(last) && !(personName(first) && inArticle(first))) {
+  if (article && !inArticle(last) && !(personName(first) && inArticle(first)) && !(oneName === found && inArticle(mention))) {
     return { kind: "not_move", evidence: clampCp(evidence, EVIDENCE_MAX_CHARS), titleOnly: true };
   }
   let from = clubMentionIn(obj.from, sentText);
@@ -571,7 +611,10 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
   if (!to && !suitorBid && stage && !DEAD.includes(stage) && stage !== "rumour" && loan.form !== "loan_extend" && RENEWAL.test(evidence)) {
     return { kind: "not_move", evidence: clampCp(evidence, EVIDENCE_MAX_CHARS), renewal: true };
   }
-  const s = judgeSummary(obj.summary_ko, corrections);
+  let s = judgeSummary(obj.summary_ko, corrections);
+  // 원문에 없는 금액이 요약에 남으면 버린다 — 금액 칸은 대조에서 떨어뜨려 놓고 문장으로는 화면에 나간다
+  const sourceMoney = moneyMentions(sentText);
+  if (s.text && moneyMentions(s.text).some((m) => !sourceMoney.some((x) => x.currency === m.currency && sameAmount(x.amount, m.amount)))) s = { reason: "요약의 금액이 원문에 없다" };
   // 임대 금액(임대료·조항 금액)은 임대 형태의 판정에서만 받는다 — 완전 이적으로 접힌 판정에 남으면 이적료처럼 그려진다
   let fee = judgeFee(obj.fee, sentText);
   if (fee && LOAN_FEE_KINDS.has(fee.kind) && !(loan.form && LOAN_FORMS.includes(loan.form))) fee = null;
@@ -579,6 +622,8 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
     kind: "move",
     // 모델이 적은 그대로의 구단 표기 — 요약에 영문으로 남은 구단명을 한국어로 바꾸는 데 쓴다(`localizeSummary`)
     rawClubs: [obj.from, obj.to, ...(Array.isArray(obj.suitors) ? obj.suitors : []), obj.on_loan?.owner, obj.on_loan?.at].filter((c) => typeof c === "string" && c.trim()),
+    // 원문에서 확인하지 못해 버린 구단 — 요약에 그 이름이 남으면 요약도 버린다(`settleJudgement`)
+    unsourcedClubs: [obj.from, obj.to, ...(Array.isArray(obj.suitors) ? obj.suitors : []), obj.on_loan?.owner, obj.on_loan?.at].filter((c) => typeof c === "string" && c.trim() && !clubMentionIn(c, sentText)),
     player: found,
     playerKo: koNameOf(obj.player_ko, corrections),
     stage,
@@ -676,9 +721,10 @@ export function normalizeDestination({ to, suitors, stage = null }, sentText) {
  * - 선수: 영문 이름과 모델이 적은 한글 표기를 사전 표기(`ko`)로 바꾼다.
  * - 구단: 모델이 영문 그대로 남긴 구단명(`rawClubs`·정규명)을 사전의 한국어 이름으로 바꾼다.
  * - 그 보도의 선수가 아닌 사람: `personKo`가 아는 이름만 바꾼다("Alex Scott"·"Fabrizio Romano").
+ * - 임대: 보유 구단(`loanOwner`)을 "토트넘에서 임대 중인"으로 적으면 토트넘이 임대로 뛰는 구단으로 읽힌다 — "토트넘에서 임대로 온"으로 바꾼다.
  * 길이 상한을 넘기면 바꾸지 않은 요약을 돌려준다.
  */
-export function localizeSummary(summary, { player, playerKoByModel, ko, rawClubs = [], clubKo = () => null, personKo = () => null }) {
+export function localizeSummary(summary, { player, playerKoByModel, ko, rawClubs = [], loanOwner = null, clubKo = () => null, personKo = () => null }) {
   let out = summary;
   if (ko) {
     if (playerKoByModel && playerKoByModel !== ko) out = renameInSummary(out, playerKoByModel, ko);
@@ -701,11 +747,13 @@ export function localizeSummary(summary, { player, playerKoByModel, ko, rawClubs
   // 원출력의 구단 칸에 없던 영문 구단명("Sporting", "Al-Ittifaq")도 구단 사전·확인 캐시로 풀리면 한국어로 바꾼다. 영문 구절이 **통째로**
   // 구단 하나로 풀릴 때만(사람 이름·다른 낱말 속 구단은 건드리지 않는다)
   const before = out;
-  out = replacePhrases(out, String.raw`\p{Lu}[\p{Script=Latin}\p{M}'’.&-]*(?:[ -][\p{Lu}0-9][\p{Script=Latin}\p{M}0-9'’.&-]*)*`, (phrase) => {
+  out = replacePhrases(out, String.raw`\p{Lu}[\p{Script=Latin}\p{M}'’.&-]*(?:[ -](?:(?:dello|della|de|di|van|von|der) )*[\p{Lu}0-9][\p{Script=Latin}\p{M}0-9'’.&-]*)*`, (phrase) => {
     // "Everton Soares"(선수)·"Bologna Rangers"처럼 구단 이름을 품은 다른 구절을 바꾸지 않는다 — 별칭과 통째로 같거나, 사전 밖이면 확인된 이름과 같아야 한다
     const name = detectClubs(phrase).length && !isClubName(phrase) ? null : (clubKo(phrase) ?? personKo(phrase));
     return name && name !== phrase && !(name.includes(phrase) && before.includes(name)) ? name : null;
   });
+  const owner = loanOwner ? clubKo(loanOwner) : null;
+  if (owner) out = out.replace(new RegExp(`(${owner.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?: (?:FC|CF|유나이티드|시티|홋스퍼|마드리드|빌라|원더러스|포레스트|팰리스|애슬레틱))?(?:에서|로부터)) 임대 중인`, "gu"), "$1 임대로 온");
   // 영문을 괄호로 병기한 이름("첼시(Chelsea)가")은 한국어로 바꾸면 같은 말이 되풀이된다 — 괄호를 걷는다
   out = out.replace(/([가-힣][가-힣 -]*)\s?\(\1\)/gu, "$1");
   return [...out].length <= SUMMARY_MAX_CHARS ? out : summary;

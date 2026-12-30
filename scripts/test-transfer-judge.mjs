@@ -5,6 +5,7 @@
  *   node scripts/test-transfer-judge.mjs
  */
 import { createNameBook } from "./lib/transfer/names-ko.mjs";
+import { subjectKey } from "./lib/transfer/player-key.mjs";
 import { JUDGE_CONFIGS, judgeFingerprint, prepareJudgeInput } from "./lib/transfer/judge-prompt.mjs";
 import { evidenceIn, fullNameFor, koNameOf, sourceFingerprint, judgeFee, localizeSummary, moneyMentions, replayJudgements, isEnumeratedWith, loneOtherClub, normalizeDestination,
   ARTICLE_MAX_CHARS,
@@ -155,7 +156,25 @@ const ALABA = { ...NO_FIX, player: "David Alaba" };
 const BODY = "Udinese have reached a verbal agreement with David Alaba! Austrian star leaves Real Madrid as a free agent.";
 {
   const r = parseJudgement(J({ move: true, player: "David Alaba", player_ko: "다비드 알라바", stage: "agreement", from: "Real Madrid", to: "Udinese", evidence: "reached a verbal agreement with David Alaba", summary_ko: "다비드 알라바가 우디네세와 구두 합의했다." }), BODY, ALABA);
-  check("이동 + 근거 + 선수·단계·구단·요약 → move", eq(r, { kind: "move", rawClubs: ["Real Madrid", "Udinese"], player: "David Alaba", playerKo: "다비드 알라바", stage: "agreement", evidence: "reached a verbal agreement with David Alaba", from: "Real Madrid", to: "Udinese", suitors: [], form: null, loanOwner: null, loanClub: null, loanClause: null, fee: null, summary: "다비드 알라바가 우디네세와 구두 합의했다.", summaryIssue: null }), JSON.stringify(r));
+  check("이동 + 근거 + 선수·단계·구단·요약 → move", eq(r, { kind: "move", rawClubs: ["Real Madrid", "Udinese"], unsourcedClubs: [], player: "David Alaba", playerKo: "다비드 알라바", stage: "agreement", evidence: "reached a verbal agreement with David Alaba", from: "Real Madrid", to: "Udinese", suitors: [], form: null, loanOwner: null, loanClub: null, loanClause: null, fee: null, summary: "다비드 알라바가 우디네세와 구두 합의했다.", summaryIssue: null }), JSON.stringify(r));
+}
+// ── 다른 사람·없는 구단·없는 금액 ────────────────────────────────────────
+{
+  const known = (list) => createNameBook({ players: {}, clubs: {}, cache: list.map(([key, name_en, name_ko, wikidata_id]) => ({ kind: "player", key, name_en, name_ko, wikidata_id, source: "wikidata", checked_at: "2026-12-29T00:00:00Z" })) });
+  const book = known([["dusan vlahovic", "Dusan Vlahovic", "두샨 블라호비치", "Q1"], ["gianluca scamacca", "Gianluca Scamacca", "잔루카 스카마카", "Q2"], ["bruno fernandes", "Bruno Fernandes", "브루누 페르난데스", "Q3"], ["jude bellingham", "Jude Bellingham", "주드 벨링엄", "Q4"], ["rodri", "Rodri", "로드리", "Q5"], ["nico paz", "Nico Paz", "니코 파스", "Q6"]]);
+  const read = (body, o, player) => parseJudgement(J({ move: true, evidence: body.slice(0, 40), summary_ko: "요약.", stage: "talks", ...o }), body, { ...NO_FIX, player, names: book });
+  check("다른 사람 — ⚠ 원문은 성만, 답은 확인되지 않은 전체 이름이면 물은 선수의 딜로 만들지 않는다", read("Milan open talks with Galatasaray over Zitolo as Dusan Vlahovic stays.", { player: "Marco Zitolo" }, "Dusan Vlahovic").unnamed === true);
+  check("다른 사람 — 원문은 성만이어도 확인된 선수면 그 선수다", read("Juventus eye Scamacca from Atalanta to replace Dusan Vlahovic.", { player: "Gianluca Scamacca" }, "Dusan Vlahovic").player === "Gianluca Scamacca");
+  check("다른 사람 — 악센트만 다른 이름도 원문에 있는 이름이다", read("Fenerbahce in talks for Orkun Kokcu, a friend of Dusan Vlahovic.", { player: "Orkun Kökçü" }, "Dusan Vlahovic").player === "Orkun Kökçü");
+  check("다른 사람 — ⚠ 이름 하나가 겹쳐도 다른 선수다", read("Arsenal in talks to sign Bruno Guimaraes, with Bruno Fernandes staying.", { player: "Bruno Guimaraes" }, "Bruno Fernandes").player === "Bruno Guimaraes" && read("Dortmund in talks to sign Jobe Bellingham, brother of Jude Bellingham.", { player: "Jobe Bellingham" }, "Jude Bellingham").player === "Jobe Bellingham" && read("Atalanta open talks for Rodrigo Muniz. Rodri is injured.", { player: "Rodrigo Muniz" }, "Rodri").player === "Rodrigo Muniz");
+  const inter = read("Arsenal have shown interest in Nico Paz, says Fabrizio Romano.", { player: "Nico Paz", from: "Inter", suitors: ["Roma", "Arsenal"] }, "Nico Paz");
+  check("없는 구단 — ⚠ 다른 낱말의 조각(interest · Romano)은 구단이 아니다", inter.from === null && !inter.suitors.includes("Roma") && inter.to !== "Roma" && inter.unsourcedClubs.join() === "Inter,Roma", JSON.stringify(inter));
+  const bid = (summary_ko, fee) => read("Arsenal bid £60m for Nico Paz.", { player: "Nico Paz", to: "Arsenal", stage: "offer", summary_ko, fee }, "Nico Paz");
+  check("없는 금액 — ⚠ 원문에 없는 금액이 든 요약은 버리고, 있는 금액은 둔다", bid("아스날이 니코 파스에게 £65m을 제안했다.").summary === null && bid("아스날이 니코 파스에게 £60m을 제안했다.").summary !== null);
+  check("없는 금액 — 숫자가 없는 표기에 붙은 금액은 받지 않는다", read("Arsenal agree an undisclosed fee for Nico Paz.", { player: "Nico Paz", to: "Arsenal", fee: { text: "undisclosed fee", amount: 60, currency: "GBP", kind: "fee" } }, "Nico Paz").fee === null);
+  check("요약 — 무엇이 의무인지 적는다", judgeSummary("유벤투스는 의무 조항이 포함된 임대를 원한다.", {}).text === "유벤투스는 완전 이적 의무 조항이 포함된 임대를 원한다." && judgeSummary("유벤투스는 완전 이적 의무 조항이 포함된 임대를 원한다.", {}).text === "유벤투스는 완전 이적 의무 조항이 포함된 임대를 원한다.");
+  const loan = (s, loanOwner, ko) => localizeSummary(s, { player: null, playerKoByModel: null, ko: null, loanOwner, clubKo: () => ko });
+  check("요약 임대 — ⚠ 이름이 겹치는 다른 구단(레알 소시에다드)은 보유 구단이 아니다", loan("레알 소시에다드에서 임대 중인 니코 파스", "Real Madrid", "레알") === "레알 소시에다드에서 임대 중인 니코 파스" && loan("인터 마이애미에서 임대 중인 니코 파스", "Inter", "인터") === "인터 마이애미에서 임대 중인 니코 파스");
 }
 // ── 시점·금액·한 토큰 이름·요약 문자 ────────────────────────────────────
 {
@@ -187,6 +206,16 @@ const BODY = "Udinese have reached a verbal agreement with David Alaba! Austrian
   const book = { playersBySurname: (t) => (t === "haaland" ? [{ key: "erling haaland", name: "Erling Haaland" }] : t === "silva" ? [{ key: "bernardo silva", name: "Bernardo Silva" }, { key: "thiago silva", name: "Thiago Silva" }] : []) };
   check("한 토큰 이름 — 아는 선수 한 명의 성이면 전체 이름으로 받는다", parseJudgement(J({ move: true, player: "Haaland", evidence: "interested in Haaland", summary_ko: "요약." }), HAALAND, { ...NO_FIX, names: book }).player === "Erling Haaland");
   check("한 토큰 이름 — 원문에 전체 이름이 있으면 그것", fullNameFor("Alaba", "Alaba: Ex-Real Madrid defender agrees. David Alaba has reached", null) === "David Alaba");
+  {
+    const one = { playersByOneName: (t) => (t === "andre" ? [{ name: "André Luiz", club: "Corinthians" }] : []) };
+    const ask = (text, from, names = one) => parseJudgement(J({ move: true, player: "André", from, to: "Napoli", stage: "medical", evidence: "André will undergo his Napoli medical", summary_ko: "요약." }), text, { player: null, names });
+    const body = "Corinthians midfielder André will undergo his Napoli medical tomorrow.";
+    check("한 낱말로 불리는 선수 — 출발이 사전의 구단이면 그 선수다", ask(body, "Corinthians").player === "André Luiz");
+    check("한 낱말로 불리는 선수 — 출발을 못 읽었으면 원문에 그 구단이 있을 때만", ask(body, null).player === "André Luiz" && ask("André will undergo his Napoli medical tomorrow.", null).unnamed === true);
+    check("한 낱말로 불리는 선수 — ⚠ 다른 구단에서 떠나는 동명이인은 받지 않는다", ask("Wolves midfielder André will undergo his Napoli medical. He faced Corinthians once.", "Wolves").unnamed === true);
+    check("한 낱말로 불리는 선수 — 기사 본문이 그 낱말로만 불러도 제목뿐인 글로 접지 않는다", parseJudgement(J({ move: true, player: "André", from: "Corinthians", to: "Napoli", stage: "medical", evidence: "André will undergo his Napoli medical", summary_ko: "요약." }), body, { player: null, names: one, article: body }).kind === "move");
+    check("한 낱말로 불리는 선수 — 사전에 없으면 받지 않는다", ask(body, "Corinthians", {}).unnamed === true);
+  }
   check("한 토큰 이름 — ⚠ 같은 성의 아는 선수가 둘이면 풀지 않는다", fullNameFor("Silva", "City want Silva.", book) === null);
   const patric = parseJudgement(J({ move: true, player: "Zitolo", evidence: "Lazio have sold Zitolo", summary_ko: "요약." }), "Official: Lazio have sold Zitolo to Al-Ettifaq.", { ...NO_FIX, names: book });
   check("한 토큰 이름 — ⚠ 못 풀면 이동 아님(선수 미특정)이고 그 이름을 남긴다(사람이 사전에 넣는다)", patric.kind === "not_move" && patric.unnamed === true && patric.mention === "Zitolo", JSON.stringify(patric));
@@ -210,7 +239,17 @@ const BODY = "Udinese have reached a verbal agreement with David Alaba! Austrian
     check("이름 대조 — ⚠ 확인되지 않은 전체 이름은 받지 않는다", read({ player: "Marlon Mitchell", evidence: MITCHELL }, MITCHELL).kind === "not_move");
     const YAYA = "Chelsea are keen on Reims' Yaya Fofana.";
     check("틀린 이름으로 물은 글 — 물은 이름이 미확인이면 모델이 읽은 이름을 따른다", read({ player: "Yaya Fofana", evidence: YAYA }, YAYA, { player: "Reims’ Yaya Fofana" }).player === "Yaya Fofana");
-    check("틀린 이름으로 물은 글 — ⚠ 확인된 선수로 물었으면 그대로다", read({ player: "Yaya Fofana", evidence: YAYA }, YAYA, { player: "Tyrick Mitchell" }).player === "Tyrick Mitchell");
+    check("틀린 선수로 물은 글 — 확인된 선수로 물었어도 모델이 원문의 다른 사람을 당사자로 적으면 그 사람이다", read({ player: "Yaya Fofana", evidence: YAYA }, YAYA, { player: "Tyrick Mitchell" }).player === "Yaya Fofana");
+    const SINGO = "Milan are considering Galatasaray defender Singo as cover for Tyrick Mitchell.";
+    const lost = read({ player: "Singo", evidence: SINGO }, SINGO, { player: "Tyrick Mitchell" });
+    check("틀린 선수로 물은 글 — ⚠ 바로잡은 이름을 한 사람으로 풀지 못하면 접는다(물은 선수의 딜로 만들지 않는다)", lost.kind === "not_move" && lost.unnamed === true && lost.mention === "Singo", JSON.stringify(lost));
+    const LONG = "Chelsea are keen on Mitchell of Palace.";
+    check("틀린 선수로 물은 글 — 성만 적은 답은 물은 선수다", read({ player: "Mitchell", evidence: LONG }, LONG, { player: "Tyrick Mitchell" }).player === "Tyrick Mitchell");
+    const KV = "PSG to compete with Barca to sign Tornike Kvaratskhelia, brother of Khvicha Kvaratskhelia.";
+    const withKv = { ...names, isVerifiedPlayer: (k) => k === "khvicha kvaratskhelia" };
+    check("틀린 선수로 물은 글 — 형제는 이름이 다르면 다른 사람이다(흐비차 ≠ 토르니케)", read({ player: "Tornike Kvaratskhelia", evidence: KV }, KV, { player: "Khvicha Kvaratskhelia", names: withKv }).player === "Tornike Kvaratskhelia");
+    const VINI = "Arsenal want Vini Jr this winter.";
+    check("틀린 선수로 물은 글 — 줄여 쓴 이름은 새 선수가 아니다", read({ player: "Vini Jr", evidence: VINI }, VINI, { player: "Vinicius Junior", names: { ...names, isVerifiedPlayer: (k) => k === "vinicius junior" } }).player === "Vinicius Junior");
     const OPTION = "Chelsea want Yaya Fofana until June with an option to buy.";
     check("임대 낱말 — 붙임표 없는 option to buy도 임대다", read({ player: "Yaya Fofana", form: "loan", evidence: OPTION }, OPTION).form === "loan");
   }
@@ -221,6 +260,9 @@ const BODY = "Udinese have reached a verbal agreement with David Alaba! Austrian
     check("요약 이름 — 같은 구단이 한국어와 영문으로 함께 남으면 영문도 바꾼다", loc("Chelsea 소속 에스테방을 두고 첼시가 거부했다.", ["Chelsea"]) === "첼시 소속 에스테방을 두고 첼시가 거부했다.");
     check("요약 이름 — ⚠ 영문을 품은 한국어 이름이 이미 있으면 겹쳐 바꾸지 않는다", loc("PSV 에인트호번이 원한다.", ["PSV"]) === "PSV 에인트호번이 원한다.");
     check("요약 이름 — 괄호로 병기한 영문을 바꾸면 되풀이를 걷는다", loc("첼시(Chelsea)가 원한다.", ["Chelsea"]) === "첼시가 원한다.");
+    const loan = (s, loanOwner) => localizeSummary(s, { player: null, playerKoByModel: null, ko: null, loanOwner, clubKo: (raw) => (raw === "Tottenham" ? "토트넘" : null) });
+    check("요약 임대 — 보유 구단에서 '임대 중인'은 '임대로 온'으로, 보유 구단이 아니면 그대로", loan("토트넘 홋스퍼에서 임대 중인 비카리오", "Tottenham") === "토트넘 홋스퍼에서 임대로 온 비카리오" && loan("토트넘에서 임대 중인 비카리오", null) === "토트넘에서 임대 중인 비카리오" && loan("유벤투스에서 임대 중인 비카리오", "Tottenham") === "유벤투스에서 임대 중인 비카리오");
+    check("요약 이름 — 소문자 전치사가 낀 매체 이름도 통째로 바꾼다", localizeSummary("La Gazzetta dello Sport가 전했다.", { player: null, playerKoByModel: null, ko: null, personKo: (n) => (n === "La Gazzetta dello Sport" ? "가제타 델로 스포르트" : null) }) === "가제타 델로 스포르트가 전했다.");
     check("요약 이름 — 보도의 선수가 아닌 사람도 사전에 있는 전체 이름이면 바꾼다", loc("첼시는 Alex Scott을 본다.", []) === "첼시는 알렉스 스콧을 본다.");
   }
   {
@@ -284,7 +326,7 @@ const MANZAMBI = "Johan Manzambi addresses rumours after €70m Aston Villa tran
 {
   const r = parseJudgement(J({ move: true, player: "Johan Manzambi", from: "Freiburg", to: "Aston Villa", stage: "official", evidence: "his move from Freiburg to Aston Villa", summary_ko: "요약." }), MANZAMBI, NO_FIX);
   check("선수 — <선수>가 비면 모델이 읽은 이름을 받는다(원문에 있다)", r.kind === "move" && r.player === "Johan Manzambi" && r.from === "Freiburg" && r.to === "Aston Villa" && r.stage === "official");
-  check("선수 — 규칙이 뽑아 물은 이름이 있으면 모델의 이름을 무시한다", parseJudgement(J({ move: true, player: "Someone Else", evidence: "his move from Freiburg", summary_ko: "요약." }), MANZAMBI, { ...NO_FIX, player: "Johan Manzambi" }).player === "Johan Manzambi");
+  check("선수 — ⚠ 모델이 원문에 없는 다른 사람을 적었으면 물은 선수로 되돌리지 않는다", parseJudgement(J({ move: true, player: "Someone Else", evidence: "his move from Freiburg", summary_ko: "요약." }), MANZAMBI, { ...NO_FIX, player: "Johan Manzambi" }).unnamed === true);
   const unnamed = (r) => r.kind === "not_move" && r.unnamed === true;
   check("⚠ 선수 — 원문에 없는 이름은 받지 않는다 → 이동 아님(선수 미특정, 다시 묻지 않는다)", unnamed(parseJudgement(J({ move: true, player: "Erling Haaland", evidence: "his move from Freiburg", summary_ko: "요약." }), MANZAMBI, NO_FIX)));
   check("⚠ 선수 — 이동이라면서 선수가 null이면 이동 아님(선수 미특정)", unnamed(parseJudgement(J({ move: true, player: null, evidence: "his move from Freiburg", summary_ko: "요약." }), MANZAMBI, NO_FIX)));
@@ -368,7 +410,7 @@ const names = createNameBook({ players: { "david alaba": { ko: "다비드 알라
   check("지시문 — 재계약·인터뷰·감독 인사·회고·입단 테스트는 이동이 아니라고 적는다", ["재계약", "인터뷰", "감독", "돌아보는", "입단 테스트"].every((w) => sys.includes(w)));
   check('지시문 — 관용구 "in agreement with"을 경고한다', sys.includes("in agreement with"));
   check("지시문 — 구단은 원문 표기 그대로, 관심만 보인 구단이 여럿이면 to는 null이고 전부 suitors, 요약은 이동일 때만", sys.includes("글자 그대로 옮긴다") && sys.includes("to는 null이고 그 구단들을 전부 suitors") && sys.includes("move가 true일 때만"));
-  check("지시문 — 선수가 비면 원문에서 읽고, 특정하지 못하면 false", sys.includes("<선수>가 비어 있으면") && sys.includes("특정할 수 없으면 null"));
+  check("지시문 — 선수가 비면 원문에서 읽고, 특정하지 못하면 false", sys.includes("<선수>가 비어 있거나 당사자가 아닌데") && sys.includes("특정할 수 없으면 null"));
   check("지시문 — 용어 사전이 실린다", sys.includes("<용어>\npre-contract → 사전 계약\n</용어>"));
   check("지시문 — 같은 용어면 같은 지시문", sys === buildSystem({ "pre-contract": "사전 계약" }));
 }
@@ -468,6 +510,12 @@ const noLookup = async () => ({ wikidataId: null, nameKo: null });
     client: fakeClient([["Weinhandl", J({ move: true, from: "Sturm Graz", to: "Arsenal", suitors: ["Brighton", "Aston Villa"], stage: "rumour", evidence: "monitoring Sturm Graz midfielder Luca Weinhandl", summary_ko: "요약." })]]),
   });
   check("구단 확인 — 사전 밖 출발 구단을 위키데이터로 확인해 받고 캐시에 쓴다", db.writes[0].verdict_from === "Sturm Graz" && r.clubsVerified === 1 && db.upserts.some((u) => u.rows.some((x) => x.kind === "club" && x.key === "Sturm Graz" && x.wikidata_id === "Q1")));
+  {
+    const db2 = fakeDb();
+    const text = "Roma want Luca Weinhandl, according to The Sun and Thomas Frank.";
+    await runJudgements(db2, [{ id: 10, playerKey: "luca weinhandl", player: "Luca Weinhandl", body: text }], { names, corrections: {}, lookup: noLookup, client: fakeClient([["Weinhandl", J({ move: true, from: null, to: "Roma", stage: "rumour", evidence: "Roma want Luca Weinhandl", summary_ko: "AS 로마가 그를 원한다고 The Sun이 전했다. Thomas Frank는 말을 아꼈다." })]]) });
+    check("요약 이름 — 매체·감독은 사전 표기로 바꾸고, 구단 약자(AS)는 같은 철자의 매체로 읽지 않는다", db2.writes[0].summary_ko === "AS 로마가 그를 원한다고 더 선이 전했다. 토마스 프랭크는 말을 아꼈다.", db2.writes[0].summary_ko);
+  }
   check("관심 구단 — 정규명으로 저장되고, 나열된 세 구단이 다 관심 구단이라 to는 비고 아스날은 suitors 맨 앞이다", eq(db.writes[0].verdict_suitors, ["Arsenal", "Brighton", "Aston Villa"]) && db.writes[0].verdict_to === null);
 }
 {
@@ -670,6 +718,15 @@ const N = (o) => JSON.stringify({ evidence_ids: [], timing: "current", player: n
 }
 
 {
+  // 옛 소속이라 고친 출발(`origin-check.mjs`)은 재생이 되돌리지 않는다
+  const db = fakeDb();
+  const names = createNameBook({ players: { "david alaba": { ko: "다비드 알라바" } } });
+  const verdict_raw = JSON.stringify({ move: true, timing: "current", player: "David Alaba", stage: "agreement", from: "Real Madrid", to: "Udinese", suitors: [], fee: null, evidence: "reached a verbal agreement with David Alaba", summary_ko: "요약.", origin_fix: { from: "Real Madrid", to: "Chelsea" } });
+  await replayJudgements(db, [{ id: 1, body: BODY, source_id: "tg:romano", url: null, verdict_at: "2026-09-30T00:00:00.000Z", verdict_player: "david alaba", verdict_player_name: "David Alaba", verdict: "move", verdict_from: "Chelsea", verdict_to: "Udinese", verdict_stage: "rumour", verdict_suitors: [], summary_ko: "고친 요약.", verdict_raw }], { names, corrections: {}, lookup: noLookup });
+  check("재생 — ⚠ 옛 소속이라 고친 출발을 되돌리지 않는다", db.writes[0]?.verdict_from === "Chelsea" && db.writes[0].verdict_stage === "agreement" && db.writes[0].summary_ko === "고친 요약.", JSON.stringify(db.writes));
+}
+
+{
   // 기사 본문을 받는 소스 — 판정 때도 본문 없이 물은 행(verdict_article_chars 0)은 저장된 글만으로 재생하고, 본문을 보고 판정한 행은
   // 본문을 다시 못 받으면 건드리지 않는다(번호가 다른 원문을 가리킨다)
   const db = fakeDb();
@@ -697,6 +754,17 @@ const N = (o) => JSON.stringify({ evidence_ids: [], timing: "current", player: n
 }
 
 {
+  // 물은 이름이 확인된 선수인데 판정이 다른 사람으로 바로잡은 행 — 물은 선수의 표기로 요약을 덮지 않는다(운영 재생 직전에 잡힌 오류)
+  const people = [["michael keane", "Michael Keane", "마이클 킨", "Q1"], ["luis suarez", "Luis Suarez", "루이스 수아레스", "Q2"], ["khvicha kvaratskhelia", "Khvicha Kvaratskhelia", "흐비차 크바라츠헬리아", "Q3"]];
+  const wide = createNameBook({ cache: people.map(([key, name_en, name_ko, wikidata_id]) => ({ kind: "player", key, name_en, name_ko, wikidata_id, source: "llm" })) });
+  check("판정된 행의 선수 — 다른 사람으로 바로잡았으면 읽은 선수, 줄여 쓴 이름이면 물은 선수", subjectKey("michael keane", "Luis Suarez", wide) === "luis suarez" && subjectKey("khvicha kvaratskhelia", "Tornike Kvaratskhelia", wide) === "tornike kvaratskhelia" && subjectKey("luis suarez", "Suarez", wide) === "luis suarez" && subjectKey("luis suarez", null, wide) === "luis suarez" && subjectKey(null, "Luis Suarez", wide) === "luis suarez");
+  {
+    const db3 = fakeDb();
+    const row = (id, asked, name, ko, body) => ({ id, body, verdict: "move", verdict_player: asked, verdict_player_name: name, summary_ko: "옛 요약.", verdict_at: "2026-09-30T00:00:00.000Z",
+      verdict_raw: J({ move: true, player: name, player_ko: ko, from: null, to: "Everton", stage: "rumour", evidence: body, summary_ko: `에버턴이 ${ko}를 원한다.` }) });
+    await replayJudgements(db3, [row(1, "michael keane", "Luis Suarez", "루이스 수아레스", "Everton want Luis Suarez"), row(2, "khvicha kvaratskhelia", "Tornike Kvaratskhelia", "토르니케 크바라츠헬리아", "Everton want Tornike Kvaratskhelia")], { names: wide, corrections: {}, lookup: noLookup });
+    check("재생 — ⚠ 판정이 다른 선수로 바로잡은 행의 요약에 물은 선수의 이름을 쓰지 않는다", db3.writes.find((w) => w.id === 1)?.summary_ko === "에버턴이 루이스 수아레스를 원한다." && db3.writes.find((w) => w.id === 2)?.summary_ko === "에버턴이 토르니케 크바라츠헬리아를 원한다.", JSON.stringify(db3.writes.map((w) => [w.id, w.summary_ko])));
+  }
   // 틀린 키("italy under")에 모델이 읽은 이름이 저장된 행 — 다시 재생해도 같은 요약이고, 틀린 키에 한국어 이름을 쌓지 않는다
   const db = fakeDb();
   const names = createNameBook({ players: { "david alaba": { ko: "다비드 알라바" } } });
@@ -896,6 +964,69 @@ const N = (o) => JSON.stringify({ evidence_ids: [], timing: "current", player: n
     const need = { ...needOf(1, { verdict: "move", verdict_player: "david alaba", verdict_at: "2026-09-20T00:00:00Z", verdict_attempts: 1, verdict_article_chars: 0 }), mode: "article", source_id: "rss:fl-arsenal", url: "https://www.football.london/a" };
     const r = await runJudgements(db, [need], { names, corrections: {}, lookup: noLookup, client, fetchImpl: async () => ({ ok: false, status: 403, text: async () => "" }) });
     check("본문 재시도 — 본문을 또 못 받으면 API를 부르지 않는다", client.calls.length === 0 && db.writes.length === 1 && db.writes[0].verdict_attempts === 2 && !("verdict" in db.writes[0]) && r.articleSkipped === 1, JSON.stringify(db.writes));
+  }
+  // 배치 — 답이 온 보도는 그 답을 쓰고, 오지 않은 보도만 하나씩 묻는다
+  {
+    const reply = { stop_reason: "end_turn", content: [{ type: "text", text: OK }], usage: { input_tokens: 1, output_tokens: 1 } };
+    // answered: 답이 오는 보도 id · endsAfter: 몇 번째 조회에서 끝나는가 · createError: 만들기 실패
+    const withBatch = ({ answered = [], endsAfter = 1, createError = null, replies = {} } = {}) => {
+      const client = flaky({});
+      const log = { created: [], polls: 0, cancelled: 0 };
+      client.messages.batches = {
+        create: async ({ requests }) => { if (createError) throw createError; log.created.push(requests.map((r) => r.custom_id)); return { id: "b1" }; },
+        retrieve: async () => { log.polls += 1; return { processing_status: log.cancelled || log.polls >= endsAfter ? "ended" : "in_progress" }; },
+        cancel: async () => { log.cancelled += 1; },
+        results: async () => (async function* () {
+          for (const id of log.created[0]) yield { custom_id: id, result: answered.includes(Number(id)) ? { type: "succeeded", message: replies[id] ?? reply } : { type: "canceled" } };
+        })(),
+      };
+      return { client, log };
+    };
+    const run = (client, needs, extra = {}) => { const db = fakeDb(); let t = 0; return runJudgements(db, needs, { names, corrections: {}, lookup: noLookup, client, batch: true, sleep: async (ms) => { t += ms; }, now: () => t, ...extra }).then((r) => ({ r, db })); };
+    const judgedIds = (db) => db.writes.filter((w) => w.verdict === "move").map((w) => w.id).sort((a, b) => a - b).join();
+
+    const all = withBatch({ answered: [1, 2, 3] });
+    const a = await run(all.client, [1, 2, 3].map((id) => needOf(id)));
+    check("배치 — 답이 다 오면 하나씩 묻지 않는다", all.client.calls.length === 0 && a.r.batched === 3 && judgedIds(a.db) === "1,2,3" && !a.r.warnings.length, JSON.stringify([all.client.calls, a.r.batched, a.r.warnings]));
+
+    const some = withBatch({ answered: [1, 3] });
+    const b = await run(some.client, [1, 2, 3].map((id) => needOf(id)));
+    check("배치 — 답이 없는 보도만 하나씩 묻는다", some.client.calls.join() === "2" && b.r.batched === 2 && judgedIds(b.db) === "1,2,3", JSON.stringify([some.client.calls, b.r.batched]));
+
+    // 받은 답은 남은 보도의 호출이 막혀도 저장한다
+    const limited = withBatch({ answered: [2, 3, 4] });
+    limited.client.messages.create = async () => { throw new Anthropic.RateLimitError(429, {}, "rate", new Headers()); };
+    const kept = await run(limited.client, [1, 2, 3, 4].map((id) => needOf(id)));
+    check("배치 — ⚠ 남은 보도의 호출이 한도에 걸려도 받은 답은 저장한다", judgedIds(kept.db) === "2,3,4" && kept.r.batched === 3, JSON.stringify([kept.db.writes.length, kept.r.warnings]));
+    const flakyPoll = withBatch({ answered: [1, 2, 3], endsAfter: 2 });
+    const poll = flakyPoll.client.messages.batches.retrieve;
+    let polled = 0;
+    flakyPoll.client.messages.batches.retrieve = async (id) => { polled += 1; if (polled === 1) throw server(); return poll(id); };
+    const patient = await run(flakyPoll.client, [1, 2, 3].map((id) => needOf(id)));
+    check("배치 — ⚠ 상태 조회가 한 번 실패해도 배치를 버리지 않는다", patient.r.batched === 3 && flakyPoll.log.cancelled === 0 && flakyPoll.client.calls.length === 0, JSON.stringify([patient.r.batched, flakyPoll.log]));
+
+    const slow = withBatch({ answered: [2], endsAfter: Infinity });
+    const c = await run(slow.client, [1, 2, 3].map((id) => needOf(id)));
+    check("배치 — 제때 안 끝나면 취소하고 끝난 것만 쓴다", slow.log.cancelled === 1 && slow.client.calls.sort().join() === "1,3" && judgedIds(c.db) === "1,2,3" && c.r.warnings.some((w) => w.includes("취소했다")), JSON.stringify([slow.log, slow.client.calls, c.r.warnings]));
+
+    const broken = withBatch({ createError: server() });
+    const d = await run(broken.client, [1, 2, 3].map((id) => needOf(id)));
+    check("배치 — 만들지 못하면 전부 하나씩 묻는다", broken.client.calls.length === 3 && d.r.batched === 0 && judgedIds(d.db) === "1,2,3" && d.r.warnings.some((w) => w.includes("판정 배치 실패")), JSON.stringify([broken.client.calls, d.r.warnings]));
+
+    const few = withBatch({ answered: [1, 2] });
+    await run(few.client, [1, 2].map((id) => needOf(id)));
+    check("배치 — 몇 건뿐이면 배치를 만들지 않는다", few.log.created.length === 0 && few.client.calls.length === 2);
+
+    // 출력 형식을 못 맞춘 답은 버리고 새로 묻는다 — 배치의 답을 두 번 쓰지 않는다
+    const unshaped = withBatch({ answered: [1, 2, 3], replies: { 2: { ...reply, stop_reason: "schema_enforcement_failed", content: [] } } });
+    const e = await run(unshaped.client, [1, 2, 3].map((id) => needOf(id)));
+    check("배치 — 형식 실패한 답은 버리고 한 번 더 묻는다", unshaped.client.calls.join() === "2" && judgedIds(e.db) === "1,2,3", JSON.stringify([unshaped.client.calls, e.r.warnings]));
+
+    // 본문을 또 못 받은 재시도 행은 배치에도 싣지 않는다
+    const noBody = withBatch({ answered: [1, 2, 3] });
+    const again = { ...needOf(2, { verdict: "move", verdict_player: "david alaba", verdict_at: "2026-09-20T00:00:00Z", verdict_attempts: 1, verdict_article_chars: 0 }), mode: "article", source_id: "rss:fl-arsenal", url: "https://www.football.london/a" };
+    const g = await run(noBody.client, [needOf(1), again, needOf(3)], { fetchImpl: async () => ({ ok: false, status: 403, text: async () => "" }) });
+    check("배치 — 본문을 못 받은 재시도 행은 묻지 않는다", noBody.log.created[0]?.join() === "1,3" && noBody.client.calls.length === 0 && g.r.articleSkipped === 1, JSON.stringify([noBody.log.created, g.r.articleSkipped]));
   }
   // 기사 본문 — 일시 실패(시간 초과·5xx·429)는 한 번 더 받고, 403·404는 다시 받지 않는다
   {

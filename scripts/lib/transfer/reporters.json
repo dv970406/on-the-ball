@@ -48,6 +48,7 @@
     "rss:telegraph-football": "텔레그래프",
     "rss:football-italia": "풋볼 이탈리아",
     "rss:gffn": "GFFN",
+    "rss:ggfn": "GGFN",
     "rss:sempreinter": "셈프레인테르",
     "rss:sempremilan": "셈프레밀란",
     "gnews:whitwell": "로리 휘트웰",
@@ -62,7 +63,7 @@
       "rss:guardian-football": 4,
       "rss:bbc-gossip": 2,
       "rss:telegraph-football": 4,
-      "rss:men-manutd": 3,
+      "rss:men-manutd": 2,
       "rss:men-mancity": 3,
       "rss:echo-liverpool": 3,
       "rss:echo-everton": 3,
@@ -75,13 +76,14 @@
       "rss:standard-football": 2,
       "rss:football-italia": 1,
       "rss:gffn": 2,
+      "rss:ggfn": 2,
       "rss:mirror-football": 2,
       "rss:sempreinter": 1,
       "rss:sempremilan": 1
     },
     "journalists": {
       "데이비드 온스테인": { "default": 5, "clubs": { "man-city": 4 } },
-      "파브리지오 로마노": 4,
+      "파브리지오 로마노": 3,
       "니자르 킨셀라": 4,
       "미겔 딜레이니": 1,
       "사미 목벨": { "default": 4, "clubs": { "arsenal": 5, "tottenham": 5, "liverpool": 5 } },
@@ -114,7 +116,7 @@
       "폴 고스트": 3,
       "타이론 마셜": 2,
       "제임스 더커": { "default": 4, "clubs": { "man-city": 2 } },
-      "마이크 맥그래스": 3,
+      "마이크 맥그래스": { "default": 3, "clubs": { "man-united": 4 } },
       "크리스 배스컴": 4,
       "루크 에드워즈": 4,
       "샘 딘": 3,
@@ -205,6 +207,225 @@
     "Ashley Preece": "애슐리 프리스"
   },
   "cited": {
+    "lquipe": {
+      "ko": "레키프",
+      "credibility": 3
+    },
+    "ilmattino": {
+      "ko": "일 마티노",
+      "unrated": true
+    },
+    "hardtackle": {
+      "ko": "하드 태클",
+      "unrated": true
+    },
+    "quotidianonazionale": {
+      "ko": "쿠오티디아노 나치오날레",
+      "unrated": true
+    },
+    "skysportsitalia": {
+      "ko": "스카이스포츠 이탈리아",
+      "unrated": true
+    },
+    "skysportitalia": {
+      "ko": "스카이스포츠 이탈리아",
+      "unrated": true
+    },
+    "rmcsport": {
+      "ko": "RMC 스포르",
+      "unrated": true
+    },
+    "tuttojuve": {
+      "ko": "투토유베",
+      "unrated": true
+    },
+    "detelegraaf": {
+      "ko": "더 텔레흐라프",
+      "unrated": true
+    },
+    "tntsports": {
+      "ko": "TNT 스포츠",
+      "unrated": true
+    },
+    "footballtransferscom": {
+      "ko": "풋볼 트랜스퍼스",
+      "credibility": 1
+    },
+    "gazettadellosport": {
+      "ko": "가제타 델로 스포르트",
+      "credibility": 2
+    },
+    "gazzettodellosport": {
+      "ko": "가제타 델로 스포르트",
+      "credibility": 2
+    },
+    "lagazzattadellosport": {
+      "ko": "가제타 델로 스포르트",
+      "credibility": 2
+    },
+    "manchestereveningnews": {
+      "ko": "맨체스터 이브닝 뉴스",
+      "credibility": 3
+    },
+    "liverpoolecho": {
+      "ko": "리버풀 에코",
+      "credibility": 3
+    },
+    "echo": {
+      "ko": "리버풀 에코",
+      "credibility": 3
+    },
+    "chronicle": {
+      "ko": "뉴캐슬 크로니클",
+      "credibility": 3
+    },
+    "chroniclelive": {
+      "ko": "뉴캐슬 크로니클",
+      "credibility": 3
+    },
+    "skysportsdeutschland": {
+      "ko": "스카이스포츠 독일",
+      "credibility": 3
+    },
+    "skyingermany": {
+      "ko": "스카이스포츠 독일",
+      "credibility": 3
+    },
+    "skysportsnews": {
+      "ko": "스카이스포츠",
+      "credibility": 4
+    },
+    "442": {
+      "ko": "4-4-2",
+      "unrated": true
+    },
+    "alannixon": {
+      "ko": "앨런 닉슨",
+      "credibility": 2
+    },
+    "keithdownie": {
+      "ko": "키스 다우니"
+    },
+    "lyallthomas": {
+      "ko": "리얄 토마스"
+    },
+    "arancharodriguez": {
+      "ko": "아란차 로드리게스"
+    },
+    "arancharodrguez": {
+      "ko": "아란차 로드리게스"
+    },
+    "tobialtschaffl": {
+      "ko": "토비 알트셰플"
+    },
+    "tobialtschffl": {
+      "ko": "토비 알트셰플"
+    },
+    "nizaarkinsella": {
+      "ko": "니자르 킨셀라"
+    },
+    "migueldelaney": {
+      "ko": "미겔 딜레이니"
+    },
+    "benjacobs": {
+      "ko": "벤 제이콥스"
+    },
+    "chriswaugh": {
+      "ko": "크리스 워"
+    },
+    "jacobtanswell": {
+      "ko": "제이컵 탠스웰"
+    },
+    "patrickboyland": {
+      "ko": "패트릭 보일랜드"
+    },
+    "jackpittbrooke": {
+      "ko": "잭 피트브룩"
+    },
+    "davidlynch": {
+      "ko": "데이비드 린치"
+    },
+    "jamesbenge": {
+      "ko": "제임스 벤지"
+    },
+    "andymitten": {
+      "ko": "앤디 미튼"
+    },
+    "guillembalague": {
+      "ko": "기옘 발라게"
+    },
+    "alasdairgold": {
+      "ko": "알래스데어 골드"
+    },
+    "iandoyle": {
+      "ko": "이언 도일"
+    },
+    "leeryder": {
+      "ko": "리 라이더"
+    },
+    "johntownley": {
+      "ko": "존 타운리"
+    },
+    "samuelluckhurst": {
+      "ko": "새뮤얼 럭허스트"
+    },
+    "simonbajkowski": {
+      "ko": "사이먼 바이코프스키"
+    },
+    "joethomas": {
+      "ko": "조 토머스"
+    },
+    "jacobsteinberg": {
+      "ko": "제이컵 스타인버그"
+    },
+    "davidhytner": {
+      "ko": "데이비드 하이트너"
+    },
+    "jamiejackson": {
+      "ko": "제이미 잭슨"
+    },
+    "edaarons": {
+      "ko": "에드 애런스"
+    },
+    "simonmullock": {
+      "ko": "사이먼 멀록"
+    },
+    "dankilpatrick": {
+      "ko": "댄 킬패트릭"
+    },
+    "simoncollings": {
+      "ko": "사이먼 콜링스"
+    },
+    "paulgorst": {
+      "ko": "폴 고스트"
+    },
+    "tyronemarshall": {
+      "ko": "타이론 마셜"
+    },
+    "jamesducker": {
+      "ko": "제임스 더커"
+    },
+    "mikemcgrath": {
+      "ko": "마이크 맥그래스"
+    },
+    "chrisbascombe": {
+      "ko": "크리스 배스컴"
+    },
+    "lukeedwards": {
+      "ko": "루크 에드워즈"
+    },
+    "samdean": {
+      "ko": "샘 딘"
+    },
+    "jeremywilson": {
+      "ko": "제러미 윌슨"
+    },
+    "johnpercy": {
+      "ko": "존 퍼시"
+    },
+    "ashleypreece": {
+      "ko": "애슐리 프리스"
+    },
     "teamtalk": {
       "ko": "팀토크",
       "credibility": 1

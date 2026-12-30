@@ -18,7 +18,6 @@ import {
   MOVE_FORMS,
   VOICES,
   buildBasis,
-  buildClubTable,
   buildGlossary,
   buildJudgeRequest,
   buildSystem,
@@ -27,6 +26,7 @@ import {
   judgeFingerprint,
   numberSentences,
   prepareJudgeInput,
+  seasonWords,
 } from "./lib/transfer/judge-prompt.mjs";
 import { loadGlossary } from "./lib/transfer/names-ko.mjs";
 
@@ -95,7 +95,7 @@ const NEED = {
 };
 {
   const off = buildJudgeRequest(NEED, names, SYSTEM, "", JUDGE_CONFIGS["s5-off"]);
-  check("설정 — 운영 기본은 벤치로 고른 s55-adaptive", JUDGE_CONFIG === JUDGE_CONFIGS["s55-adaptive"] && JUDGE_MODEL === "claude-sonnet-5-5");
+  check("설정 — 운영 기본은 벤치로 고른 s56-low", JUDGE_CONFIG === JUDGE_CONFIGS["s56-low"] && JUDGE_MODEL === "claude-sonnet-5-6");
   check("설정 s5-off — 생각을 끄고 effort low", eq(off.thinking, { type: "disabled" }) && off.output_config.effort === "low" && off.model === "claude-sonnet-5" && off.max_tokens === JUDGE_CONFIGS["s5-off"].maxTokens);
   for (const key of ["s5-adaptive", "s55-adaptive"]) {
     const r = buildJudgeRequest(NEED, names, SYSTEM, "", JUDGE_CONFIGS[key]);
@@ -147,7 +147,7 @@ const NEED = {
     pinned = null;
   }
   check("지시문 지문 고정 — scripts/fixtures/judge-prompt.sha1과 같다", pinned === fp,
-    `고정 ${pinned} ≠ 지금 ${fp}. 지시문·스키마·설정·용어 사전·구단 표를 의도적으로 바꿨다면 `
+    `고정 ${pinned} ≠ 지금 ${fp}. 지시문·스키마·설정·용어 사전을 의도적으로 바꿨다면 `
     + "`node scripts/test-transfer-judge-prompt.mjs --update-fingerprint`로 갱신한다(바뀐 지문은 판정 행의 verdict_prompt와 갈려 --rejudge-stale 대상이 된다)");
 }
 
@@ -158,11 +158,17 @@ const NEED = {
     { key: "w", label: "2027 겨울", opensAt: "2026-12-31T23:00:00Z", closesAt: "2027-02-02T22:59:00Z" },
   ];
   check("기준 — 창 안이면 그 창의 개장·마감(한국 날짜)과 다음 창",
-    eq(buildBasis("2026-08-20T10:00:00Z", W), ["보도 날짜: 2026-08-20 (한국 시각)", "이적시장: 2026 여름 창 안 (개장 2026-06-15 · 마감 2026-09-02)", "다음 창: 2027 겨울 (개장 2027-01-01)"]), JSON.stringify(buildBasis("2026-08-20T10:00:00Z", W)));
+    eq(buildBasis("2026-08-20T10:00:00Z", W), ["보도 날짜: 2026-08-20 (한국 시각)", "이적시장: 2026 여름 창 안 (개장 2026-06-15 · 마감 2026-09-02)", "다음 창: 2027 겨울 (개장 2027-01-01)", `때: ${seasonWords(Date.parse("2026-08-20T10:00:00Z"))}`]), JSON.stringify(buildBasis("2026-08-20T10:00:00Z", W)));
   check("기준 — 창 사이면 직전 창 마감과 다음 창 개장",
-    eq(buildBasis("2026-10-05T00:00:00Z", W), ["보도 날짜: 2026-10-05 (한국 시각)", "이적시장: 창 사이", "직전 창: 2026 여름 (마감 2026-09-02)", "다음 창: 2027 겨울 (개장 2027-01-01)"]));
+    eq(buildBasis("2026-10-05T00:00:00Z", W), ["보도 날짜: 2026-10-05 (한국 시각)", "이적시장: 창 사이", "직전 창: 2026 여름 (마감 2026-09-02)", "다음 창: 2027 겨울 (개장 2027-01-01)", `때: ${seasonWords(Date.parse("2026-10-05T00:00:00Z"))}`]));
   check("기준 — 보도 날짜는 한국 시각으로 넘긴다(UTC 15시 → 다음 날)", buildBasis("2026-10-05T15:30:00Z", W)[0] === "보도 날짜: 2026-10-06 (한국 시각)");
-  check("기준 — 마지막 창 뒤면 다음 창 일정 없음", buildBasis("2027-03-01T00:00:00Z", W).at(-1) === "다음 창: 일정 없음");
+  check("기준 — 마지막 창 뒤면 다음 창 일정 없음", buildBasis("2027-03-01T00:00:00Z", W).includes("다음 창: 일정 없음"));
+  // 계절 말을 보도 날짜로 푼다 — 12월 보도의 "out of contract in summer"가 이미 지난 여름으로 읽히지 않게
+  check("때 — 계절 말은 보도 날짜에 따라 다르다", (() => {
+    const at = (d) => seasonWords(Date.parse(`${d}T03:00:00Z`));
+    return at("2026-12-10").includes("앞일의 summer → 내년 여름(2027년)") && at("2026-12-10").includes("지난여름(2026년)") && at("2027-01-10").includes("이번 1월") && at("2027-01-10").includes("올여름(2027년)")
+      && at("2027-03-10").includes("지난 1월") && at("2026-07-20").includes("summer → 올여름(2026년)") && at("2026-07-20").includes("next summer → 내년 여름(2027년)");
+  })());
   check("기준 — 게시 시각이 없거나 읽을 수 없으면 null", buildBasis(null, W) === null && buildBasis("not a date", W) === null);
   check("기준 — 운영 창 일정(windows.json)으로도 만든다", Array.isArray(buildBasis("2026-08-20T10:00:00Z")));
   check("기준 — 게시 시각이 없으면 사용자 메시지에 블록을 싣지 않는다",
@@ -178,12 +184,10 @@ check("표기 — 선수 키가 없으면 선수 줄 없음", eq(buildGlossary({
 
 // ── 지시문 ────────────────────────────────────────────────────────────
 {
-  const table = buildClubTable();
-  check("구단 표 — 5대 리그 프리셋과 사람 표기가 지시문에 실린다", SYSTEM.includes("<구단 표>\n") && SYSTEM.includes("Real Madrid = 레알 마드리드") && SYSTEM.includes("Benfica = 벤피카"));
-  check("구단 표 — 영문명순(결정적)", eq(table, [...table].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) && eq(table, buildClubTable()));
-  check("구단 표 — 표기가 영문과 같은 구단은 싣지 않는다", eq(buildClubTable({ Arsenal: "아스날", Foo: "Foo", Bar: null }), ["Arsenal = 아스날"]));
+  // 구단 표기는 그 보도의 구단만 사용자 메시지로 간다 — 전 구단 표를 지시문에 실으면 매 호출이 쓰지 않는 표를 읽는다
+  check("지시문 — 구단 표기 표를 싣지 않는다", !SYSTEM.includes("<구단 표>") && !SYSTEM.includes("Benfica = 벤피카"));
   check("지시문 — 같은 입력이면 같은 지시문", SYSTEM === buildSystem());
-  check("지시문 — 용어 사전이 실린다", buildSystem({ "pre-contract": "사전 계약" }, []).includes("<용어>\npre-contract → 사전 계약\n</용어>"));
+  check("지시문 — 용어 사전이 실린다", buildSystem({ "pre-contract": "사전 계약" }).includes("<용어>\npre-contract → 사전 계약\n</용어>"));
   check("지시문 — to는 협상 이상의 상대만, 관심 구단은 하나뿐이어도 suitors", SYSTEM.includes("to: 협상·제안·합의·메디컬·완료 중인 상대 구단만") && SYSTEM.includes("몇 개든(하나뿐이어도) 전부") && SYSTEM.includes("to와 suitors에 같은 구단을 적지 않는다"));
   check("지시문 — 관심만으로 to를 채우는 옛 예시가 없다", !SYSTEM.includes("→ to Bayern") && !SYSTEM.includes("monitoring X but face competition"));
   check("지시문 — 단계마다 영어 단서", ["on the radar", "in talks", "offer submitted", "fee agreed", "personal terms agreed", "medical scheduled", "here we go", "unveiled", "pulled out", "rules out"].every((w) => SYSTEM.includes(w)));
@@ -191,10 +195,10 @@ check("표기 — 선수 키가 없으면 선수 줄 없음", eq(buildGlossary({
   check("지시문 — 당사자가 아닌 사람의 권유·전망은 이동이 아니다(voice)", SYSTEM.includes("[voice]") && SYSTEM.includes("voice가 outsider인 글") && SYSTEM.includes("말하는 주체를 먼저 정하고") && SYSTEM.indexOf("[voice]") < SYSTEM.indexOf("[move]"));
   check("지시문 — 시점은 <기준>의 보도 날짜로", SYSTEM.includes("<기준>의 보도 날짜를 기준으로"));
   check("지시문 — 원문 구조([1] 제목, [기사 본문] 뒤 본문)를 알려 준다", SYSTEM.includes("[1]은 제목") && SYSTEM.includes(`"${ARTICLE_MARK}" 줄이 있으면 그 뒤가 기사 본문`));
-  check("지시문 — 요약 길이·금액 표기·구단 음역 금지", SYSTEM.includes("90~140자") && SYSTEM.includes("원문의 기호·단위 그대로") && SYSTEM.includes("음역하지 않는다"));
+  check("지시문 — 요약 길이·금액 표기·구단 음역 금지", SYSTEM.includes("150자 이내") && SYSTEM.includes("원문의 기호·단위 그대로") && SYSTEM.includes("음역하지 않는다"));
   check("지시문 — player_ko의 =·≈ 구분", SYSTEM.includes('"="로 적힌 표기는 그대로') && SYSTEM.includes('"≈"로 적힌 표기는 외래어 표기법식 참고값'));
   // 해석의 옛 대조 문구가 기대는 표현 — 바꾸면 J의 테스트도 함께 본다
-  check("지시문 — 해석 테스트가 기대는 문구가 남아 있다", ["재계약", "인터뷰", "감독", "돌아보는", "입단 테스트", "in agreement with", "글자 그대로 옮긴다", "to는 null이고 그 구단들을 전부 suitors", "move가 true일 때만", "<선수>가 비어 있으면", "특정할 수 없으면 null"].every((w) => SYSTEM.includes(w)));
+  check("지시문 — 해석 테스트가 기대는 문구가 남아 있다", ["재계약", "인터뷰", "감독", "돌아보는", "입단 테스트", "in agreement with", "글자 그대로 옮긴다", "to는 null이고 그 구단들을 전부 suitors", "move가 true일 때만", "<선수>가 비어 있거나 당사자가 아닌데", "특정할 수 없으면 null"].every((w) => SYSTEM.includes(w)));
 }
 
 // ── 용어 사전 ─────────────────────────────────────────────────────────
@@ -211,7 +215,7 @@ check("표기 — 선수 키가 없으면 선수 줄 없음", eq(buildGlossary({
 
 // ── 임대 ──────────────────────────────────────────────────────────────
 {
-  const sys = buildSystem({}, []);
+  const sys = buildSystem({});
   check("지시문 — 형태 여섯(완전 이적·임대·전환·진행 중·조기 복귀·연장)을 모두 설명한다", MOVE_FORMS.every((f) => sys.includes(`- ${f}:`)));
   check("지시문 — 출발은 임대 구단이 아니라 보유 구단이다(조기 복귀만 예외)", sys.includes("임대로 뛰는 구단이 아니라 보유한 구단") && sys.includes("loan_recall이면 지금 임대로 뛰는 구단"));
   check("지시문 — 진행 중 임대(loan_standing)는 단계가 null이다", sys.includes("form이 loan_standing이면 null"));
@@ -270,8 +274,8 @@ check("표기 — 선수 키가 없으면 선수 줄 없음", eq(buildGlossary({
 
 {
   const { buildSystem: bs, judgeFingerprint: fp } = await import("./lib/transfer/judge-prompt.mjs");
-  const base = bs({ bid: "제안" }, ["Arsenal = 아스널"]);
-  check("지문 — 사전(용어·구단 표)만 바뀌면 지문이 같다(주간 정비가 전량 재판정을 부르지 않게)", fp(base) === fp(bs({ bid: "제안", loan: "임대" }, ["Arsenal = 아스널", "Besiktas = 베식타스"])));
+  const base = bs({ bid: "제안" });
+  check("지문 — 용어 사전만 바뀌면 지문이 같다(주간 정비가 전량 재판정을 부르지 않게)", fp(base) === fp(bs({ bid: "제안", loan: "임대" })));
   check("지문 — 규칙 문장이 바뀌면 지문이 바뀐다", fp(base) !== fp(base.replace("[timing]", "[timing] ")));
 }
 

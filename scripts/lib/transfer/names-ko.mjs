@@ -20,7 +20,7 @@ import { KEEPS_FORM, clubDisplay } from "./club-display.mjs";
 export { shortKoClubName } from "./club-display.mjs";
 import { detectClubs, isKnownClub } from "./clubs.mjs";
 import { DAY_MS, escapeRe, readJson as readJsonFile } from "./util.mjs";
-import { currentClubsOf, lookupKoMany } from "./wikidata.mjs";
+import { currentClubsOf, koLabel, lookupKoMany } from "./wikidata.mjs";
 
 export const NAME_TABLE = "transfer_name_ko";
 /** 찾지 못한 이름을 다시 찾기까지 — 위키데이터에 표기가 새로 생긴다 */
@@ -30,7 +30,7 @@ export const RECHECK_MS = 30 * DAY_MS;
  * `lookupKoMany`). 남은 이름은 다음 실행이 찾는다
  */
 const LOOKUP_MAX_PER_RUN = 60;
-/** 현 소속(P54) 재확인 주기 — 창이 열리면 소속이 바뀌므로 이름 표기(30일)보다 짧다 */
+/** 현 소속 재확인 주기 — 창이 열리면 소속이 바뀌므로 이름 표기(30일)보다 짧다 */
 export const CLUB_RECHECK_MS = 14 * DAY_MS;
 /** 실행당 현 소속 조회 상한 — 출발 구단이 빈 딜의 선수만 대상이라 많지 않다 */
 const CLUB_LOOKUP_MAX_PER_RUN = 20;
@@ -41,6 +41,9 @@ const withoutComment = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(
 
 /** 사람이 고친 선수 표기(+ 포지션·생년·국적) — 키는 `normalizePlayer` 결과 */
 export const loadPlayerDictionary = () => withoutComment(readJson("./players-ko.json"));
+/** 인용 매체·기자의 표기(`reporters.json`의 `cited` — 키는 `citedKey`로 접은 이름) */
+export const loadCited = () => readJson("./reporters.json").cited;
+
 /** 사람이 고친 구단 표기(5대 리그 밖)·용어·요약 교정표 */
 export function loadGlossary() {
   const g = readJson("./glossary-ko.json");
@@ -99,6 +102,11 @@ export function createNameBook({ players = {}, clubs = {}, cache = [] } = {}) {
       return [...out.values()];
     },
     /**
+     * 한 낱말로 불리는 선수 — 사전의 `oneName`. 같은 이름의 선수가 여럿인 낱말("André")이라 구단까지 맞을 때만 그 선수다(`oneNameFor`).
+     * @returns {{ name: string, club: string }[]}
+     */
+    playersByOneName: (token) => Object.entries(players).flatMap(([key, p]) => (p.oneName?.name === token ? [{ name: cached.get(`player:${key}`)?.name_en ?? titleCase(key), club: p.oneName.club }] : [])),
+    /**
      * 참고값 — 믿을 수 있는 표기(사람 사전·통용 표기)가 **없고** 위키데이터 레이블만 있을 때 그 레이블. 판정 지시문에 `≈ 참고값`으로
      * 실어 모델이 백지에서 음역하지 않게 하고, 같은 실행의 표기가 동률로 갈릴 때 고르는 기준이 된다(`pickConsensusKo`).
      * 믿을 수 있는 표기가 있으면 null — 그쪽이 `=`로 실린다.
@@ -119,12 +127,12 @@ export function createNameBook({ players = {}, clubs = {}, cache = [] } = {}) {
     isVerifiedClub: (canonical) => Boolean(cached.get(`club:${canonical}`)?.wikidata_id),
     /** 같은 구단의 대표 이름 — 위키데이터 항목이 같은 이름들을 하나로 모은다(위 `clubRep`). 모르는 이름은 그대로다 */
     clubRepresentative: (canonical) => clubRep.get(canonical) ?? canonical,
-    /** 확인된 선수의 위키데이터 항목 — 이름 표기가 갈린 같은 선수를 알아보는 데 쓴다 */
-    playerId: (key) => cached.get(`player:${key}`)?.wikidata_id ?? null,
+    /** 확인된 선수의 위키데이터 항목 — 이름 표기가 갈린 같은 선수를 알아보는 데 쓴다. 사람이 적은 항목(`players-ko.json`의 `wikidataId`)이 이긴다 */
+    playerId: (key) => players[key]?.wikidataId ?? cached.get(`player:${key}`)?.wikidata_id ?? null,
     /** 캐시 행 그대로(있으면) — 캐시에 덧쓸 때 기존 값을 보존하는 데 쓴다 */
     entry: (kind, key) => cached.get(`${kind}:${key}`) ?? null,
     /**
-     * 현 소속 구단(정규 영문명) — 자동 캐시(위키데이터 P54, `kind = 'player_club'`). 기사가 소속을 말하지 않을 때 파생이
+     * 현 소속 구단(정규 영문명) — 자동 캐시(위키백과 정보상자, `kind = 'player_club'`). 기사가 소속을 말하지 않을 때 파생이
      * 출발 구단으로 쓴다. 찾지 못한 행(wikidata_id null)은 없는 것이다.
      */
     currentClub: (key) => {
@@ -132,7 +140,7 @@ export function createNameBook({ players = {}, clubs = {}, cache = [] } = {}) {
       return row?.wikidata_id ? row.name_en : null;
     },
     /**
-     * 임대 중인 선수를 보유한 구단(정규 영문명) — 자동 캐시(위키데이터 P54의 임대 한정자, `kind = 'player_owner_club'`). 임대 중이면
+     * 임대 중인 선수를 보유한 구단(정규 영문명) — 자동 캐시(위키백과 정보상자의 임대 표시, `kind = 'player_owner_club'`). 임대 중이면
      * 현 소속(`currentClub`)은 임대 구단이라, 파생이 출발 구단을 이 값으로 바로잡는다. 임대 중이 아니면(wikidata_id null) 없는 것이다.
      */
     ownerClub: (key) => {
@@ -157,9 +165,13 @@ export function createNameBook({ players = {}, clubs = {}, cache = [] } = {}) {
       const ko = clubs[canonical] ?? cached.get(`club:${canonical}`)?.name_ko ?? null;
       return ko ? { name: ko, short: shortClubName(ko) } : null;
     },
-    /** 이 이름을 지금 위키데이터에서 찾아야 하는가 — 캐시에 없거나, 항목을 찾지 못한 채 `RECHECK_MS`가 지났다(통용 표기만 있는 행 포함) */
+    /**
+     * 이 이름을 지금 위키데이터에서 찾아야 하는가 — 캐시에 없거나, 항목을 찾지 못한 채 `RECHECK_MS`가 지났다(통용 표기만 있는 행 포함).
+     * ⚠ 사람 사전의 선수도 찾는다 — 표기가 아니라 **항목 id** 때문이다. 없으면 옛 소속을 출발로 읽은 판정을 가려낼 수 없다(`origin-check.mjs`).
+     *   한 토큰 이름은 찾아도 누구인지 정할 수 없어 뺀다(`lookupKoMany`).
+     */
     needsLookup: (kind, key, nowMs) => {
-      if (kind === "player" && players[key]?.ko) return false;
+      if (kind === "player" && players[key]?.ko && !key.includes(" ")) return false;
       if (kind === "club" && (clubDisplay(key).league || clubs[key])) return false;
       const row = cached.get(`${kind}:${key}`);
       if (!row) return true;
@@ -328,21 +340,49 @@ export function missingNames(deals, book, nowMs) {
   return [...out.values()];
 }
 
+/** 1군이 아닌 팀의 레이블 — 별칭 앞이나 법인 약어 뒤에 붙어 `detectClubs`가 1군으로 읽는 것("Jong Ajax" · "Villarreal CF B" · "Sevilla Atlético") */
+const RESERVE_LABEL = /^Jong\s|\s(?:B|C|II|III|U-?\d\d)$|\b(?:Mestalla|Next Gen|Futuro|Castilla|Reserves|Academy)\b|^Sevilla Atl[eé]tico$|^(?:FC )?Barcelona Atl[eè]tic$|^Bilbao Athletic$/u;
+/** 이름이 같은 다른 나라 구단의 레이블 — 도시를 괄호로 달거나("Liverpool F.C. (Montevideo)") 잉글랜드 구단 이름에 스페인어 법인명이 붙는다(우루과이 리버풀 · 아르헨티나 아스널) */
+const NAMESAKE_CLUB = /\([^)]*\p{L}[^)]*\)\s*$|^(?:Liverpool|Arsenal|Everton) F[uú]tbol Club|\bJets\b/u;
+
 /** 위키데이터 구단 레이블 → 구단 사전의 정규명(별칭이 하나로 풀리면), 아니면 레이블 그대로(사전 밖 구단 — LLM 경로와 같은 취급) */
 export function clubFromWikidataLabel(label) {
+  if (RESERVE_LABEL.test(label) || NAMESAKE_CLUB.test(label)) return label.trim();
   const hits = detectClubs(label);
   return hits.length === 1 ? hits[0] : label.trim();
 }
 
+/** 위키 항목이 말하는 그 선수의 지금 구단들(정규명) — 현 소속과, 임대 중이면 보유 구단 */
+const clubsNow = (club) => [club, club?.owner].filter((c) => c?.nameEn).map((c) => clubFromWikidataLabel(c.nameEn));
+
 /**
- * 선수의 현 소속 구단을 위키데이터(P54)에서 찾아 캐시에 쓴다 — 출발 구단 폴백의 원천(`derive-deals.mjs`).
+ * 같은 이름의 현역 선수가 여럿일 때 이 보도의 선수를 고른다 — 이름만으로 고르면 다른 사람의 소속이 출발 구단이 된다(풀럼의 조시 킹 딜에 같은 이름의
+ * 노르웨이 공격수가 붙었다). 순서대로, 하나로 좁혀지는 첫 단서를 따른다.
+ * 1. 지금 구단이 있는 선수가 하나다. 2. 보도가 말한 구단(사려는 쪽은 빼고)이 지금 구단인 선수가 하나다. 3. 5대 리그 구단의 선수가 하나다.
+ * 가려지지 않으면 `null`이다 — 틀린 소속을 적느니 비워 둔다.
+ * @param {{ id: string, clubs: string[] }[]} candidates
+ * @param {string[]} mentioned
+ */
+export function pickNamesake(candidates, mentioned = []) {
+  const active = candidates.filter((c) => c.clubs.length);
+  if (active.length <= 1) return active[0]?.id ?? (candidates.length === 1 ? candidates[0].id : null);
+  for (const hit of [(c) => mentioned.includes(c), (c) => Boolean(clubDisplay(c).league)]) {
+    const left = active.filter((x) => x.clubs.some(hit));
+    if (left.length === 1) return left[0].id;
+  }
+  return null;
+}
+
+/**
+ * 선수의 현 소속 구단을 위키백과 정보상자(없으면 위키데이터 P54 — `currentClubsOf`)에서 찾아 캐시에 쓴다 — 출발 구단 폴백의 원천(`derive-deals.mjs`).
  * `kind = 'player_club'`, key = 선수 키, name_en = 구단 정규 영문명, wikidata_id = 구단 항목. 찾지 못한 선수도 쓴다
  * (wikidata_id null · name_en은 선수 이름으로 자리를 채운다 — 매시 다시 찾지 않게, `CLUB_RECHECK_MS` 뒤 재확인).
- * 임대 중이면(`pickCurrentClub`의 `owner`) 보유 구단을 `kind = 'player_owner_club'`로 함께 쓰고, 아니면 그 행을 비운다(wikidata_id null) —
+ * 임대 중이면(`owner`) 보유 구단을 `kind = 'player_owner_club'`로 함께 쓰고, 아니면 그 행을 비운다(wikidata_id null) —
  * 임대가 끝난 선수의 옛 보유 구단이 남지 않게 현 소속과 **함께** 쓴다.
- * 사전 밖 구단은 구단 캐시 행(`kind = 'club'`)도 함께 써서 화면이 한국어로 그린다. 항목 id가 없는 선수(사람 사전만)는 먼저 찾는다.
+ * 사전 밖 구단은 구단 캐시 행(`kind = 'club'`)도 함께 써서 화면이 한국어로 그린다.
+ * ⚠ 저장된 항목 id가 있어도 **늘 이름으로 다시 찾는다** — 같은 이름의 다른 선수가 저장돼 있을 수 있다(`pickNamesake`). 고른 항목이 저장된 것과 다르면 선수 행도 고친다.
  * ⚠ 네트워크·HTTP 오류가 난 선수는 쓰지 않는다 — 다음 실행이 다시 찾는다.
- * @param {{ playerKey: string, player: string, wikidataId: string | null }[]} needs
+ * @param {{ playerKey: string, player: string, wikidataId: string | null, mentioned?: string[] }[]} needs `mentioned` = 그 딜의 보도가 말한 구단(사려는 쪽 제외)
  */
 export async function lookupCurrentClubs(supabase, needs, { fetchImpl = fetch, limit = CLUB_LOOKUP_MAX_PER_RUN, book } = {}) {
   const out = { tried: 0, found: 0, notFound: 0, failed: 0, warnings: [], written: [] };
@@ -354,30 +394,37 @@ export async function lookupCurrentClubs(supabase, needs, { fetchImpl = fetch, l
     out.failed += 1;
     out.warnings.push(`현 소속 조회 실패(${n.player}): ${e instanceof Error ? e.message : String(e)}`);
   };
-  // 항목 id가 없는 선수(사람 사전만)는 먼저 이름으로 찾는다 — 찾을 때 받은 선수 항목(claims)은 현 소속 조회가 다시 받지 않는다
-  const unresolved = batch.filter((n) => !n.wikidataId);
-  const found = unresolved.length ? await lookupKoMany(unresolved.map((n) => ({ name: n.player, kind: "player" })), fetchImpl) : { results: [], entities: {} };
-  const qidOf = new Map();
-  const failedNeeds = new Set();
-  unresolved.forEach((n, i) => {
-    const r = found.results[i];
-    if (r.ok) qidOf.set(n, r.value.wikidataId);
-    else {
-      failedNeeds.add(n);
-      failWith(n, r.error);
-    }
-  });
-  for (const n of batch) if (n.wikidataId) qidOf.set(n, n.wikidataId);
-  const clubs = await currentClubsOf([...new Set([...qidOf.values()].filter(Boolean))], fetchImpl, { known: found.entities });
-  for (const n of batch) {
-    if (failedNeeds.has(n)) continue;
-    const qid = qidOf.get(n);
-    const r = qid ? clubs.get(qid) : { ok: true, club: null };
-    if (!r.ok) {
-      failWith(n, r.error);
+  // 이름으로 찾은 선수 항목(claims)은 현 소속 조회가 다시 받지 않는다
+  const found = await lookupKoMany(batch.map((n) => ({ name: n.player, kind: "player" })), fetchImpl);
+  // 저장된 항목도 후보다 — 이름 검색에 걸리지 않는 표기(별칭으로 확인된 선수)가 있다
+  // 사람이 사전에 적은 항목이 있으면 그것 하나다 — 한 낱말 이름("Pedri")은 이름으로 찾을 수 없고, 동명이인은 사람이 정한 쪽이 맞다
+  const fixedId = (n) => book?.playerInfo?.(n.playerKey)?.wikidataId ?? null;
+  const idsOf = (n, i) => (fixedId(n) ? [fixedId(n)] : [...new Set([...(found.results[i].candidates ?? []), n.wikidataId].filter(Boolean))]);
+  const clubs = await currentClubsOf([...new Set(batch.flatMap(idsOf))], fetchImpl, { known: found.entities });
+  for (const [i, n] of batch.entries()) {
+    const ids = idsOf(n, i);
+    const err = (fixedId(n) ? null : found.results[i].error) ?? ids.map((id) => clubs.get(id)).find((r) => !r.ok)?.error;
+    if (err) {
+      failWith(n, err);
       continue;
     }
-    const club = r.club;
+    const row = book?.entry("player", n.playerKey);
+    const stored = row?.wikidata_id ?? null;
+    const picked = fixedId(n) ?? pickNamesake(ids.map((id) => ({ id, clubs: clubsNow(clubs.get(id).club) })), n.mentioned);
+    // 저장된 선수를 다른 사람으로 바꾸는 것은 보도가 말한 구단이 그 사람의 구단일 때만이다 — 이름만 같은 다른 선수의 소속이 출발이 된다
+    const proven = (id) => clubsNow(clubs.get(id).club).some((c) => (n.mentioned ?? []).includes(c));
+    // 가르지 못했으면 전에 찾아 둔 소속이 아직 맞는 후보를 그대로 쓴다
+    const kept = book?.entry("player_club", n.playerKey)?.wikidata_id;
+    const still = kept ? ids.filter((id) => clubs.get(id).club?.wikidataId === kept) : [];
+    const qid = !fixedId(n) && stored && picked !== stored && !(picked && proven(picked))
+      ? (picked === null ? (still.length === 1 ? still[0] : null) : ids.includes(stored) ? stored : picked)
+      : picked;
+    if (!qid && ids.length > 1) out.warnings.push(`같은 이름의 선수가 여럿이라 소속을 비워 둔다: ${n.player} (${ids.join(" · ")})`);
+    const club = qid ? clubs.get(qid).club : null;
+    if (qid && stored && stored !== qid) {
+      rows.push({ kind: "player", key: n.playerKey, name_en: row.name_en ?? clampCp(n.player, 120), name_ko: row.source === "llm" ? (row.name_ko ?? null) : koLabel(found.entities[qid]), wikidata_id: qid, source: row.source ?? "wikidata", checked_at: now }); // 위키데이터의 표기는 앞 사람의 것이다. 판정자의 표기는 보도 속 선수의 것이라 남긴다
+      out.warnings.push(`같은 이름의 다른 선수로 저장돼 있던 항목을 고쳤다: ${n.player} (${row.wikidata_id} → ${qid})`);
+    }
     // 사전 밖 구단은 구단 캐시 행도 쓴다(화면이 한국어로 그린다)
     const clubRow = (canonical, c) => {
       if (!isKnownClub(canonical) && !clubDisplay(canonical).league && !book?.entry("club", canonical)?.wikidata_id && !rows.some((x) => x.kind === "club" && x.key === canonical)) {
@@ -438,7 +485,9 @@ export async function lookupAndCache(supabase, names, { fetchImpl = fetch, limit
     const r = res.value;
     const prev = book?.entry(n.kind, n.key);
     const keepLlm = prev?.source === "llm" && prev.name_ko;
-    rows.push({ kind: n.kind, key: n.key, name_en: clampCp(n.name, 120), name_ko: keepLlm ? prev.name_ko : r.nameKo, wikidata_id: r.wikidataId, source: keepLlm ? "llm" : "wikidata", checked_at: new Date().toISOString() });
+    // 사람 사전의 선수는 사전 표기를 쓴다 — 레이블을 쓰면 사전 맞춤(`syncDictionaryNames`)이 다음 실행에 되고친다
+    const dictKo = n.kind === "player" ? (book?.playerInfo(n.key)?.ko ?? null) : null;
+    rows.push({ kind: n.kind, key: n.key, name_en: clampCp(n.name, 120), name_ko: dictKo ?? (keepLlm ? prev.name_ko : r.nameKo), wikidata_id: r.wikidataId, source: keepLlm ? "llm" : "wikidata", checked_at: new Date().toISOString() });
     out[r.nameKo ? "found" : "notFound"] += 1;
     if (r.wikidataId) out.verified += 1;
   });
@@ -493,8 +542,8 @@ export const replaceKoWord = (text, from, to) => swapName(text, from, to, [to], 
 
 /** 약어를 걷으면 다른 구단으로 읽히는 이름 — 파리 FC(파리 생제르맹) · 알아흘리 SC(알아흘리) · 로스앤젤레스 FC(LA 갤럭시) */
 const KEEP_FORM = "파리|알아흘리|로스앤젤레스";
-const SUFFIX_FORM = new RegExp(`(?<!${KEEP_FORM})(?<=[가-힣]) (?:A?FC|FF|KV|KSV|FR|EC|IF|JK)(?![A-Za-z])${JOSA}`, "gu");
-const PREFIX_FORM = new RegExp(`(?<![A-Za-z가-힣])(?<!(?:${KEEP_FORM}) )(?:[12]\\. ?FC|GNK|CR|SE|GD|US|BK|IFK|RSC|FC) (?=[가-힣])`, "gu");
+const SUFFIX_FORM = new RegExp(`(?<!${KEEP_FORM})(?<=[가-힣]) (?:A?FC|FF|KV|KSV|FR|EC|IF|JK)(?![A-Za-z]| (?:챔피언스|아시안))${JOSA}`, "gu");
+const PREFIX_FORM = new RegExp(`(?<![A-Za-z가-힣])(?<!(?:${KEEP_FORM}) )(?:[12]\\. ?FC|GNK|CR|SE|GD|US|BK|IFK|RSC|KAA|KVC|KRC|FC) (?=[가-힣])`, "gu");
 /**
  * 요약 문장 속 한국어 구단명에 붙은 법인 약어를 걷는다 — 모델은 <표기>의 정식명("클뤼프 브뤼허 KV"·"CR 플라멩구")을 그대로 적고, 같은
  * 구단이 보도마다 "셀틱"과 "셀틱 FC"로 갈린다. 걷은 뒤의 조사도 맞춘다("셀틱 FC가" → "셀틱이").
@@ -520,6 +569,7 @@ export function replacePhrases(text, source, pick) {
  * 표기 하나를 바꾼다 — 전체 이름과, 이름을 뗀 **성 부분**("판 데이크" → "반 다이크")을 함께. 요약은 성만 쓰는 일이 많다.
  * - 새 표기가 옛 표기를 품으면("홀란" → "홀란드", "마누 코네" → "에마누엘 마누 코네") 이미 새 표기인 자리를 다시 바꾸지 않는다.
  * - 받침이 달라지면 바로 뒤의 조사를 맞춘다 — 조사 뒤에 조사가 더 붙어도("홀란과의" → "홀란드와의").
+ * - 한 글자 성("쿤" → "퀸")은 옛 전체 이름이 그 글에 있을 때만, 낱말 경계에서 바꾼다(한 글자는 다른 말과 겹친다).
  * - 성 부분은 두 글자 이상만 바꾸고, 두 글자 이하면 낱말 경계에서만 바꾼다("네투어"의 "네투"는 이름이 아니다).
  */
 export function renameInSummary(text, from, to) {
@@ -527,7 +577,7 @@ export function renameInSummary(text, from, to) {
   const surname = (x) => (x.includes(" ") ? x.slice(x.indexOf(" ") + 1) : null);
   const a = surname(from);
   const b = surname(to);
-  if (a && b && [...a].length >= 2) out = swapName(out, a, b, [to, b], [...a].length <= 2);
+  if (a && b && ([...a].length >= 2 || text.includes(from))) out = swapName(out, a, b, [to, b], [...a].length <= 2);
   return out;
 }
 

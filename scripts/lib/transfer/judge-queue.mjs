@@ -48,16 +48,19 @@ export function retryDelayMs(attempts) {
  */
 export const hasRawVerdict = (r) => ("verdict_raw" in r ? r.verdict_raw != null : r.has_raw === true);
 
-export function judgeMode(r, key, nowMs, { rejudge = false, upgrade = false, stalePrompt = null, loanOnly = false, opinionOnly = false } = {}) {
+export function judgeMode(r, key, nowMs, { rejudge = false, upgrade = false, stalePrompt = null, loanOnly = false, opinionOnly = false, linkedOnly = false } = {}) {
   if (rejudge) return "full";
   const attempts = Number(r.verdict_attempts) || 0;
   if (isCarried(r) && attempts >= CARRIED_DAILY_ATTEMPTS) return carriedSlotDue(r, nowMs) ? "full" : null;
   if (r.verdict_player !== key || !r.verdict_at) return "full";
+  // 선별이 접은 행인데 재추출이 단계나 선수를 읽었다 — 판정자가 본 적이 없으므로 묻는다
+  if (r.verdict_prompt?.startsWith(SCREEN_PRINT_PREFIX) && !unread(r)) return "full";
   // `loanOnly`(`--rejudge-stale --loan-only`) — 지시문이 바뀐 행 중 **임대를 말하는 행만** 다시 묻는다(임대 필드를 더한 지시문 변경의
   // 비용을 임대 보도로 좁힌다. 나머지 낡은 판정은 형태가 없는 것(모른다)으로 읽혀 틀린 값이 되지 않는다)
   // `opinionOnly`(`--rejudge-stale --opinion-only`) — 그중 **사람의 말·의견을 근거로 루머라 판정한 행만** 다시 묻는다(말하는 주체를 묻는
   // 지시문 변경의 비용을 해설가·전 선수의 권유가 섞였을 수 있는 보도로 좁힌다 — 협상·합의·발표로 읽힌 판정은 실제 움직임이 있다)
-  if (stalePrompt && r.verdict_prompt !== stalePrompt && (!loanOnly || mentionsLoan(r)) && (!opinionOnly || mentionsOpinion(r))) return "full";
+  // `linkedOnly`(`--rejudge-stale --linked-only`) — 그중 **딜에 묶인 행만**(화면에 나가는 판정이다. 묶이지 않은 "이동 아님"까지 물으면 비용이 두 배다)
+  if (stalePrompt && r.verdict_prompt !== stalePrompt && (!linkedOnly || r.deal_id != null) && (!loanOnly || mentionsLoan(r)) && (!opinionOnly || mentionsOpinion(r))) return "full";
   const waited = nowMs - Date.parse(r.verdict_at) >= retryDelayMs(attempts);
   if (r.verdict == null) return waited ? "full" : null;
   if (upgrade && r.verdict === "move" && !hasRawVerdict(r) && (attempts === 0 || waited)) return "full";
@@ -95,6 +98,17 @@ function carriedSlotDue(r, nowMs) {
   return slot === (((Number(r.id) || 0) % 4) + 4) % 4;
 }
 
+/** 선별 모델(`judge-screen.mjs`) */
+export const SCREEN_MODEL = "claude-haiku-5-5";
+/** 선별이 접은 행의 `verdict_prompt` 앞말 — 파생이 읽는 컬럼만으로 그 행을 가려낸다 */
+export const SCREEN_PRINT_PREFIX = "screen:";
+/** 규칙이 단계도 선수도 못 읽은 행 */
+const unread = (r) => r.stage === "unknown" && !r.players?.length;
+/** 선별을 지나 판정자에게 갔지만 판정을 못 받은 행 — 선별은 실패하면 아무것도 쓰지 않으므로, 시각이나 횟수가 있으면 통과한 행이다 */
+export const passedScreen = (r) => r.verdict == null && (Boolean(r.verdict_at) || (Number(r.verdict_attempts) || 0) > 0);
+/** 싼 모델의 선별을 먼저 지날 행인가 — 아직 아무 판정도 시도하지 않은 것만이다. 통과한 행을 또 거르면 답이 달라져 진짜 보도가 사라진다 */
+const needsScreen = (r) => unread(r) && r.verdict == null && !passedScreen(r);
+
 /** 물을 때 함께 넘기는 그 행의 기존 판정(`judge.mjs`가 새 답이 실패하면 옛 판정을 지키는 데 쓴다) */
 const PREV_COLUMNS = [...VERDICT_VALUE_COLUMNS, "verdict_at", "verdict_attempts"];
 const prevVerdict = (r) => Object.fromEntries(PREV_COLUMNS.map((c) => [c, c === "verdict_attempts" ? Number(r[c]) || 0 : (r[c] ?? null)]));
@@ -122,7 +136,7 @@ export function judgeNeed(r, { playerKey, player, clubs, mode, tier }) {
   const floor = mode === "summary" || mode === "article" ? JUDGE_TIER.existing : layer;
   const priority = Math.max(layer, floor) * TIER_SPAN + (TIER_SPAN - t) - (carried ? CARRIED_LEAD : 0);
   return {
-    id: r.id, playerKey, player, body: r.body, clubs, source_id: r.source_id, external_id: r.external_id, url: r.url, summary_ko: r.summary_ko ?? null,
+    id: r.id, playerKey, player, screen: needsScreen(r), body: r.body, clubs, source_id: r.source_id, external_id: r.external_id, url: r.url, summary_ko: r.summary_ko ?? null,
     published_at: r.published_at ?? null, mode, prev: prevVerdict(r), priority,
   };
 }

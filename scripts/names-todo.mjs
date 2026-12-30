@@ -20,11 +20,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { connectFromEnv, flag, readAll } from "./lib/sync-db.mjs";
+import { citedKey } from "./lib/transfer/attribution.mjs";
 import { boardScopeStartMs, dealKey, deriveDeals, derivationStartMs, loadWindows, normalizePlayer } from "./lib/transfer/derive-deals.mjs";
 import { ROW_COLUMNS, storedDealSnapshot } from "./lib/transfer/deal-store.mjs";
 import { createNameBook, loadGlossary, loadNameCache, loadPlayerDictionary } from "./lib/transfer/names-ko.mjs";
 import { clubDisplay } from "./lib/transfer/club-display.mjs";
 import { canonicalClubName } from "./lib/transfer/clubs.mjs";
+import { subjectKey } from "./lib/transfer/player-key.mjs";
 
 const HANGUL = /[가-힣]/u;
 
@@ -41,18 +43,6 @@ export function levenshtein(a, b) {
     prev = cur;
   }
   return prev[y.length];
-}
-
-/**
- * 인용 매체 표기 → `reporters.json`의 `cited` 키.
- * ⚠ `src/entities/transfer/lib/reporter.ts`의 `citedKey`와 같아야 한다 — 파이프라인이 TS를 import할 수 없어 규칙을 옮겼다.
- *   테스트가 그 TS 함수를 읽어 같은 입력에 같은 값을 내는지 대조한다.
- */
-export function citedKey(outlet) {
-  return outlet
-    .toLowerCase()
-    .replace(/^the\s+/u, "")
-    .replace(/[^a-z0-9]/gu, "");
 }
 
 /** 인용 매체가 `cited`에 등재됐는가 — `reporter.ts`의 `citedOutletOf`와 같은 순서("A via B"면 앞 신문도 본다) */
@@ -365,7 +355,8 @@ export function buildTodo({ rows, cache, players, glossaryClubs, cited, boardDea
   const summariesByKey = new Map();
   for (const r of rows) {
     if (!r.verdict_player || !r.summary_ko) continue;
-    summariesByKey.set(r.verdict_player, [...(summariesByKey.get(r.verdict_player) ?? []), { id: r.id, summary: r.summary_ko, nameEn: r.verdict_player_name }]);
+    const subject = subjectKey(r.verdict_player, r.verdict_player_name, names); // 판정이 이름을 바로잡은 행의 요약은 읽은 선수의 것이다
+    summariesByKey.set(subject, [...(summariesByKey.get(subject) ?? []), { id: r.id, summary: r.summary_ko, nameEn: r.verdict_player_name }]);
   }
   const summarySplits = [];
   for (const [key, list] of summariesByKey) {

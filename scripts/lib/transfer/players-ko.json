@@ -1,7 +1,7 @@
 {
   "_comment": [
     "선수 표기 사전 — 키는 player-key.mjs의 normalizePlayer(추출된 영문명) 결과다(NFD → 결합문자 제거 → ø·æ·ß 같은 글자 옮기기 → 소문자 → 비영숫자 제거 → 공백 하나).",
-    "값: ko(한국어 표기, 필수) · position(≤20자, 'RW/LW' 형태) · birthYear(1950~2015) · nationality(ISO 3자리 대문자). 모르는 값은 적지 않는다.",
+    "값: ko(한국어 표기, 필수) · position(≤20자, 'RW/LW' 형태) · birthYear(1950~2015) · nationality(ISO 3자리 대문자) · wikidataId(위키데이터 항목 — 한 낱말 이름과 동명이인은 이름으로 찾을 수 없어, 적어야 현 소속과 옛 소속을 확인한다) · oneName({ name, club } — 매체가 이 선수를 한 낱말로만 부를 때 그 낱말과 소속 구단의 영문명. 같은 이름의 선수가 여럿이라 그 구단이 함께 나온 보도만 이 선수로 읽는다). 모르는 값은 적지 않는다.",
     "없는 선수는 화면이 영문명으로 그린다 — 파생이 실패하지 않고 경고로 찍는다(엠블럼·팀 표기와 같은 운영 모델).",
     "형식은 scripts/test-transfer-extract.mjs가 검사한다."
   ],
@@ -87,25 +87,29 @@
     "ko": "에스테방",
     "position": "RW",
     "birthYear": 2007,
-    "nationality": "BRA"
+    "nationality": "BRA",
+    "wikidataId": "Q115332579"
   },
   "estevao willian": {
     "ko": "에스테방 윌리앙",
     "position": "RW",
     "birthYear": 2007,
-    "nationality": "BRA"
+    "nationality": "BRA",
+    "wikidataId": "Q115332579"
   },
   "neto": {
     "ko": "네투",
     "position": "GK",
     "birthYear": 1989,
-    "nationality": "BRA"
+    "nationality": "BRA",
+    "wikidataId": "Q62657"
   },
   "endrick": {
     "ko": "엔드릭",
     "position": "ST",
     "birthYear": 2006,
-    "nationality": "BRA"
+    "nationality": "BRA",
+    "wikidataId": "Q110644260"
   },
   "gilberto mora": {
     "ko": "힐베르토 모라",
@@ -122,7 +126,8 @@
     "ko": "히샬리송",
     "position": "ST",
     "birthYear": 1997,
-    "nationality": "BRA"
+    "nationality": "BRA",
+    "wikidataId": "Q20806743"
   },
   "manu kone": {
     "ko": "마누 코네",
@@ -229,10 +234,12 @@
     "ko": "알레한드로 발데"
   },
   "patric": {
-    "ko": "파트릭"
+    "ko": "파트릭",
+    "wikidataId": "Q1914940"
   },
   "dodo": {
-    "ko": "도도"
+    "ko": "도도",
+    "wikidataId": "Q24084221"
   },
   "pavel sulc": {
     "ko": "파벨 슐츠"
@@ -338,6 +345,21 @@
     "ko": "바르토시 마주레크",
     "position": "AM",
     "nationality": "POL"
+  },
+  "nicolas kuhn": {
+    "ko": "니콜라스 퀸",
+    "position": "RW",
+    "birthYear": 2000,
+    "nationality": "GER",
+    "wikidataId": "Q50822050"
+  },
+  "andre luiz": {
+    "ko": "안드레 루이스",
+    "position": "DM",
+    "birthYear": 2006,
+    "nationality": "BRA",
+    "wikidataId": "Q136393833",
+    "oneName": { "name": "andre", "club": "Corinthians" }
   },
   "andrija bulatovic": {
     "ko": "안드리야 불라토비치",
@@ -532,19 +554,22 @@
     "ko": "가비",
     "position": "CM",
     "birthYear": 2004,
-    "nationality": "ESP"
+    "nationality": "ESP",
+    "wikidataId": "Q108111889"
   },
   "antony": {
     "ko": "안토니",
     "position": "RW",
     "birthYear": 2000,
-    "nationality": "BRA"
+    "nationality": "BRA",
+    "wikidataId": "Q59205608"
   },
   "joselu": {
     "ko": "호셀루",
     "position": "ST",
     "birthYear": 1990,
-    "nationality": "ESP"
+    "nationality": "ESP",
+    "wikidataId": "Q134729"
   },
   "ivan toney": {
     "ko": "아이반 토니",
@@ -593,5 +618,89 @@
     "position": "CB",
     "birthYear": 2004,
     "nationality": "ITA"
+  },
+  "raphinha": {
+    "ko": "하피냐",
+    "position": "RW/LW",
+    "birthYear": 1996,
+    "nationality": "BRA",
+    "wikidataId": "Q28861547"
+  },
+  "casemiro": {
+    "ko": "카세미루",
+    "position": "DM",
+    "birthYear": 1992,
+    "nationality": "BRA",
+    "wikidataId": "Q616664"
+  },
+  "pedri": {
+    "ko": "페드리",
+    "position": "CM",
+    "birthYear": 2002,
+    "nationality": "ESP",
+    "wikidataId": "Q66606355"
+  },
+  "rodrygo": {
+    "ko": "호드리구",
+    "position": "RW/LW",
+    "birthYear": 2001,
+    "nationality": "BRA",
+    "wikidataId": "Q42728914"
+  },
+  "joelinton": {
+    "ko": "조엘링톤",
+    "position": "CM",
+    "birthYear": 1996,
+    "nationality": "BRA",
+    "wikidataId": "Q20047360"
+  },
+  "savinho": {
+    "ko": "사비뉴",
+    "position": "RW/LW",
+    "birthYear": 2004,
+    "nationality": "BRA",
+    "wikidataId": "Q99485542"
+  },
+  "evanilson": {
+    "ko": "에바닐송",
+    "position": "ST",
+    "birthYear": 1999,
+    "nationality": "BRA",
+    "wikidataId": "Q69975567"
+  },
+  "alisson": {
+    "ko": "알리송",
+    "position": "GK",
+    "birthYear": 1992,
+    "nationality": "BRA",
+    "wikidataId": "Q18237361"
+  },
+  "amad": {
+    "ko": "아마드 디알로",
+    "position": "RW",
+    "birthYear": 2002,
+    "nationality": "CIV",
+    "wikidataId": "Q72603655"
+  },
+  "neymar": {
+    "ko": "네이마르",
+    "position": "LW/AM",
+    "birthYear": 1992,
+    "nationality": "BRA",
+    "wikidataId": "Q142794"
+  },
+  "rodri": {
+    "ko": "로드리",
+    "position": "DM",
+    "birthYear": 1996,
+    "nationality": "ESP",
+    "wikidataId": "Q20994118"
+  },
+  "wilfried singo": {
+    "ko": "윌프리드 싱고",
+    "position": "CB/RB",
+    "birthYear": 2000,
+    "nationality": "CIV",
+    "wikidataId": "Q78255759"
   }
 }

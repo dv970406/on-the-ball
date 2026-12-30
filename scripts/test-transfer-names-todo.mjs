@@ -6,7 +6,6 @@
 import { readFileSync } from "node:fs";
 import {
   buildTodo,
-  citedKey,
   findNameSpan,
   isCitedKnown,
   isContiguousPart,
@@ -18,6 +17,7 @@ import {
   summaryDivergence,
   suspiciousDictKeys,
 } from "./names-todo.mjs";
+import { citedKey } from "./lib/transfer/attribution.mjs";
 import { dealKey } from "./lib/transfer/derive-deals.mjs";
 
 let pass = 0;

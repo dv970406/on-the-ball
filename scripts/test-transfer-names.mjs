@@ -3,8 +3,10 @@
  *
  *   node scripts/test-transfer-names.mjs
  */
-import { CLUB_RECHECK_MS, RECHECK_MS, cacheLlmNames, clubFromWikidataLabel, createNameBook, formatNewNameLog, lookupAndCache, lookupCurrentClubs, missingNames, overlayNameRows, pickConsensusKo, renameInSummary, shortClubName, shortKoClubName, syncDictionaryNames } from "./lib/transfer/names-ko.mjs";
-import { currentClubsOf, koLabel, lookupKo, lookupKoMany, normalizeName, pickCurrentClub, pickEntity, toHits } from "./lib/transfer/wikidata.mjs";
+import { WIKIDATA_API, getWikiJson } from "./lib/transfer/wiki-api.mjs";
+import { CLUB_RECHECK_MS, RECHECK_MS, cacheLlmNames, clubFromWikidataLabel, createNameBook, formatNewNameLog, lookupAndCache, lookupCurrentClubs, missingNames, overlayNameRows, pickConsensusKo, pickNamesake, renameInSummary, shortClubName, shortKoClubName, syncDictionaryNames } from "./lib/transfer/names-ko.mjs";
+import { parseInfobox } from "./lib/transfer/wikipedia.mjs";
+import { currentClubsOf, koLabel, lookupKo, lookupKoMany, normalizeName, pickCurrentClub, pickEntity, pickNamedClub, toHits } from "./lib/transfer/wikidata.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -27,6 +29,8 @@ const ENT = {
 };
 const hit = (id, ...texts) => ({ id, texts });
 check("구단 — 검색 첫 결과가 도시여도 축구 클럽 항목을 고른다", eq(pickEntity([hit("Q1", "Watford"), hit("Q2", "Watford F.C.")], ENT, "club", "Watford"), { wikidataId: "Q2", nameKo: "왓퍼드 FC" }));
+check("구단 — 이름의 앞글자만 같은 다른 구단은 고르지 않는다(Al-Ahl ≠ Al Ahly)", eq(pickEntity([hit("Q2", "Al Ahly SC", "Al Ahly")], ENT, "club", "Al-Ahl"), { wikidataId: null, nameKo: null }));
+check("구단 — 별칭에 이름의 낱말이 모두 있으면 받는다(Wolves)", pickEntity([hit("Q2", "Wolverhampton Wanderers F.C.", "Wolves")], ENT, "club", "Wolves").wikidataId === "Q2");
 check("선수 — 직업이 축구 선수가 아닌 동명이인은 건너뛴다", eq(pickEntity([hit("Q6", "Federico Chiesa"), hit("Q3", "Federico Chiesa")], ENT, "player", "Federico Chiesa"), { wikidataId: "Q3", nameKo: "페데리코 키에사" }));
 check("한글이 없는 한국어 레이블은 없는 것으로 본다(영문 복사본)", eq(pickEntity([hit("Q4", "Federico Chiesa")], ENT, "player", "Federico Chiesa"), { wikidataId: "Q4", nameKo: null }));
 check("한국어 레이블이 없으면 항목만 남는다", eq(pickEntity([hit("Q5", "Federico Chiesa")], ENT, "player", "Federico Chiesa"), { wikidataId: "Q5", nameKo: null }));
@@ -146,14 +150,25 @@ check("선수 — 동명이인의 유명도가 비슷하면 비운다", eq(pickE
 
   // 현 소속 — 선수 항목과 소속팀 항목을 각각 한 번에. 이미 받은 선수 항목은 다시 받지 않는다
   const p54 = (id) => ({ mainsnak: { datavalue: { value: { id } } }, qualifiers: {} });
-  const PLAYERS = { Q10: { claims: { P54: [p54("Q2")] } }, Q11: { claims: { P54: [p54("Q2"), p54("Q1")] } } };
-  const TEAMS = { Q1: ENT.Q1, Q2: { ...ENT.Q2, labels: { ...ENT.Q2.labels, en: { value: "Watford F.C." } } } };
+  const PLAYERS = { Q10: { claims: { P54: [p54("Q2")] } }, Q11: { claims: { P54: [p54("Q2"), p54("Q1")] } }, Q13: { claims: { P54: [p54("Q2")] }, sitelinks: { enwiki: { title: "Moved Player" } } }, Q14: { claims: { P54: [p54("Q2")] }, sitelinks: { enwiki: { title: "Free Agent" } } }, Q15: { claims: { P54: [p54("Q2")] }, sitelinks: { enwiki: { title: "Broken Page" } } } };
+  const TEAMS = { Q1: ENT.Q1, Q2: { ...ENT.Q2, labels: { ...ENT.Q2.labels, en: { value: "Watford F.C." } } }, Q5: { labels: { en: { value: "S.S.C. Napoli" } }, claims: { P31: [claim("Q476028")] } } };
+  const box = (body) => `{{Infobox football biography\n${body}\n}}`;
+  const PAGES = { "Moved Player": box("| years1 = 2020–2024\n| clubs1 = [[Watford F.C.|Watford]]\n| years2 = 2024–\n| clubs2 = [[SSC Napoli|Napoli]]"), "Free Agent": box("| years1 = 2020–2026\n| clubs1 = [[Watford F.C.|Watford]]") };
   const asked = [];
   const clubFetch = async (url) => {
-    const q = new URL(url).searchParams;
+    const u = new URL(url);
+    const q = u.searchParams;
+    const json = (v) => ({ ok: true, json: async () => v });
+    if (u.host === "en.wikipedia.org") {
+      const titles = q.get("titles").split("|");
+      asked.push(`${q.get("prop")}:${titles.join("|")}`);
+      if (titles.includes("Broken Page")) return { ok: false, status: 503 };
+      if (q.get("prop") === "pageprops") return json({ query: { pages: titles.map((title) => ({ title, pageprops: { wikibase_item: "Q5" } })) } });
+      return json({ query: { pages: titles.map((title) => ({ title, revisions: [{ slots: { main: { content: PAGES[title] } } }] })) } });
+    }
     asked.push(q.get("ids"));
-    const src = q.get("props") === "claims" ? PLAYERS : TEAMS;
-    return { ok: true, json: async () => ({ entities: Object.fromEntries(q.get("ids").split("|").filter((id) => src[id]).map((id) => [id, src[id]])) }) };
+    const src = q.get("props").startsWith("claims") ? PLAYERS : TEAMS;
+    return json({ entities: Object.fromEntries(q.get("ids").split("|").filter((id) => src[id]).map((id) => [id, src[id]])) });
   };
   const clubs = await currentClubsOf(["Q10", "Q11", "Q12"], clubFetch, { known: { Q12: { claims: {} } } });
   check(
@@ -161,6 +176,14 @@ check("선수 — 동명이인의 유명도가 비슷하면 비운다", eq(pickE
     eq(asked, ["Q10|Q11", "Q2|Q1"]) && clubs.get("Q10").club?.wikidataId === "Q2" && clubs.get("Q11").club?.wikidataId === "Q2" && clubs.get("Q12").ok && clubs.get("Q12").club === null,
     JSON.stringify([asked, [...clubs]]),
   );
+  asked.length = 0;
+  const moved = await currentClubsOf(["Q13", "Q14"], clubFetch);
+  check(
+    "현 소속 — 정보상자가 위키데이터의 소속 기록(옮긴 뒤에도 열려 있는 옛 구단)을 이기고, 열린 칸이 없으면 소속이 없는 것이다",
+    moved.get("Q13").club?.nameEn === "S.S.C. Napoli" && eq(moved.get("Q13").former, ["Watford F.C."]) && moved.get("Q13").since === 2024 && moved.get("Q14").ok && moved.get("Q14").club === null,
+    JSON.stringify([...moved]),
+  );
+  check("현 소속 — 정보상자를 받지 못한 선수는 실패다(옛 소속이 든 소속 기록으로 넘어가지 않는다)", (await currentClubsOf(["Q15"], clubFetch)).get("Q15").ok === false);
 }
 check("normalizeName — 악센트·대소문자·기호를 접는다", normalizeName("João  Pedro-") === normalizeName("joao pedro"));
 check("normalizeName — NFD로 분해되지 않는 글자도 접는다(보도 Hojbjerg · 후보 표기 Højbjerg)", normalizeName("Pierre-Emile Højbjerg") === normalizeName("Pierre-Emile Hojbjerg"));
@@ -248,6 +271,24 @@ check("현 소속 — 임대 중이면 시작이 더 늦은 임대 구단", pick
 check("현 소속 — 값 없는 종료일(somevalue)도 끝난 소속이다", pickCurrentClub({ claims: { P54: [p54("Q11", { start: "+2023-08-12T00:00:00Z", end: null })] } }, TEAMS) === null);
 check("현 소속 — 종료일 없는 클럽이 하나도 없으면 null(지어내지 않는다)", pickCurrentClub({ claims: { P54: [p54("Q10", { end: "+2023-08-12T00:00:00Z" })] } }, TEAMS) === null && pickCurrentClub({ claims: {} }, TEAMS) === null);
 check("현 소속 — 우선 순위(preferred)가 시작일보다 먼저다", pickCurrentClub({ claims: { P54: [p54("Q11", { start: "+2020-01-01T00:00:00Z", rank: "preferred" }), p54("Q13", { start: "+2026-01-10T00:00:00Z" })] } }, TEAMS)?.wikidataId === "Q11");
+{
+  const page = (body) => `{{short description|Footballer}}\n{{Infobox football biography\n| name = X\n${body}\n}}`;
+  const loaned = parseInfobox(page("| youth_years1 = 2015–\n| youth_clubs1 = [[Old Academy]]\n| years1 = 2023–\n| clubs1 = [[Chelsea F.C.|Chelsea]]<ref>[[Daily Mail]]</ref>\n| years2 = 2025–2026\n| clubs2 = → [[Arsenal F.C.|Arsenal]] (loan)\n| years3 = 2026–\n| clubs3 = → [[Aston Villa F.C.|Aston Villa]] (loan)\n| nationalyears1 = 2024–\n| nationalteam1 = [[Argentina national football team|Argentina]]"));
+  check("정보상자 — 임대 중이면 임대 구단과 보유 구단을 가르고, 끝난 임대는 옛 소속이다(유스·국가대표 칸은 보지 않는다)", eq(loaned, { current: "Aston Villa F.C.", owner: "Chelsea F.C.", since: 2026, former: ["Arsenal F.C."], open: ["Chelsea F.C.", "Aston Villa F.C."], borrowed: [{ page: "Arsenal F.C.", end: 2026 }] }), JSON.stringify(loaned));
+  check("정보상자 — 한 줄에 여러 칸을 적은 문서와 `present`·`&ndash;`도 읽는다", eq(parseInfobox(page("| years1 = 2012–2019 | clubs1 = [[Real Sociedad|Sociedad]] | caps1 = 3\n| years2 = 2019&ndash; | clubs2 = [[Atlético Madrid]]")), { current: "Atlético Madrid", owner: null, since: 2019, former: ["Real Sociedad"], open: ["Atlético Madrid"], borrowed: [] }) && parseInfobox(page("| years1 = 2021–present\n| clubs1 = [[SSC Napoli]]"))?.current === "SSC Napoli");
+  {
+    const box = (...cells) => { const b = parseInfobox(page(cells.map(([y, c], i) => `| years${i + 1} = ${y}\n| clubs${i + 1} = ${c}`).join("\n")), 2026); return [b?.current ?? null, b?.owner ?? null].join(); };
+    const ARS = "[[Arsenal F.C.|Arsenal]]", WH = "[[West Ham United F.C.|West Ham]]", STR = "→ [[RC Strasbourg Alsace|Strasbourg]] (loan)";
+    check("정보상자 — ⚠ 닫힌 연도 뒤의 각주를 '끝나지 않았다'로 읽지 않는다", box(["2015–2019{{efn|a note {{cite web|x}}}}", WH], ["2019–2026", ARS]) === "," && box(["2017–2018{{efn|x}}", `→ ${WH} (loan)`], ["2023–", ARS]) === "Arsenal F.C.,");
+    check("정보상자 — ⚠ 아직 시작하지 않은 이적은 지금 소속이 아니다", box(["2020–", "[[Chelsea F.C.]]"], ["2027–", "[[Real Madrid CF]]"]) === "Chelsea F.C.,");
+    check("정보상자 — ⚠ 닫는 것을 잊은 임대 뒤에 새 구단이 열려 있으면 새 구단이다", box(["2025–", STR], ["2026–", ARS]) === "Arsenal F.C.,");
+    check("정보상자 — ⚠ 2군 칸이 함께 열려 있어도 소속은 1군이다", box(["2026–", "[[FC Bayern Munich|Bayern]]"], ["2026–", "[[FC Bayern Munich II|Bayern II]]"]) === "FC Bayern Munich,");
+    check("정보상자 — 줄표·빈칸의 여러 표기와 감싸는 틀을 읽는다", ["2023–&nbsp;", "2023&#8211;", "2023−", "2023{{ndash}}", "{{nowrap|2023–}}"].every((y) => box([y, ARS]) === "Arsenal F.C.,") && box(["2020–", ARS], ["2026–", "{{nowrap|→ {{flagicon|FRA}} [[RC Strasbourg Alsace|Strasbourg]] (loan)}}"]) === "RC Strasbourg Alsace,Arsenal F.C.");
+    check("정보상자 — 링크 없이 적은 무소속은 구단이 아니다", box(["2020–2026", ARS], ["2026–", "Free agent"]) === ",");
+    check("구단 레이블 — ⚠ 2군·다른 나라의 동명 구단은 1군이 아니다", ["Jong Ajax", "Juventus Next Gen", "Milan Futuro", "Villarreal CF B", "Valencia CF Mestalla", "Sevilla Atlético", "Liverpool Fútbol Club", "Liverpool F.C. (Montevideo)", "Al Ahli SC (Doha)", "Estudiantes de Mérida"].every((l) => clubFromWikidataLabel(l) === l) && clubFromWikidataLabel("Arsenal F.C.") === "Arsenal" && clubFromWikidataLabel("Willem II") === "Willem II" && clubFromWikidataLabel("Estudiantes de La Plata") === "Estudiantes");
+  }
+  check("정보상자 — 열린 칸이 없으면 소속이 없고, 축구 정보상자나 경력 칸이 없으면 모른다(null)", parseInfobox(page("| years1 = 2020–2026\n| clubs1 = [[Watford F.C.]]"))?.current === null && parseInfobox(page("| youth_years1 = 2020–\n| youth_clubs1 = [[Watford F.C.]]")) === null && parseInfobox("{{Infobox politician}}") === null);
+}
 check("정규명 — 위키데이터 레이블이 구단 사전 별칭으로 풀리면 정규명, 아니면 레이블 그대로", clubFromWikidataLabel("FC Bayern Munich") === "Bayern Munich" && clubFromWikidataLabel("Kolkheti 1913") === "Kolkheti 1913");
 const clubBook = createNameBook({ cache: [
   { kind: "player_club", key: "harry kane", name_en: "Bayern Munich", name_ko: null, wikidata_id: "Q11", checked_at: new Date(NOW - 86_400_000).toISOString() },
@@ -339,15 +380,15 @@ check("사전 — 현 소속은 찾았는데 보유 구단 행이 없으면(그 
   const f = async (url) => {
     const q = new URL(url).searchParams;
     seen.push(`${q.get("action")}:${q.get("ids") ?? q.get("search")}`);
-    if (q.get("action") === "wbsearchentities") return { ok: true, json: async () => ({ search: [{ id: "Q20", label: "Amu Gae" }] }) };
+    if (q.get("action") === "wbsearchentities") return { ok: true, json: async () => ({ search: q.get("search") === "Amu Gae" ? [{ id: "Q20", label: "Amu Gae" }] : [] }) };
     return { ok: true, json: async () => ({ entities: Object.fromEntries(q.get("ids").split("|").filter((id) => E[id]).map((id) => [id, E[id]])) }) };
   };
   const upserts = [];
   const db = { from: () => ({ upsert: async (rows) => { upserts.push(...rows); return { error: null }; } }) };
   const r = await lookupCurrentClubs(db, [{ playerKey: "amu gae", player: "Amu Gae", wikidataId: null }, { playerKey: "dul gae", player: "Dul Gae", wikidataId: "Q21" }], { fetchImpl: f });
   check(
-    "현 소속 캐시 — 검색 1 · 선수 항목 1(Q21만) · 소속팀 1, 구단 행은 한 번",
-    eq(seen, ["wbsearchentities:Amu Gae", "wbgetentities:Q20", "wbgetentities:Q21", "wbgetentities:Q30"]) && r.found === 2 && upserts.filter((x) => x.kind === "club").length === 1 && eq(r.written, upserts),
+    "현 소속 캐시 — 이름은 저장된 항목이 있어도 찾는다(같은 이름의 다른 선수 확인) · 선수 항목은 한 번씩 · 구단 행은 한 번",
+    eq(seen, ["wbsearchentities:Amu Gae", "wbsearchentities:Dul Gae", "wbgetentities:Q20", "wbgetentities:Q21", "wbgetentities:Q30"]) && r.found === 2 && upserts.filter((x) => x.kind === "club").length === 1 && eq(r.written, upserts),
     JSON.stringify([seen, upserts, r]),
   );
   check("현 소속 캐시 — 임대 중이 아닌 선수는 보유 구단 행을 비운다(옛 보유 구단이 남지 않게)", upserts.filter((x) => x.kind === "player_owner_club").length === 2 && upserts.filter((x) => x.kind === "player_owner_club").every((x) => x.wikidata_id === null), JSON.stringify(upserts));
@@ -363,6 +404,7 @@ check("사전 — 현 소속은 찾았는데 보유 구단 행이 없으면(그 
   };
   const f = async (url) => {
     const q = new URL(url).searchParams;
+    if (q.get("action") === "wbsearchentities") return { ok: true, json: async () => ({ search: [] }) };
     return { ok: true, json: async () => ({ entities: Object.fromEntries(q.get("ids").split("|").filter((id) => E[id]).map((id) => [id, E[id]])) }) };
   };
   const upserts = [];
@@ -373,6 +415,80 @@ check("사전 — 현 소속은 찾았는데 보유 구단 행이 없으면(그 
   check("현 소속 캐시 — 임대 중이면 현 소속은 임대 구단, 보유 구단을 함께 쓴다(가르나초)", club?.name_en === "Aston Villa" && owner?.name_en === "Chelsea" && owner?.wikidata_id === "Q9616", JSON.stringify(upserts));
   const book = createNameBook({ cache: upserts });
   check("이름 사전 — 보유 구단은 ownerClub, 현 소속은 currentClub", book.ownerClub("alejandro garnacho") === "Chelsea" && book.currentClub("alejandro garnacho") === "Aston Villa");
+}
+
+// ── 같은 이름의 다른 사람·다른 구단 ─────────────────────────────────────────
+{
+  const c = (id, ...clubs) => ({ id, clubs });
+  check("동명이인 — 지금 구단이 있는 후보가 하나면 그 사람이다(은퇴 선수를 고르지 않는다)", pickNamesake([c("Q1"), c("Q2", "Wrexham")]) === "Q2");
+  check("동명이인 — 보도가 말한 구단에서 뛰는 사람이다", pickNamesake([c("Q1", "Wrexham"), c("Q2", "Brighton")], ["Wrexham"]) === "Q1");
+  check("동명이인 — 보도에 단서가 없으면 5대 리그 구단에서 뛰는 사람이다", pickNamesake([c("Q1", "Kolkheti 1913"), c("Q2", "Brighton")]) === "Q2");
+  check("동명이인 — 그래도 둘이면 고르지 않는다(틀린 소속보다 빈 소속)", pickNamesake([c("Q1", "Fulham"), c("Q2", "Brighton")]) === null && pickNamesake([c("Q1"), c("Q2")]) === null);
+  check("동명이인 — 후보가 하나뿐이면 소속이 없어도 그 사람이다", pickNamesake([c("Q1")]) === "Q1");
+
+  // 저장된 항목이 은퇴한 동명이인이면 지금 뛰는 선수의 항목으로 고친다
+  const claim = (id) => ({ mainsnak: { datavalue: { value: { id } } } });
+  const E = {
+    Q50: { labels: { en: { value: "Josh King" } }, claims: { P106: [claim("Q937857")] } },
+    Q51: { labels: { en: { value: "Josh King" } }, claims: { P106: [claim("Q937857")], P54: [{ mainsnak: { datavalue: { value: { id: "Q18708" } } }, qualifiers: {} }] } },
+    Q18708: { labels: { en: { value: "Fulham F.C." } }, claims: { P31: [claim("Q476028")] } },
+  };
+  const f = async (url) => {
+    const q = new URL(url).searchParams;
+    if (q.get("action") === "wbsearchentities") return { ok: true, json: async () => ({ search: [{ id: "Q50", label: "Josh King" }, { id: "Q51", label: "Josh King" }] }) };
+    return { ok: true, json: async () => ({ entities: Object.fromEntries((q.get("ids") ?? "").split("|").filter((id) => E[id]).map((id) => [id, E[id]])) }) };
+  };
+  const upserts = [];
+  const db = { from: () => ({ upsert: async (rows) => { upserts.push(...rows); return { error: null }; } }) };
+  const book = createNameBook({ cache: [{ kind: "player", key: "josh king", name_en: "Josh King", name_ko: "조시 킹", wikidata_id: "Q50", source: "llm" }] });
+  const r = await lookupCurrentClubs(db, [{ playerKey: "josh king", player: "Josh King", wikidataId: "Q50", mentioned: ["Fulham"] }], { fetchImpl: f, book });
+  const player = upserts.find((x) => x.kind === "player");
+  // 사람 사전이 항목을 정해 두면 이름 검색(동명이인 둘)과 무관하게 그 항목이다 — 한 낱말 이름은 검색으로 찾을 수 없다
+  for (const [playerKey, name] of [["josh king", "Josh King"], ["pedri", "Pedri"]]) {
+    const rows = [];
+    const fixed = createNameBook({ players: { [playerKey]: { ko: "표기", wikidataId: "Q51" } }, cache: [] });
+    await lookupCurrentClubs({ from: () => ({ upsert: async (x) => { rows.push(...x); return { error: null }; } }) }, [{ playerKey, player: name, wikidataId: null, mentioned: ["Wrexham"] }], { fetchImpl: f, book: fixed });
+    check(`현 소속 — 사전이 정한 항목으로 찾는다(${name})`, rows.find((x) => x.kind === "player_club")?.name_en === "Fulham" && fixed.playerId(playerKey) === "Q51", JSON.stringify(rows));
+  }
+  {
+    // 저장된 선수(유망주 — 문서에 성인 경력이 없다)와 다른 구단의 동명이인 — 보도가 말한 구단이 그 사람의 구단이 아니면 바꾸지 않는다
+    const rows = [];
+    const save = { from: () => ({ upsert: async (x) => { rows.push(...x); return { error: null }; } }) };
+    await lookupCurrentClubs(save, [{ playerKey: "josh king", player: "Josh King", wikidataId: "Q50", mentioned: ["Arsenal"] }], { fetchImpl: f, book });
+    check("동명이인 — ⚠ 보도의 구단과 맞지 않으면 저장된 선수를 다른 사람으로 바꾸지 않는다", !rows.some((x) => x.kind === "player") && rows.find((x) => x.kind === "player_club")?.wikidata_id === null, JSON.stringify(rows));
+    rows.length = 0;
+    const byLabel = createNameBook({ cache: [{ kind: "player", key: "josh king", name_en: "Josh King", name_ko: "앞사람 표기", wikidata_id: "Q50", source: "wikidata" }] });
+    await lookupCurrentClubs(save, [{ playerKey: "josh king", player: "Josh King", wikidataId: "Q50", mentioned: ["Fulham"] }], { fetchImpl: f, book: byLabel });
+    check("동명이인 — ⚠ 사람을 바꾸면 앞사람의 위키데이터 표기를 물려받지 않는다", rows.find((x) => x.kind === "player")?.wikidata_id === "Q51" && rows.find((x) => x.kind === "player").name_ko === null, JSON.stringify(rows));
+    // 오류가 200으로 와도 "없다"로 읽지 않는다
+    rows.length = 0;
+    const limited = async (url) => (new URL(url).searchParams.get("action") === "wbgetentities" ? { ok: true, json: async () => ({ error: { code: "ratelimited" } }) } : f(url));
+    const denied = await lookupCurrentClubs(save, [{ playerKey: "josh king", player: "Josh King", wikidataId: "Q50", mentioned: ["Fulham"] }], { fetchImpl: limited, book });
+    check("현 소속 — ⚠ 200으로 온 오류 응답은 실패다(저장된 소속을 지우지 않는다)", denied.failed === 1 && rows.length === 0, JSON.stringify([denied, rows]));
+    // 지워진 항목 하나가 묶음을 막지 않는다
+    const gone = async (url) => { const q = new URL(url).searchParams; return q.get("action") === "wbgetentities" && q.get("ids").split("|").includes("Q404") ? { ok: true, json: async () => ({ error: { code: "no-such-entity", id: "Q404" } }) } : f(url); };
+    const both = await currentClubsOf(["Q51", "Q404"], gone);
+    check("현 소속 — 지워진 항목이 섞여도 나머지는 찾는다", both.get("Q51").club?.nameEn === "Fulham F.C." && both.get("Q404").club === null, JSON.stringify([...both]));
+  }
+  check("동명이인 — 다른 사람으로 저장된 항목을 고치고 표기는 지킨다", player?.wikidata_id === "Q51" && player.name_ko === "조시 킹" && player.source === "llm" && upserts.find((x) => x.kind === "player_club")?.name_en === "Fulham" && r.warnings.some((w) => w.includes("고쳤다")), JSON.stringify([upserts, r.warnings]));
+}
+{
+  const club = (en, links, extra = {}) => ({ labels: { en: { value: en } }, claims: { P31: [{ mainsnak: { datavalue: { value: { id: "Q476028" } } } }] }, sitelinks: Object.fromEntries(Array.from({ length: links }, (_, i) => [`x${i}wiki`, { title: en }])), ...extra });
+  const E = { Q1: club("Red Bull Bragantino", 40, { aliases: { en: [{ value: "Braga" }] } }), Q2: club("S.C. Braga", 60), Q3: club("S.C. Braga (women)", 9), Q4: club("Granada CF", 50), Q5: club("Granada Atlético", 3), Q6: club("Rovers F.C.", 12), Q7: club("Rovers A.F.C.", 10) };
+  check("구단 이름 대조 — 별칭만 같은 구단은 고르지 않는다(Braga ≠ Red Bull Bragantino)", pickNamedClub("Braga", ["Q1"], E) === null && pickNamedClub("Braga", ["Q1", "Q2", "Q3"], E) === "Q2");
+  check("구단 이름 대조 — 여럿이면 압도적으로 알려진 쪽, 아니면 고르지 않는다", pickNamedClub("Granada", ["Q5", "Q4"], E) === "Q4" && pickNamedClub("Rovers", ["Q6", "Q7"], E) === null);
+}
+{
+  // 잠깐 막혔다는 응답(429)은 서버가 말한 만큼 기다렸다 한 번 더 받는다
+  const seq = (...steps) => { let i = 0; const f = async () => { const s = steps[Math.min(i, steps.length - 1)]; i += 1; return { ok: s.status === 200, status: s.status, headers: new Headers(s.after ? { "retry-after": s.after } : {}), json: async () => ({ ok: 1 }) }; }; f.count = () => i; return f; };
+  const waits = [];
+  const sleep = async (ms) => { waits.push(ms); };
+  const a = seq({ status: 429, after: "3" }, { status: 200 });
+  check("위키 요청 한도 — 기다렸다 한 번 더 받는다", (await getWikiJson(WIKIDATA_API, {}, a, undefined, sleep)).ok === 1 && a.count() === 2 && eq(waits, [3000]));
+  const b = seq({ status: 429, after: "600" }, { status: 200 });
+  const c = seq({ status: 429, after: "1" });
+  const fails = async (f) => { try { await getWikiJson(WIKIDATA_API, {}, f, undefined, sleep); return false; } catch (e) { return /429/u.test(e.message); } };
+  check("위키 요청 한도 — 오래 기다리라면 다음 실행으로 넘기고, 두 번은 기다리지 않는다", (await fails(b)) && b.count() === 1 && (await fails(c)) && c.count() === 2);
 }
 
 console.log(`\n이름 사전 ${pass}/${pass + fail} 통과`);

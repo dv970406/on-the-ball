@@ -7,6 +7,8 @@
  *   node scripts/bench-transfer-judge.mjs --run --fill --config s5-adaptive --reps 3 --out …  # 반복 파일에서 판정을 못 받은 항목만 다시 묻는다
  *   node scripts/bench-transfer-judge.mjs --compare <디렉터리|파일 ...> [--reparse] [--detail] [--by-config] [--common]
  *   --fixture <묶음.json>: 고정 묶음 대신 다른 묶음(같은 모양 `{ items: [{ id, player }] }`)을 묻는다. 계획·--run·--fill에 같은 값을 준다
+ *   --batch: 운영과 같이 배치(반값)로 묻는다 — 답이 오지 않은 항목만 하나씩 묻는다
+ *   --concurrency <수>: 하나씩 물을 때 동시에 나가는 호출 수(기본 10)
  *   --budget <달러>: 이 실행의 비용 상한 — 나가 있는 호출을 최악값(출력 상한)으로 잡아 두고, 상한을 넘을 호출은 보내지 않는다(빠진 항목은 --fill로)
  *
  * - `--run`이 없으면 API를 부르지 않는다. 반복마다 `<out>/<설정>-r<n>.json` = `{ config, rep, model, out: [저장값], usage }`를 쓴다
@@ -41,7 +43,10 @@ const ARTICLE_SEEDS = [`${DIR}/qa-1001/after/articles.json`, `${DIR}/articles.js
 /** 단가(USD / 백만 토큰) — 생각 토큰은 출력에 포함된다 */
 const PRICES = {
   "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  // 프롬프트 100K 토큰 이하의 단가 — 판정 요청은 그 안이다
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 const DEFAULT_MODEL = "claude-sonnet-5";
 /** 계획 모드의 출력 토큰 가정 — 생각이 꺼진 판정은 qa-1001 기준선(호출당 약 200), 켜진 판정은 생각 몫을 더한 가정치 */
@@ -54,6 +59,12 @@ const opt = (name, fallback = null) => flagValue(argv, name.slice(2)) ?? fallbac
 const BUDGET = argv.includes("--budget") ? Number(opt("--budget")) : Infinity;
 if (argv.includes("--budget") && !(BUDGET > 0 && Number.isFinite(BUDGET))) {
   console.error("--budget 뒤에는 0보다 큰 달러 숫자가 필요합니다(예: --budget 1)");
+  process.exit(1);
+}
+/** 동시 호출 수 — 운영값(`JUDGE_CONCURRENCY`)과 달리 측정을 빨리 끝내려고 넉넉히 둔다. 결과(항목별 판정)에는 영향이 없다 */
+const CONCURRENCY = Number(opt("--concurrency", "10"));
+if (!Number.isInteger(CONCURRENCY) || CONCURRENCY < 1) {
+  console.error("--concurrency는 1 이상의 정수");
   process.exit(1);
 }
 const readJson = (file, fallback) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : fallback);
@@ -73,6 +84,13 @@ function budgeted(api, config, budget) {
   let spent = 0;
   let reserved = 0;
   const worst = (request) => (JSON.stringify(request).length / 3 * price.input + (config.maxTokens ?? 4_000) * price.output) / 1e6;
+  // 배치는 보낸 뒤에 막을 수 없다 — 보내기 전에 어림값(출력은 보통 크기)으로 견준다
+  const createBatch = async (body, ...rest) => {
+    const guess = body.requests.reduce((sum, r) => sum + (JSON.stringify(r.params.messages).length / 3 * price.input + ASSUMED_OUTPUT.thinking * price.output) / 1e6 / 2, 0);
+    if (spent + reserved + guess > budget) throw new Error(`bench budget: 배치 어림 $${guess.toFixed(2)}이 남은 상한을 넘는다`);
+    spent += guess;
+    return api.messages.batches.create(body, ...rest);
+  };
   const create = async (request, ...rest) => {
     const hold = worst(request);
     if (spent + reserved + hold > budget) {
@@ -88,7 +106,8 @@ function budgeted(api, config, budget) {
       reserved -= hold;
     }
   };
-  return { messages: { create } };
+  const { batches } = api.messages;
+  return { messages: { create, batches: { create: createBatch, retrieve: (id) => batches.retrieve(id), cancel: (id) => batches.cancel(id), results: (id) => batches.results(id) } } };
 }
 
 // ── 입력 ──────────────────────────────────────────────────────────────
@@ -231,14 +250,16 @@ async function plan() {
       continue;
     }
     if (prior) console.log(`  반복 ${rep}: 빠진 항목 ${todo.length}건만 묻는다`);
-    const v = await runJudgements(createFakeDb(), todo, { client, names: names(), config, system, limit: todo.length, fetchImpl, lookup: lookups.lookup, nowMs, log: console });
+    const v = await runJudgements(createFakeDb(), todo, { client, names: names(), config, system, limit: todo.length, fetchImpl, lookup: lookups.lookup, nowMs, log: console, concurrency: CONCURRENCY, timeBudgetMs: Infinity, batch: flag("--batch") });
     lookups.save();
     // 판정이 난 행만 남긴다 — 일시 실패로 이월된 행(연속 실패 수만 있다)은 판정이 아니다. 다음 --fill이 다시 묻는다
     const judgedRows = v.updates.filter((u) => "verdict_at" in u);
     const add = { calls: v.move + v.notMove + v.invalid, input: v.inputTokens, output: v.outputTokens, cacheRead: v.cacheReadTokens, cacheWrite: v.cacheWriteTokens };
     const before = prior?.usage ?? { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     const usage = Object.fromEntries(Object.keys(add).map((k) => [k, (before[k] ?? 0) + add[k]]));
-    usage.price = priceOf(config.model, usage);
+    // 배치로 받은 답은 반값이다 — 토큰이 어느 쪽이었는지는 나누어 세지 않으므로 건수 비율로 나눈다
+    usage.batched = (before.batched ?? 0) + v.batched;
+    usage.price = priceOf(config.model, usage) * (1 - usage.batched / (2 * Math.max(1, usage.calls)));
     const st = prior?.stats ?? { move: 0, notMove: 0, invalid: 0, failed: 0 };
     const stats = { move: st.move + v.move, notMove: st.notMove + v.notMove, invalid: st.invalid + v.invalid, failed: v.failed };
     const out = [...(prior?.out ?? []), ...judgedRows];

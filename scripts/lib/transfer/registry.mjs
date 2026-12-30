@@ -148,7 +148,9 @@ export const SOURCES = [
     kind: "bluesky",
     tier: 1,
     defaultAttribution: "verified_author",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): 저장 109건 중 이적 판정에 쓰인 글이 0건이다. 지난 1월·여름 창에도 이적 글이 거의 없었다.
+    //   저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     config: { handle: "jackpittbrooke.bsky.social" },
     verification: { issuerHandle: "theathletic.com", checkedAt: "2026-09-25" },
     measured: { note: "토트넘. 14일 16건." },
@@ -203,7 +205,9 @@ export const SOURCES = [
     kind: "bluesky",
     tier: 2,
     defaultAttribution: "verified_author",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): 저장 234건 중 이적 판정에 쓰인 글이 0건이다. 지난 1월·여름 창에도 이적 글이 거의 없었다.
+    //   저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     config: { handle: "jamesbenge.bsky.social" },
     verification: { issuerHandle: null, method: "byline-links", checkedAt: "2026-09-25" },
     measured: { note: "전국(아스널 비중). 14일 20건. 소개 CBS + 링크한 CBS 기사 기자란 본인." },
@@ -214,7 +218,9 @@ export const SOURCES = [
     kind: "bluesky",
     tier: 2,
     defaultAttribution: "verified_author",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): 저장 19건 중 이적 판정에 쓰인 글이 1건이다. 지난 1월·여름 창에도 이적 글이 거의 없었다.
+    //   저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     config: { handle: "andymitten.bsky.social" },
     verification: { issuerHandle: "theathletic.com", checkedAt: "2026-09-25" },
     measured: { note: "맨유. 14일 2건 — 게시가 드문 보조 소스." },
@@ -225,7 +231,9 @@ export const SOURCES = [
     kind: "bluesky",
     tier: 2,
     defaultAttribution: "verified_author",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): 저장 53건 중 이적 판정에 쓰인 글이 0건이다. 지난 1월·여름 창에도 이적 글이 거의 없었다.
+    //   저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     config: { handle: "guillem-balague.bsky.social" },
     verification: { issuerHandle: null, method: "profile-review", checkedAt: "2026-09-25" },
     measured: { note: "라리가. 14일 6건, 이적 속보는 드물다(방송·저술 홍보 위주). 소개·활동이 본인과 일치." },
@@ -362,7 +370,9 @@ export const SOURCES = [
     kind: "rss",
     tier: 2,
     defaultAttribution: "outlet",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): `rss:bbc-football`이 같은 칼럼을 함께 싣는다 — 2026-09-23부터 이 소스의 항목이 전부 그 소스에도 있었다(약 100편).
+    //   칼럼은 그 소스의 글로도 항목별로 나뉜다(`ROUNDUP_SOURCES`). 이미 저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     // 하루 1건의 요약 칼럼이라 매체 단위 귀속만 있다 — 개별 기자 추적의 대체재가 아니다.
     config: { url: "https://feeds.bbci.co.uk/sport/football/gossip/rss.xml" },
   },
@@ -515,7 +525,9 @@ export const SOURCES = [
     kind: "rss",
     tier: 2,
     defaultAttribution: "outlet",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): 딜 32개 중 28개는 등급이 같거나 높은 출처가 먼저 전했고 단독이 없다. 같은 회사의 지역지(MEN·Echo)와 기사도 나눠 싣는다.
+    //   저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     config: { url: "https://www.mirror.co.uk/sport/football/?service=rss" },
     measured: { note: "25건. 회전이 빠르다(보관 14시간)." },
     retentionHours: 13.9,
@@ -556,6 +568,18 @@ export const SOURCES = [
     config: { url: "https://www.getfootballnewsfrance.com/feed/", pages: 2 },
     measured: { note: "리그 1 영어 매체. 한 쪽 10건 × 2쪽." },
     retentionHours: 40,
+  },
+  {
+    id: "rss:ggfn",
+    label: "Get German Football News",
+    kind: "rss",
+    tier: 2,
+    defaultAttribution: "outlet",
+    enabled: true,
+    // ⚠ robots.txt가 쿼리 붙은 주소(`/*?*`)를 막는다 — GFFN처럼 둘째 쪽(`pages: 2`)을 받지 않는다
+    config: { url: "https://www.getfootballnewsgermany.com/feed/" },
+    measured: { note: "분데스리가 영어 매체(GFFN 계열). 10건, 관문 통과 3건(2026-12-30)." },
+    retentionHours: 35.3,
   },
   {
     id: "rss:sempreinter",

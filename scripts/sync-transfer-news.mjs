@@ -10,6 +10,7 @@
  *   node scripts/sync-transfer-news.mjs --derive-only --dry-run  # 파생 결과 요약만 찍고 쓰지 않는다(LLM도 부르지 않는다)
  *   node scripts/sync-transfer-news.mjs --derive-only --rejudge  # 저장된 판정을 무시하고 전부 다시 묻는다(지시문·사전을 고친 뒤)
  *   node scripts/sync-transfer-news.mjs --derive-only --rejudge-stale  # 지금 지시문과 다른 지문으로 난 판정만 다시 묻는다(상한 안에서 — 남으면 다시 돌린다)
+ *   node scripts/sync-transfer-news.mjs --derive-only --rejudge-stale --linked-only  # 그중 딜에 묶인 보도만 다시 묻는다(화면에 나가는 판정만)
  *   node scripts/sync-transfer-news.mjs --derive-only --rejudge-stale --loan-only  # 그중 임대를 말하는 보도만 다시 묻는다(임대 필드를 더한 지시문 변경용)
  *   node scripts/sync-transfer-news.mjs --derive-only --rejudge-stale --opinion-only  # 그중 사람의 말·의견을 근거로 루머라 판정한 보도만 다시 묻는다(말하는 주체를 묻는 지시문 변경용)
  *   node scripts/sync-transfer-news.mjs --derive-only --rejudge-stale --dry-run    # 다시 물을 대상 수만 찍는다(API를 부르지 않는다)
@@ -51,6 +52,7 @@ const replay = argv.includes("--replay");
 const rejudgeStale = argv.includes("--rejudge-stale");
 const loanOnly = argv.includes("--loan-only");
 const opinionOnly = argv.includes("--opinion-only");
+const linkedOnly = argv.includes("--linked-only");
 const onlyArg = flag(argv, "only");
 /**
  * 판정 불가 비율의 경고 문턱(`reportJudgeMetrics`). ⚠ 이 파일은 최상위에서 곧바로 실행을 기다린다(`await derive(…)`) — 그 실행이 부르는 함수가
@@ -59,7 +61,7 @@ const onlyArg = flag(argv, "only");
 const INVALID_WARN_RATIO = 0.2;
 
 // 모르는 플래그와 뜻이 겹치는 조합은 거부한다 — 조용히 무시하면 의도와 다른 일이 원격에 일어난다
-const KNOWN = new Set(["--remote", "--dry-run", "--reprocess", "--derive-only", "--rejudge", "--rejudge-stale", "--loan-only", "--opinion-only", "--replay", "--verify", "--only"]);
+const KNOWN = new Set(["--remote", "--dry-run", "--reprocess", "--derive-only", "--rejudge", "--rejudge-stale", "--loan-only", "--opinion-only", "--linked-only", "--replay", "--verify", "--only"]);
 const unknownFlags = argv.filter((a, i) => a.startsWith("--") ? !KNOWN.has(a) : argv[i - 1] !== "--only");
 if (unknownFlags.length) usage(`알 수 없는 인자: ${unknownFlags.join(" ")}`);
 if (argv.includes("--only") && !onlyArg) usage("--only 뒤에 소스 id가 필요합니다");
@@ -73,6 +75,7 @@ if (rejudge && !deriveOnly) usage("--rejudge 는 --derive-only 와 함께만 씁
 if (rejudgeStale && (!deriveOnly || rejudge || replay)) usage("--rejudge-stale 는 --derive-only 와 함께만 씁니다(--rejudge·--replay 와는 함께 쓸 수 없습니다)");
 if (loanOnly && !rejudgeStale) usage("--loan-only 는 --rejudge-stale 과 함께만 씁니다");
 if (opinionOnly && !rejudgeStale) usage("--opinion-only 는 --rejudge-stale 과 함께만 씁니다");
+if (linkedOnly && !rejudgeStale) usage("--linked-only 는 --rejudge-stale 과 함께만 씁니다");
 if (reprocess && onlyArg) usage("--reprocess 는 저장분 전체를 다시 추출합니다 — --only 와 함께 쓸 수 없습니다");
 if (deriveOnly && onlyArg) usage("--derive-only 는 소스를 읽지 않습니다 — --only 와 함께 쓸 수 없습니다");
 
@@ -113,7 +116,7 @@ if (dryRun && !deriveOnly) {
 const { env, url, supabase } = connectFromEnv(argv, ["ANTHROPIC_API_KEY"]);
 
 if (deriveOnly) {
-  await derive({ dryRun, rejudge, replay, rejudgeStale, loanOnly, opinionOnly });
+  await derive({ dryRun, rejudge, replay, rejudgeStale, loanOnly, opinionOnly, linkedOnly });
   console.log(`\n대상: ${url}`);
   process.exit(process.exitCode ?? 0);
 }
@@ -182,10 +185,12 @@ async function expand() {
  * 키가 없으면 판정 없이 파생한다. 원격 실행에서 키가 없으면 실패다 — 조용히 지나가면 새 딜이 영영 열리지 않고 화면이 영문으로 남는다.
  * 판정이 계통적으로 실패해도(인증) 파생은 끝까지 쓴다(새 딜은 닫힘·기존 딜은 유지) — 종료 코드만 올린다.
  */
-async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: reread = false, rejudgeStale: stale = false, loanOnly: loansOnly = false, opinionOnly: opinionsOnly = false }) {
+async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: reread = false, rejudgeStale: stale = false, loanOnly: loansOnly = false, opinionOnly: opinionsOnly = false, linkedOnly: linkedRowsOnly = false }) {
   try {
     // --rejudge는 사람이 한 번에 끝내려고 돌리는 명령이다 — 실행당 상한을 크게 연다(비용은 호출부가 안다). 파생의 정렬도 같은 상한을 본다
-    const limit = again ? 1000 : judgeLib.JUDGE_MAX_PER_RUN;
+    // 딜에 묶인 보도만 다시 묻는 것(--linked-only)도 같다 — 새로 판정된 행은 지문이 바뀌어 다음 실행의 대상에서 빠지므로 멈춰도 이어진다
+    const byHand = again || linkedRowsOnly;
+    const limit = byHand ? 1000 : judgeLib.JUDGE_MAX_PER_RUN;
     // 지금 지시문의 지문 — 이 값과 다른 지문으로 난 판정만 다시 묻는다(`--rejudge-stale`)
     let stalePrompt = null;
     if (stale) {
@@ -201,9 +206,9 @@ async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: rer
     const judge = apiKey
       ? async (needs, names) => {
           try {
-            console.log(`\nLLM 판정 시작: ${Math.min(needs.length, limit)}건(대상 ${needs.length} — 한 건 3초 안팎, 끝날 때까지 결과는 찍히지 않는다)`);
+            console.log(`\nLLM 판정 시작: ${Math.min(needs.length, limit)}건(대상 ${needs.length} — 배치로 묻고 몇 분 기다린다. 끝날 때까지 결과는 찍히지 않는다)`);
             // ⚠ --rejudge는 시간 예산을 풀어 준다 — 5분 예산에 앞줄만 묻고 멈추면, 다시 돌려도 같은 앞줄을 또 과금하고 뒤쪽 행에는 닿지 못한다
-            const result = await judgeLib.runJudgements(supabase, needs, { apiKey, names, limit, log: console, ...(again ? { timeBudgetMs: Infinity } : {}) });
+            const result = await judgeLib.runJudgements(supabase, needs, { apiKey, names, limit, log: console, batch: true, ...(byHand ? { timeBudgetMs: Infinity } : {}) });
             // 정기 실행은 다음 실행이 잇지만, --rejudge의 남은 행은 판정이 이미 있어 아무도 다시 묻지 않는다 — 실패로 끝낸다
             if (again && result.halted) {
               console.error("✗ --rejudge가 끝까지 돌지 못했다 — 남은 행은 옛 판정 그대로다(원인은 아래 경고). 다시 돌리면 앞줄부터 다시 과금된다");
@@ -228,7 +233,7 @@ async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: rer
         process.exitCode = 1;
       }
     }
-    const r = await runDerivation(supabase, { dryRun: summaryOnly, rejudge: again, replay: reread, judge, judgeLimit: limit, rejudgeStalePrompt: stalePrompt, loanOnly: loansOnly, opinionOnly: opinionsOnly });
+    const r = await runDerivation(supabase, { dryRun: summaryOnly, rejudge: again, replay: reread, judge, judgeLimit: limit, rejudgeStalePrompt: stalePrompt, loanOnly: loansOnly, opinionOnly: opinionsOnly, linkedOnly: linkedRowsOnly });
     const s = r.summary;
     const stages = Object.entries(s.stages).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ") || "—";
     console.log(`\n딜 파생${summaryOnly ? "(드라이런)" : ""}: 딜 ${s.deals} · 구단 ${s.clubs} · 연결된 보도 ${s.linkedRows}건`);
@@ -237,12 +242,12 @@ async function derive({ dryRun: summaryOnly, rejudge: again = false, replay: rer
     const skipped = Object.entries(r.skipped).map(([k, v]) => `${k} ${v}`).join(" · ");
     if (skipped) console.log(`  건너뜀: ${skipped}`);
     if (r.lookup) console.log(`  이름 사전(위키데이터): 조회 ${r.lookup.tried} · 찾음 ${r.lookup.found} · 없음 ${r.lookup.notFound} · 실패 ${r.lookup.failed}`);
-    if (r.clubLookup) console.log(`  현 소속(위키데이터 P54): 조회 ${r.clubLookup.tried} · 찾음 ${r.clubLookup.found} · 없음 ${r.clubLookup.notFound} · 실패 ${r.clubLookup.failed}`);
+    if (r.clubLookup) console.log(`  현 소속(위키백과 정보상자): 조회 ${r.clubLookup.tried} · 찾음 ${r.clubLookup.found} · 없음 ${r.clubLookup.notFound} · 실패 ${r.clubLookup.failed}`);
     if (r.replayed) console.log(`  원출력 재생(API 호출 없음): 대상 ${r.replayed.read} · 달라져 다시 쓴 것 ${r.replayed.changed} · 기사를 못 받아 건너뜀 ${r.replayed.skipped} · 원문이 달라져 건너뜀 ${r.replayed.inputChanged} · 그중 요약만 고침 ${r.replayed.summaryOnly} · 지금 해석으로 이동 ${r.replayed.move} · 아님 ${r.replayed.notMove}(회고 ${r.replayed.retrospective} · 권유뿐 ${r.replayed.outsider} · 제목뿐 ${r.replayed.titleOnly}) · 불가 ${r.replayed.invalid}`);
     if (r.nameSync?.synced) console.log(`  이름 사전 맞춤(사람 사전 → 캐시): 표기 ${r.nameSync.synced}건 · 요약 ${r.nameSync.summariesFixed}건`);
     const j = r.judged;
     if (j && "read" in j) {
-      console.log(`  LLM 판정·요약 · ${judgeLib.JUDGE_MODEL}: 대상 ${j.read} · 이동 ${j.move}(요약 ${j.summarized}, 요약 버림 ${j.summaryInvalid}) · 아님 ${j.notMove}(회고 ${j.retrospective ?? 0} · 권유뿐 ${j.outsider ?? 0} · 제목뿐 ${j.titleOnly ?? 0} · 선수 미특정 ${j.unnamed ?? 0}) · 판정 불가 ${j.invalid} · 실패 ${j.failed} · 기사 본문 ${j.articles}(못 받음 ${j.articleMissing})`);
+      console.log(`  LLM 판정·요약 · ${judgeLib.JUDGE_MODEL}: 대상 ${j.read} · 이동 ${j.move}(요약 ${j.summarized}, 요약 버림 ${j.summaryInvalid}) · 아님 ${j.notMove}(회고 ${j.retrospective ?? 0} · 권유뿐 ${j.outsider ?? 0} · 제목뿐 ${j.titleOnly ?? 0} · 선수 미특정 ${j.unnamed ?? 0}) · 판정 불가 ${j.invalid} · 실패 ${j.failed} · 기사 본문 ${j.articles}(못 받음 ${j.articleMissing}) · 배치(반값) ${j.batched}`);
     }
     reportJudgeMetrics(r);
     for (const w of r.warnings) console.warn(`  ⚠ ${w}`);
@@ -273,7 +278,8 @@ function reportJudgeMetrics(r) {
   const n = r.needStats;
   const j = r.judged && "read" in r.judged ? r.judged : null;
   const parts = [];
-  if (n) parts.push(`대상 ${n.asked}${n.total > n.asked ? `/${n.total}` : ""}(요약만 다시 ${n.summaryOnly} · 탐색 ${n.explore}${n.deferred ? ` · 다음 실행으로 ${n.deferred}` : ""})`);
+  if (n) parts.push(`대상 ${n.asked}${n.total > n.asked ? `/${n.total}` : ""}(요약만 다시 ${n.summaryOnly} · 탐색 ${n.explore}${(j?.deferred ?? n.deferred) ? ` · 다음 실행으로 ${j?.deferred ?? n.deferred}` : ""})`);
+  if (n?.screen) parts.push(`선별 대상 ${n.screen}${j ? `(물음 ${j.screened} · 걸러 냄 ${j.screenDropped} · 토큰 입력 ${j.screenInputTokens}·출력 ${j.screenOutputTokens})` : ""}`);
   if (j) parts.push(`이동 ${j.move} · 아님 ${j.notMove} · 판정 불가 ${j.invalid} · 실패 ${j.failed} · 일시 실패 이월 ${j.transient?.length ?? 0}${j.articleSkipped ? ` · 본문 재시도 건너뜀 ${j.articleSkipped}` : ""}`);
   parts.push(`반복 실패(${REPEATED_FAILURE_ATTEMPTS}회 이상) ${r.repeatedFailures ?? 0}`);
   if (j) parts.push(`토큰 입력 ${j.inputTokens}(캐시 읽음 ${j.cacheReadTokens} · 캐시 씀 ${j.cacheWriteTokens}) · 출력 ${j.outputTokens}`);

@@ -8,12 +8,12 @@
  *   "축구 클럽"이 있을 때만 받는다. "Watford"를 그냥 찾으면 도시가 먼저 나온다.
  * ⚠ **한글이 없는 한국어 레이블은 버린다** — 영문을 그대로 복사해 둔 항목이 있다. 그걸 받으면 "사전에
  *   있으니 한국어"라고 믿은 채 영문을 그린다.
- * ⚠ 위키미디어 API 정책상 **연락처를 담은 User-Agent가 필수**다(없으면 차단될 수 있다).
+ * 지금 소속은 영어 위키백과의 정보상자가 1차 원천이고 위키데이터의 소속 기록은 문서가 없을 때만 쓴다(`currentClubsOf`).
  */
 import { foldLatin } from "./player-key.mjs";
+import { BATCH_TIMEOUT_MS, WIKIDATA_API, getWikiJson, inWikiBatches } from "./wiki-api.mjs";
+import { infoboxesOf, itemIdsOf, searchArticles } from "./wikipedia.mjs";
 
-const API = "https://www.wikidata.org/w/api.php";
-const USER_AGENT = "on-the-ball-transfer-sync/1.0 (https://github.com/dv970406/on-the-ball)";
 /** 직업(P106) — 축구 선수 */
 const FOOTBALLER = "Q937857";
 /** 직업(P106) — 축구 감독. 은퇴 후 감독이 된 사람은 "축구 선수"도 함께 달고 있다 */
@@ -22,7 +22,8 @@ const FOOTBALL_MANAGER = "Q628099";
 const FOOTBALL_CLUB = "Q476028";
 /** 검색 결과에서 볼 후보 수 — 도시·동명이인 뒤에 있는 구단·선수를 놓치지 않을 만큼 */
 const CANDIDATES = 7;
-const TIMEOUT_MS = 10_000;
+/** 첫 후보에 축구 클럽이 없을 때 다시 볼 후보 수(검색 상한) — 지명과 같은 구단("Granada" 14번째 · "Almeria" 30번째)이 여기서 나온다 */
+const WIDE_CANDIDATES = 50;
 
 /** 항목의 한 속성(P106·P31)이 가리키는 항목 id들 */
 function claimIds(entity, prop) {
@@ -30,6 +31,9 @@ function claimIds(entity, prop) {
     .map((c) => c?.mainsnak?.datavalue?.value?.id)
     .filter((id) => typeof id === "string");
 }
+
+/** 여자 선수인가(P21) — 보드는 남자 축구만 다룬다. 구단 이름이 같아("Chelsea") 보도의 글로는 가를 수 없는 일이 있다 */
+const isWoman = (entity) => claimIds(entity, "P21").includes("Q6581072");
 
 /** 한국어 레이블 — 한글이 하나도 없으면 없는 것으로 본다(영문 복사본) */
 export function koLabel(entity) {
@@ -80,8 +84,9 @@ export function normalizeName(v) {
  *   예외가 필요하면 사람 사전(`players-ko.json`)에 넣는다 — 사람 사전이 이 판정보다 먼저다.
  * ⚠ "현재 소속팀(P54 종료일 없음)"은 쓰지 않는다 — 유명 선수 999명 중 130명(홀란·사카·반다이크 포함)이
  *   소속팀 없음으로 나왔고, 투헬은 소속팀이 있다고 나왔다(측정).
- * ⚠ 구단은 이름 일치를 요구하지 않는다 — 사전의 정규명("Watford")과 항목 레이블("Watford F.C.")이
- *   원래 다르고, 분류(축구 클럽)가 동명이인을 거른다.
+ * ⚠ 구단은 통째 일치 대신 **낱말이 모두 들어 있는가**를 본다 — 사전의 정규명("Watford")과 항목 레이블("Watford F.C.")이
+ *   원래 다르다. 검색은 글자 앞부분만 맞아도 답하므로 이 대조가 없으면 보도의 오타 "Al-Ahl"(사우디)이 이집트의 Al Ahly로,
+ *   "Boca Junior"가 콜롬비아의 Boca Juniors de Cali로 굳는다(운영).
  * @param {{ id: string, texts: string[] }[]} hits 검색 결과 순서의 후보(`texts`는 레이블·일치한 별칭)
  * @param {Record<string, object>} entities wbgetentities 응답의 `entities`
  * @param {"player" | "club"} kind
@@ -92,9 +97,26 @@ export function normalizeName(v) {
 export function pickEntity(hits, entities, kind, name, nowYear = new Date().getUTCFullYear()) {
   const none = { wikidataId: null, nameKo: null };
   if (kind === "club") {
-    const hit = hits.find((h) => claimIds(entities[h.id], "P31").includes(FOOTBALL_CLUB));
+    const words = clubWords(name);
+    const named = (h) => words.length > 0 && h.texts.some((t) => { const has = normalizeName(t).split(" "); return words.every((w) => has.includes(w)); });
+    const hit = hits.find((h) => claimIds(entities[h.id], "P31").includes(FOOTBALL_CLUB) && named(h));
     return hit ? { wikidataId: hit.id, nameKo: koLabel(entities[hit.id]) } : none;
   }
+  const exact = exactPlayers(hits, entities, name, nowYear);
+  if (!exact.length) return none;
+  const labels = new Set(exact.map((h) => koLabel(entities[h.id])).filter((v) => v !== null));
+  if (labels.size > 1) {
+    const ranked = exact.map((h) => ({ h, n: sitelinkCount(entities[h.id]) })).sort((a, b) => b.n - a.n);
+    const [top, second] = ranked;
+    const dominant = top.n >= DOMINANT_MIN && top.n >= second.n * DOMINANT_RATIO && koLabel(entities[top.h.id]) !== null;
+    return dominant ? { wikidataId: top.h.id, nameKo: koLabel(entities[top.h.id]) } : none;
+  }
+  const chosen = labels.size === 1 ? exact.find((h) => koLabel(entities[h.id]) !== null) : exact[0];
+  return { wikidataId: chosen.id, nameKo: koLabel(entities[chosen.id]) };
+}
+
+/** 그 이름의 현역 축구 선수 후보들(동명이인이면 여럿) — 종류·나이·이름 일치 규칙은 `pickEntity` 주석이 갖는다 */
+export function exactPlayers(hits, entities, name, nowYear = new Date().getUTCFullYear()) {
   const wanted = normalizeName(name);
   const eligible = hits.filter(
     (h) =>
@@ -118,16 +140,7 @@ export function pickEntity(hits, entities, kind, name, nowYear = new Date().getU
     });
     if (prefix.length === 1) exact = prefix;
   }
-  if (!exact.length) return none;
-  const labels = new Set(exact.map((h) => koLabel(entities[h.id])).filter((v) => v !== null));
-  if (labels.size > 1) {
-    const ranked = exact.map((h) => ({ h, n: sitelinkCount(entities[h.id]) })).sort((a, b) => b.n - a.n);
-    const [top, second] = ranked;
-    const dominant = top.n >= DOMINANT_MIN && top.n >= second.n * DOMINANT_RATIO && koLabel(entities[top.h.id]) !== null;
-    return dominant ? { wikidataId: top.h.id, nameKo: koLabel(entities[top.h.id]) } : none;
-  }
-  const chosen = labels.size === 1 ? exact.find((h) => koLabel(entities[h.id]) !== null) : exact[0];
-  return { wikidataId: chosen.id, nameKo: koLabel(entities[chosen.id]) };
+  return exact;
 }
 
 /** wbsearchentities 결과 → 후보(레이블과, 별칭으로 걸렸으면 그 별칭) */
@@ -178,10 +191,6 @@ export function pickCurrentClub(playerEntity, teams) {
   return { ...describe(open[0].id), owner: owners.length === 1 ? describe(owners[0]) : null };
 }
 
-/** wbgetentities 한 번에 실을 항목 수 — API 상한(50) */
-const ENTITY_BATCH = 50;
-/** 항목 묶음 요청의 시간 상한 — 한 번에 여러 항목의 claims를 받아 이름 하나짜리 요청보다 응답이 크다 */
-const BATCH_TIMEOUT_MS = 20_000;
 /** 이름 검색(wbsearchentities)을 동시에 몇 개까지 — 위키미디어 API 예절(동시 요청을 적게) */
 const SEARCH_CONCURRENCY = 2;
 
@@ -197,39 +206,27 @@ async function mapLimit(items, n, fn) {
 }
 
 /**
- * 항목들을 묶어서 받는다(`ENTITY_BATCH`개씩 한 요청) — 이름·선수마다 따로 부르던 wbgetentities를 한 실행에서 몇 번으로 줄인다.
- * 묶음 하나가 실패하면 그 묶음의 id들을 `failed`에 담는다 — 호출부가 그 id에 기댄 이름만 실패로 돌린다(캐시하지 않고 다음 실행이 다시 찾는다).
+ * 항목들을 묶어서 받는다(`inWikiBatches`) — 이름·선수마다 따로 부르던 wbgetentities를 한 실행에서 몇 번으로 줄인다. 묶음 하나가 실패하면
+ * 그 묶음의 id들을 `failed`에 담는다 — 호출부가 그 id에 기댄 이름만 실패로 돌린다(캐시하지 않고 다음 실행이 다시 찾는다).
  * @returns {Promise<{ entities: Record<string, object>, failed: Map<string, Error> }>}
  */
 async function getEntities(ids, params, fetchImpl) {
   const entities = {};
-  const failed = new Map();
-  const unique = [...new Set(ids)];
-  // ⚠ 묶음 하나가 실패하면 그 묶음에 든 **무관한 이름들까지** 함께 실패한다(이름마다 따로 받던 때는 그 이름 하나였다) — 잠깐의
-  //   끊김이면 다시 받아 메운다. 다시 받기는 **호출당 한 번**뿐이다 — 장애 중이면 묶음마다 시간 상한을 두 번씩 기다리게 된다
-  let retryLeft = 1;
-  const fetchPart = (part) => getJson({ action: "wbgetentities", ids: part.join("|"), ...params }, fetchImpl, BATCH_TIMEOUT_MS);
-  for (let i = 0; i < unique.length; i += ENTITY_BATCH) {
-    const part = unique.slice(i, i + ENTITY_BATCH);
-    let got = null;
-    let err = null;
+  // 지워진 항목 하나가 묶음 전체를 오류로 만든다 — 그 id만 빼고 다시 받는다(없는 항목은 답에서 빠진 것과 같다)
+  const fetchPart = async (part) => {
     try {
-      got = await fetchPart(part);
+      return await getWikiJson(WIKIDATA_API, { action: "wbgetentities", ids: part.join("|"), ...params }, fetchImpl, BATCH_TIMEOUT_MS);
     } catch (e) {
-      err = e instanceof Error ? e : new Error(String(e));
-      if (retryLeft > 0) {
-        retryLeft -= 1;
-        try {
-          got = await fetchPart(part);
-          err = null;
-        } catch (e2) {
-          err = e2 instanceof Error ? e2 : new Error(String(e2));
-        }
-      }
+      if (e.code !== "no-such-entity" || !part.includes(e.entityId)) throw e;
+      const rest = part.filter((id) => id !== e.entityId);
+      return rest.length ? fetchPart(rest) : { entities: {} };
     }
-    if (got) Object.assign(entities, got.entities ?? {});
-    else for (const id of part) failed.set(id, err);
-  }
+  };
+  const failed = await inWikiBatches(
+    ids,
+    fetchPart,
+    (got) => Object.assign(entities, got.entities ?? {}),
+  );
   return { entities, failed };
 }
 
@@ -237,30 +234,55 @@ async function getEntities(ids, params, fetchImpl) {
 const openTeamIds = (player) =>
   [...new Set((player?.claims?.P54 ?? []).filter((c) => qualifierTime(c, "P582") === null).map((c) => c?.mainsnak?.datavalue?.value?.id).filter((id) => typeof id === "string"))].slice(0, 20);
 
+/** 선수 항목이 가리키는 영어 위키백과 문서 제목 */
+const articleOf = (entity) => entity?.sitelinks?.enwiki?.title ?? null;
+
 /**
- * 선수 항목 id들 → 현 소속 구단(`pickCurrentClub`). 선수 항목과 소속팀 항목을 각각 묶음으로 받는다(선수마다 두 번 부르던 것을 실행당 몇 번으로).
- * `known`에 이미 받은 선수 항목(claims 포함 — 이름 조회가 받은 것)이 있으면 다시 받지 않는다.
+ * 선수 항목 id들 → 지금 소속.
+ *
+ * ⚠ **정보상자(`wikipedia.mjs`)가 먼저다** — 위키데이터의 소속 기록은 옮긴 뒤에도 옛 소속이 열린 채 남아, 그 값이 출발 구단이 되면 없는 이적이
+ *   된다. 소속 기록(`pickCurrentClub`)은 **문서나 경력 칸이 없는 선수에게만** 쓴다. 정보상자에 열린 소속이 없으면(은퇴·자유계약) 소속이 없는
+ *   것이다 — 소속 기록으로 넘어가면 떠난 구단이 되살아난다.
+ * `known`에 이미 받은 선수 항목(claims·sitelinks 포함 — 이름 조회가 받은 것)이 있으면 다시 받지 않는다.
  * @param {string[]} playerIds
- * @returns {Promise<Map<string, { ok: true, club: ReturnType<typeof pickCurrentClub> } | { ok: false, error: Error }>>}
+ * @returns {Promise<Map<string, { ok: true, club: ReturnType<typeof pickCurrentClub>, former: string[], since: number | null, open?: string[], borrowed?: { page: string, end: number | null }[], woman: boolean } | { ok: false, error: Error }>>}
+ *   `former`는 정보상자의 끝난 소속(문서 제목), `since`는 지금 구단의 시작 연도 — 소속 기록으로 정한 선수는 비어 있다.
  *   네트워크·HTTP 오류는 `ok: false`다(호출부가 그 선수를 캐시하지 않는다)
  */
 export async function currentClubsOf(playerIds, fetchImpl = fetch, { known = {} } = {}) {
   const ids = [...new Set(playerIds)];
-  const toFetch = ids.filter((id) => !known[id]?.claims);
-  const players = await getEntities(toFetch, { props: "claims" }, fetchImpl);
+  const players = await getEntities(ids.filter((id) => !known[id]?.claims), { props: "claims|sitelinks", sitefilter: "enwiki" }, fetchImpl);
   const entityOf = (id) => (known[id]?.claims ? known[id] : players.entities[id]);
-  const teamIds = ids.filter((id) => !players.failed.has(id)).flatMap((id) => openTeamIds(entityOf(id)));
-  const teams = await getEntities(teamIds, { props: "labels|claims", languages: "en|ko" }, fetchImpl);
+  const { boxes, failed: boxFailed } = await infoboxesOf(ids.map((id) => articleOf(entityOf(id))).filter(Boolean), fetchImpl);
+  const boxOf = (id) => boxes.get(articleOf(entityOf(id))) ?? null;
+  // 구단 문서 → 항목 id. 소속 기록으로 떨어지는 선수의 소속팀 항목과 한 번에 받는다
+  const { ids: clubIds, failed: clubFailed } = await itemIdsOf(ids.flatMap((id) => [boxOf(id)?.current, boxOf(id)?.owner]).filter(Boolean), fetchImpl);
+  const teamIds = ids.flatMap((id) => (boxOf(id) ? [] : openTeamIds(entityOf(id))));
+  const teams = await getEntities([...clubIds.values(), ...teamIds], { props: "labels|claims", languages: "en|ko" }, fetchImpl);
+
+  const describe = (page) => {
+    const wikidataId = page ? clubIds.get(page) : null;
+    if (!wikidataId) return null; // 문서·항목이 없는 구단 — 이름만으로는 어느 구단인지 확인할 수 없다
+    const team = teams.entities[wikidataId];
+    return { wikidataId, nameEn: team?.labels?.en?.value?.trim() ?? page, nameKo: koLabel(team) };
+  };
   const out = new Map();
   for (const id of ids) {
-    const err = players.failed.get(id) ?? openTeamIds(entityOf(id)).map((t) => teams.failed.get(t)).find(Boolean);
+    const entity = entityOf(id);
+    const box = boxOf(id);
+    const needs = box ? [box.current, box.owner].filter(Boolean) : [];
+    const err = players.failed.get(id) ?? boxFailed.get(articleOf(entity)) ?? needs.map((p) => clubFailed.get(p) ?? teams.failed.get(clubIds.get(p))).find(Boolean)
+      ?? (box ? null : openTeamIds(entity).map((t) => teams.failed.get(t)).find(Boolean));
     if (err) {
       out.set(id, { ok: false, error: err });
       continue;
     }
     // 판정은 선수마다 감싼다 — 예상 밖 항목 데이터 하나가 나머지 선수까지 멈추지 않게(`lookupKoMany`와 같다)
     try {
-      out.set(id, { ok: true, club: openTeamIds(entityOf(id)).length ? pickCurrentClub(entityOf(id), teams.entities) : null });
+      if (box) {
+        const current = describe(box.current);
+        out.set(id, { ok: true, club: current && { ...current, owner: describe(box.owner) }, former: box.former, since: box.since, open: box.open, borrowed: box.borrowed, woman: isWoman(entity) });
+      } else out.set(id, { ok: true, club: openTeamIds(entity).length ? pickCurrentClub(entity, teams.entities) : null, former: [], since: null, woman: isWoman(entity) });
     } catch (e) {
       out.set(id, { ok: false, error: e instanceof Error ? e : new Error(String(e)) });
     }
@@ -268,14 +290,65 @@ export async function currentClubsOf(playerIds, fetchImpl = fetch, { known = {} 
   return out;
 }
 
-async function getJson(params, fetchImpl, timeoutMs = TIMEOUT_MS) {
-  const url = `${API}?${new URLSearchParams({ format: "json", ...params })}`;
-  const res = await fetchImpl(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(timeoutMs) });
-  if (!res.ok) throw new Error(`위키데이터 ${res.status}`);
-  return res.json();
+const NONE = Object.freeze({ wikidataId: null, nameKo: null });
+
+const searchItems = async (name, limit, fetchImpl) =>
+  toHits((await getWikiJson(WIKIDATA_API, { action: "wbsearchentities", search: name, language: "en", uselang: "en", type: "item", limit: String(limit) }, fetchImpl)).search);
+
+/** 구단 하나가 아니라 무리·대회를 말하는 이름("Premier League clubs") — 넓혀 찾지 않는다(아무 구단이나 걸린다) */
+const CLUB_GROUP = /\b(?:clubs|sides|teams|league|serie [ab]|group)\b/iu;
+
+/** 구단 형태를 나타내는 말 — 이름을 견줄 때 센 낱말로 치지 않는다 */
+const CLUB_FORM_WORDS = new Set(["fc", "cf", "sc", "ac", "afc", "ssc", "as", "cd", "ud", "sv", "vfl", "fk", "sk"]);
+/** 구단 이름에서 대조할 낱말 — 형태를 나타내는 약자(FC·CF…)는 뺀다 */
+const clubWords = (name) => normalizeName(name).split(" ").filter((w) => w && !CLUB_FORM_WORDS.has(w));
+/** 1군 남자 팀이 아닌 항목 — 같은 이름을 나눠 써서 후보를 흐린다. ⚠ B·C는 이름 끝에 홀로 선 것만이다 — "S.C. Braga"의 C는 팀 등급이 아니다 */
+const NOT_FIRST_TEAM = /\b(?:women|ladies|femen\w*|femin\w*|femmin\w*|frauen|ii|iii|u\d\d|under \d\d|academy|youth|reserves?|futsal)\b|\s[bc]$/iu;
+
+/**
+ * 후보 중 그 이름의 구단 하나 — 없거나 가를 수 없으면 `null`. 순수 함수다.
+ * ⚠ 이름의 낱말이 **항목의 이름(레이블·문서 제목)에 전부** 있어야 한다. 별칭은 보지 않는다 — "Braga"가 별칭에 "Braga"를 둔 브라질의 레드불
+ *   브라간치누로 풀렸다. 여럿이면 압도적으로 널리 알려진 하나(문서 언어 수 — 선수의 동명이인과 같은 기준)만 받는다.
+ */
+export function pickNamedClub(name, ids, entities) {
+  const words = clubWords(name);
+  if (!words.length) return null;
+  const named = [...new Set(ids)].filter((id) => {
+    const e = entities[id];
+    const titles = [e?.labels?.en?.value, articleOf(e)].filter(Boolean);
+    return claimIds(e, "P31").includes(FOOTBALL_CLUB) && !titles.some((t) => NOT_FIRST_TEAM.test(t)) && titles.some((t) => {
+      const has = normalizeName(t).split(" ");
+      return words.every((w) => has.includes(w));
+    });
+  });
+  if (named.length <= 1) return named[0] ?? null;
+  const [first, second] = named.map((id) => ({ id, n: sitelinkCount(entities[id]) })).sort((x, y) => y.n - x.n);
+  return first.n >= DOMINANT_MIN && first.n >= DOMINANT_RATIO * second.n ? first.id : null;
 }
 
-const NONE = Object.freeze({ wikidataId: null, nameKo: null });
+/**
+ * 첫 후보에 축구 클럽이 없던 구단 이름을 넓혀 찾는다 — ① 영어 위키백과의 넘겨주기("FC Nuremberg" → 1. FC 뉘른베르크 — 편집자가 같은 구단이라고
+ * 적어 둔 이름이다) ② 후보 `WIDE_CANDIDATES`개와 문서 검색("Monterrey" → C.F. Monterrey)을 합쳐 이름으로 가른다(`pickNamedClub`).
+ */
+async function findClubWider(name, fetchImpl) {
+  const entitiesOf = async (ids) => {
+    const { entities, failed } = await getEntities(ids, { props: "labels|claims|sitelinks", languages: "en|ko" }, fetchImpl);
+    const err = [...failed.values()][0];
+    if (err) throw err;
+    return entities;
+  };
+  const found = (id, entities) => ({ wikidataId: id, nameKo: koLabel(entities[id]) });
+  const { ids, failed } = await itemIdsOf([name], fetchImpl);
+  if (failed.size) throw [...failed.values()][0];
+  const redirected = await entitiesOf([...ids.values()]);
+  const direct = [...ids.values()].find((id) => claimIds(redirected[id], "P31").includes(FOOTBALL_CLUB));
+  if (direct) return found(direct, redirected);
+  const [wide, articles] = await Promise.all([searchItems(name, WIDE_CANDIDATES, fetchImpl), searchArticles(`${name} football club`, fetchImpl)]);
+  const candidates = [...new Set([...wide, ...articles].map((h) => h.id))];
+  const entities = await entitiesOf(candidates);
+  const id = pickNamedClub(name, candidates, entities);
+  return id ? found(id, entities) : { ...NONE };
+}
 
 /**
  * 이름들 → 한국어 표기. 이름마다 검색(wbsearchentities — 동시 `SEARCH_CONCURRENCY`개)하고, 후보 항목은 **모든 이름의 것을 모아 묶음으로**
@@ -284,8 +357,8 @@ const NONE = Object.freeze({ wikidataId: null, nameKo: null });
  * 네트워크·HTTP 오류는 그 이름만 `ok: false`다 — 검색이 실패했거나, 그 이름의 후보가 든 항목 묶음이 실패했다. 호출부가 그 이름을
  * 캐시하지 않고 다음 실행에 다시 찾는다.
  * @param {{ name: string, kind: "player" | "club" }[]} items
- * @returns {Promise<{ results: ({ ok: true, value: { wikidataId: string | null, nameKo: string | null } } | { ok: false, error: Error })[], entities: Record<string, object> }>}
- *   `entities`는 받은 후보 항목(claims 포함) — 현 소속 조회가 선수 항목을 다시 받지 않게 넘길 수 있다
+ * @returns {Promise<{ results: ({ ok: true, value: { wikidataId: string | null, nameKo: string | null }, candidates?: string[] } | { ok: false, error: Error })[], entities: Record<string, object> }>}
+ *   `candidates`는 선수 이름에만 있다 — 그 이름의 현역 선수 전부(동명이인이면 여럿, `exactPlayers`). `entities`는 받은 후보 항목(claims 포함) — 현 소속 조회가 선수 항목을 다시 받지 않게 넘길 수 있다
  */
 export async function lookupKoMany(items, fetchImpl = fetch) {
   // ⚠ 선수는 이름 한 토큰("Joao"·"Fabio")으로 찾지 않는다 — 흔한 이름 하나로는 누구인지 특정할 수 없다
@@ -293,8 +366,7 @@ export async function lookupKoMany(items, fetchImpl = fetch) {
   const searched = await mapLimit(items, SEARCH_CONCURRENCY, async ({ name, kind }) => {
     if (kind === "player" && normalizeName(name).split(" ").length < 2) return { hits: [] };
     try {
-      const search = await getJson({ action: "wbsearchentities", search: name, language: "en", uselang: "en", type: "item", limit: String(CANDIDATES) }, fetchImpl);
-      return { hits: toHits(search.search) };
+      return { hits: await searchItems(name, CANDIDATES, fetchImpl) };
     } catch (e) {
       return { error: e instanceof Error ? e : new Error(String(e)) };
     }
@@ -303,16 +375,26 @@ export async function lookupKoMany(items, fetchImpl = fetch) {
   const results = items.map(({ name, kind }, i) => {
     const s = searched[i];
     if (s.error) return { ok: false, error: s.error };
-    if (!s.hits.length) return { ok: true, value: { ...NONE } };
+    if (!s.hits.length) return { ok: true, value: { ...NONE }, candidates: [] };
     const err = s.hits.map((h) => failed.get(h.id)).find(Boolean);
     if (err) return { ok: false, error: err };
     // ⚠ 판정은 이름마다 감싼다 — 예상 밖 항목 데이터 하나로 던지면 묶음 전체가, 나아가 파생이 멈춘다(그 이름만 실패로 둔다)
     try {
-      return { ok: true, value: pickEntity(s.hits, entities, kind, name) };
+      const value = pickEntity(s.hits, entities, kind, name);
+      return kind === "player" ? { ok: true, value, candidates: exactPlayers(s.hits, entities, name).map((h) => h.id) } : { ok: true, value };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e : new Error(String(e)) };
     }
   });
+  // 첫 후보에 축구 클럽이 없던 구단은 넓혀 찾는다 — 드문 일이라 이름마다 따로 돈다
+  for (const [i, { name, kind }] of items.entries()) {
+    if (kind !== "club" || !results[i].ok || results[i].value.wikidataId || CLUB_GROUP.test(name)) continue;
+    try {
+      results[i] = { ok: true, value: await findClubWider(name, fetchImpl) };
+    } catch (e) {
+      results[i] = { ok: false, error: e instanceof Error ? e : new Error(String(e)) };
+    }
+  }
   return { results, entities };
 }
 

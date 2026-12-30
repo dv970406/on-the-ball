@@ -4,10 +4,11 @@
  * `DEAL_COLUMNS`는 파생이 만드는 딜 컬럼과, `loadRows`의 필터는 `isCandidate`·`isSoftCandidate`의 앞 조건과 함께 바뀐다.
  */
 import { readAll, upsertRows } from "../sync-db.mjs";
-import { MIN_RELEVANCE, TRANSFER_VOCAB_PG, clubRowsToWrite, createExtractMemo, deriveDeals, summarize } from "./derive-deals.mjs";
+import { MIN_RELEVANCE, SCREEN_WINDOW_MS, TRANSFER_VOCAB_PG, clubRowsToWrite, createExtractMemo, deriveDeals, summarize } from "./derive-deals.mjs";
 import { JUDGE_MAX_PER_RUN } from "./judge-parse.mjs";
 import { replayJudgements } from "./judge.mjs";
 import { buildNameBook, loadNameCache, lookupAndCache, lookupCurrentClubs, missingNames, overlayNameRows, syncDictionaryNames } from "./names-ko.mjs";
+import { ORIGIN_RECHECK_MS, verifyOrigins } from "./origin-check.mjs";
 import { chunks } from "./util.mjs";
 import { VERDICT_VALUE_COLUMNS } from "./verdict-columns.mjs";
 import { derivationStartMs, loadWindows } from "./windows.mjs";
@@ -26,7 +27,7 @@ const WATCHES = "transfer_deal_watch";
  * ⚠ **후보가 될 수 없는 행은 DB에서 거른다** — 범위 안 보도 대부분은 이적 단계가 없거나 관련성이 낮은 일반 기사인데,
  *   그것까지 본문째 매시간 받던 것을 줄인다. 거르는 조건은 `isCandidate`의 앞 두 조건(단계 · 관련성)과 **같아야**
  *   한다 — 이 필터를 통과하지 못한 행은 `isCandidate`도 통과하지 못하므로 파생 결과가 달라지지 않는다.
- *   넓힌 후보(`isSoftCandidate`)는 "단계 없음 + 선수 있음 + 이적 낱말"까지 DB에서 거른다 — 낱말 목록은 `TRANSFER_WORDS` 하나이고 `deriveDeals`가 같은 낱말로 다시 본다.
+ *   넓힌 후보(`isSoftCandidate`)는 "단계 없음 + 이적 낱말 + (선수 있음 · 이동 판정 · 판정 전이고 구단이 적힌 최근 보도)"까지 DB에서 거른다 — 낱말 목록은 `TRANSFER_WORDS` 하나이고 `deriveDeals`가 같은 낱말로 다시 본다.
  *   선수·가십 모음 판정은 본문을 봐야 해서 지금처럼 `deriveDeals`가 한다.
  * ⚠ **이미 딜에 묶인 행(`deal_id`)은 후보가 아니어도 함께 읽는다** — 재처리로 단계를 잃은 행의 배정을 푸는
  *   판정(`writeDeals`의 해제)이 이 행들을 봐야 한다. 빼면 그 행이 옛 딜을 계속 가리킨다.
@@ -48,14 +49,15 @@ const ROW_KEYS = ROW_COLUMNS.split(", ");
  *   매시간 받으면 판정된 행 수 × 수백 자가 그대로 전송된다. 그래서 본 조회에서는 빼고, 같은 조건으로 **원출력이 있는 행의 id만**
  *   한 번 더 읽어 `has_raw` 표지를 단다(text 컬럼 자리에 다른 타입을 넣지 않는다 — `hasRawVerdict`)(컬럼이 text라 PostgREST select로 "있는가"만 뽑을 수 없다). 값이 필요한 것은 재생뿐이다.
  */
-async function loadRows(supabase, startMs, { fullRaw = false } = {}) {
+async function loadRows(supabase, startMs, nowMs, { fullRaw = false } = {}) {
+  const screenSince = new Date(nowMs - SCREEN_WINDOW_MS).toISOString();
   const page = async (columns, extra, lastId, limit) => {
     let q = supabase
       .from(NEWS)
       .select(columns)
       .stripNulls()
       .gte("published_at", new Date(startMs).toISOString())
-      .or(`deal_id.not.is.null,and(stage.neq.unknown,relevance.gte.${MIN_RELEVANCE}),and(stage.eq.unknown,players.neq.{},body.imatch."${TRANSFER_VOCAB_PG}")`);
+      .or(`deal_id.not.is.null,and(stage.neq.unknown,relevance.gte.${MIN_RELEVANCE}),and(stage.eq.unknown,players.neq.{},body.imatch."${TRANSFER_VOCAB_PG}"),and(stage.eq.unknown,verdict.eq.move),and(stage.eq.unknown,verdict.is.null,clubs.neq.{},published_at.gte.${screenSince},body.imatch."${TRANSFER_VOCAB_PG}"),and(stage.eq.unknown,verdict.is.null,verdict_attempts.gt.0,body.imatch."${TRANSFER_VOCAB_PG}")`);
     if (extra) q = extra(q);
     return q.gt("id", lastId).order("id").limit(limit);
   };
@@ -327,9 +329,10 @@ export async function writeDeals(supabase, derived, rows, opts = {}) {
 /**
  * 조회 → 파생 → 이름 조회 → LLM 판정·요약 → (dryRun이 아니면) 쓰기.
  * `rejudgeStalePrompt`(지금 지시문의 지문)를 주면 다른 지문으로 난 판정만 다시 묻고, `judgeLimit`은 판정 상한이다(판정 함수에 넘긴 값과 같게).
+ * `linkedOnly`는 `rejudgeStalePrompt`와 함께 — 지금 딜에 묶인 보도만 다시 묻는다(화면에 나가는 판정만).
  * `loanOnly`는 `rejudgeStalePrompt`와 함께 — 지시문이 바뀐 판정 중 임대를 말하는 보도만 다시 묻는다(`mentionsLoan`).
  * `opinionOnly`도 같다 — 그중 사람의 말·의견을 근거로 루머라 판정한 보도만 다시 묻는다(`mentionsOpinion`).
- * @param {{ dryRun?: boolean, rejudge?: boolean, rejudgeStalePrompt?: string | null, loanOnly?: boolean, opinionOnly?: boolean, judgeLimit?: number, nowMs?: number, log?: Console, fetchImpl?: typeof fetch, lookupNames?: boolean,
+ * @param {{ dryRun?: boolean, rejudge?: boolean, rejudgeStalePrompt?: string | null, loanOnly?: boolean, opinionOnly?: boolean, linkedOnly?: boolean, judgeLimit?: number, nowMs?: number, log?: Console, fetchImpl?: typeof fetch, lookupNames?: boolean,
  *   judge?: ((needs: object[], names: object) => Promise<{ updates: object[] }>) | null }} opts
  *   `judge`는 판정 함수(`judge.mjs`의 `runJudgements`를 호출부가 감싸 넘긴다). 없으면(키가 없다) 판정하지 않는다 —
  *   판정이 없는 **새** 딜은 열리지 않고 이미 있는 딜은 남는다. `rejudge`는 저장된 판정을 무시하고 전부 다시 묻는다.
@@ -339,7 +342,7 @@ export async function runDerivation(supabase, opts = {}) {
   const log = opts.log ?? console;
   const nowMs = opts.nowMs ?? Date.now();
   const windows = loadWindows();
-  const rows = await loadRows(supabase, derivationStartMs(nowMs, windows), { fullRaw: Boolean(opts.replay && !opts.dryRun) });
+  const rows = await loadRows(supabase, derivationStartMs(nowMs, windows), nowMs, { fullRaw: Boolean(opts.replay && !opts.dryRun) });
   /*
    * 이름 사전 — 캐시 표는 한 번 읽고, 이번 실행이 **무엇을 썼는지 아는** 쓰기(사전 맞춤·위키데이터 조회)는 쓴 행을 덧입혀 사전을 다시 만든다
    * (`overlayNameRows`). 무엇을 썼는지 모르는 쓰기(판정·재생의 이름 쓰기)만 표를 다시 읽는다.
@@ -380,7 +383,7 @@ export async function runDerivation(supabase, opts = {}) {
   const memo = createExtractMemo();
   const derive = (rejudge = false) => deriveDeals(rows, {
     nowMs, windows, names, memo, requireVerified: true, requireVerdict: true, upgradeVerdicts: true, rejudge, existingKeys,
-    rejudgeStalePrompt: opts.rejudgeStalePrompt ?? null, loanOnly: Boolean(opts.loanOnly), opinionOnly: Boolean(opts.opinionOnly), judgeLimit: opts.judgeLimit,
+    rejudgeStalePrompt: opts.rejudgeStalePrompt ?? null, loanOnly: Boolean(opts.loanOnly), opinionOnly: Boolean(opts.opinionOnly), linkedOnly: Boolean(opts.linkedOnly), judgeLimit: opts.judgeLimit,
   });
   let derived = derive(Boolean(opts.rejudge));
 
@@ -402,7 +405,7 @@ export async function runDerivation(supabase, opts = {}) {
   if (!opts.dryRun && opts.lookupNames !== false) await lookupMissing();
 
   /*
-   * 출발 구단 폴백 — 보도가 소속을 말하지 않는 딜의 선수는 현 소속을 위키데이터(P54)에서 찾아 캐시하고 **다시 파생**한다
+   * 출발 구단 폴백 — 보도가 소속을 말하지 않는 딜의 선수는 현 소속을 위키백과에서 찾아 캐시하고 **다시 파생**한다
    * (같은 실행에서 출발 구단이 채워진다). 이름 조회와 같은 모델이다 — 드라이런은 찾지 않고, 실패는 경고다.
    */
   let clubLookup = null;
@@ -424,13 +427,15 @@ export async function runDerivation(supabase, opts = {}) {
   let judged = null;
   // 이번 실행에 물을 대상의 모양(실행 요약) — 판정 뒤 다시 파생하면 judgeNeeds가 바뀌므로 묻기 전에 센다
   const limit = opts.judgeLimit ?? JUDGE_MAX_PER_RUN;
-  const asked = derived.judgeNeeds.slice(0, limit);
+  const direct = derived.judgeNeeds.filter((x) => !x.screen); // 선별을 먼저 지나는 보도는 몇 건이 남을지 아직 모른다 — 따로 센다
+  const asked = direct.slice(0, limit);
   const needStats = {
-    total: derived.judgeNeeds.length,
+    total: direct.length,
+    screen: derived.judgeNeeds.length - direct.length,
     asked: asked.length,
     summaryOnly: asked.filter((x) => x.mode === "summary").length,
     explore: asked.filter((x) => x.playerKey == null).length,
-    deferred: Math.max(0, derived.judgeNeeds.length - limit),
+    deferred: Math.max(0, direct.length - limit),
   };
   if (!opts.dryRun && opts.judge && derived.judgeNeeds.length) {
     judged = await opts.judge(derived.judgeNeeds, names);
@@ -446,13 +451,23 @@ export async function runDerivation(supabase, opts = {}) {
     }
   }
 
+  // 출발 구단 확인 — 이번에 판정·재생한 보도가 옛 소속을 출발로 읽었으면 바로잡고 다시 파생한다(`origin-check.mjs`)
+  let origins = null;
+  const touched = new Set([...(replayed?.updates ?? []), ...(judged?.updates ?? [])].map((u) => u.id));
+  // 최근 판정된 행도 함께 본다 — 조회가 실패한 실행의 행이 확인 없이 남지 않게
+  const recent = (r) => r.verdict_at && nowMs - Date.parse(r.verdict_at) < ORIGIN_RECHECK_MS;
+  if (!opts.dryRun && opts.lookupNames !== false && rows.some((r) => touched.has(r.id) || recent(r))) {
+    origins = await verifyOrigins(supabase, rows.filter((r) => touched.has(r.id) || recent(r)), { names, windows, nowMs, fetchImpl: opts.fetchImpl });
+    if (origins.fixed.length || origins.womens) derived = derive();
+  }
+
   // 구단 표에는 프리셋 구단 전부를 함께 쓴다(`clubRowsToWrite`) — 요약의 구단 수는 이번 파생에 나온 것만 센다
   const write = opts.dryRun
     ? null
     : await writeDeals(supabase, { ...derived, clubs: clubRowsToWrite(derived.clubs, names) }, rows, { log });
   return {
     summary: summarize(derived),
-    warnings: [...derived.warnings, ...(nameSync?.warnings ?? []), ...(lookup?.warnings ?? []), ...(clubLookup?.warnings ?? []), ...(replayed?.warnings.filter((w) => !w.includes("판정 불가")) ?? []), ...(judged?.warnings ?? [])],
+    warnings: [...derived.warnings, ...(nameSync?.warnings ?? []), ...(lookup?.warnings ?? []), ...(clubLookup?.warnings ?? []), ...(replayed?.warnings.filter((w) => !w.includes("판정 불가")) ?? []), ...(judged?.warnings ?? []), ...(origins?.warnings ?? [])],
     skipped: derived.skipped,
     deals: derived.deals,
     needStats,

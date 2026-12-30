@@ -29,14 +29,17 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import * as cheerio from "cheerio";
-import { detectClubs, isKnownClub } from "./clubs.mjs";
-import { NAME_TABLE, cacheLlmNames, formatNewNameLog, loadGlossary, renameInSummary, shortKoClubName } from "./names-ko.mjs";
+import { citedKey } from "./attribution.mjs";
+import { isKnownClub, namedClub } from "./clubs.mjs";
+import { NAME_TABLE, cacheLlmNames, formatNewNameLog, loadCited, loadGlossary, renameInSummary, shortKoClubName } from "./names-ko.mjs";
 import { collectorUserAgent } from "./sources.mjs";
 import { lookupKo } from "./wikidata.mjs";
-import { normalizePlayer } from "./player-key.mjs";
+import { normalizePlayer, subjectKey } from "./player-key.mjs";
 import { sha1Hex } from "./util.mjs";
 import { VERDICT_VALUE_COLUMNS } from "./verdict-columns.mjs";
 import { ARTICLE_MAX_CHARS, JUDGE_CONFIG, buildJudgeRequest, buildSystem, ellipsize, judgeFingerprint, prepareJudgeInput } from "./judge-prompt.mjs";
+import { BATCH_MIN, askInBatch } from "./judge-batch.mjs";
+import { screenNeeds } from "./judge-screen.mjs";
 import { JUDGE_MAX_PER_RUN, SUMMARY_MAX_CHARS, judgeSummary, koNameOf, localizeSummary, parseJudgement, wantsArticle } from "./judge-parse.mjs";
 
 // 요청 쪽(지시문·출력 형식·사용자 메시지)은 judge-prompt.mjs에 있다 — 기존 소비자가 이 파일에서 가져가던 이름을 그대로 내보낸다
@@ -168,7 +171,7 @@ export async function resolveClubs(m, book, { lookup = lookupKo, cacheRows = [],
     // 사전의 정규명 그대로 적은 이름은 그 구단이다 — 일반어와 철자가 같아 별칭이 풀네임뿐인 프리셋 구단("Lens"·"Nice"·"Angers" —
     // `clubs.mjs`)은 매칭으로 잡히지 않는데, 프리셋이라 아래 위키데이터 확인도 건너뛰어 "축구 클럽이 아니다"로 버려졌다(리그 1 딜의
     // 출발·행선지가 비었다). 원문 대조(`mentionIn`)는 이미 지난 이름이다
-    let out = detectClubs(raw)[0] ?? (isKnownClub(raw) ? raw : null);
+    let out = namedClub(raw) ?? (isKnownClub(raw) ? raw : null);
     if (!out) {
       if (book.isVerifiedClub(raw)) out = raw;
       else if (!book.needsLookup("club", raw, nowMs)) out = null; // 최근에 찾아봤지만 축구 클럽이 아니었다
@@ -242,18 +245,29 @@ async function settleJudgement(n, judged, rawText, ctx) {
   const standing = standingVerdict(n);
   const trusted = (k) => (book.playerKoTrusted ?? book.playerKo)(k) ?? null;
   const clubKo = (raw) => {
-    const c = detectClubs(raw)[0] ?? (book.isVerifiedClub(raw) ? raw : null);
+    const c = namedClub(raw) ?? (isKnownClub(raw) || book.isVerifiedClub(raw) ? raw : null);
     const name = c ? (book.club(c)?.name ?? null) : null;
     // 요약에는 짧은 이름 — "헐 시티 AFC"·"베식타시 JK"가 문장에 그대로 들어갔다
     return name ? shortKoClubName(name) : null;
   };
-  // 그 보도의 선수가 아닌 사람 — 기자·감독은 사람이 고른 표(`people`), 선수는 **전체 이름**일 때만(한 낱말은 다른 사람일 수 있다)
-  const personKo = (name) => loadGlossary().people[name] ?? (/[ -]/u.test(name) ? (book.playerKo(normalizePlayer(name)) ?? null) : null);
+  // 그 보도의 선수가 아닌 이름 — 기자·감독은 사람이 고른 표(`people`), 매체는 인용 매체 표(`cited`), 선수는 **전체 이름**일 때만(한 낱말은 다른 사람일 수 있다)
+  // ⚠ 구단 이름의 조각과 철자가 같은 매체는 바꾸지 않는다 — 스페인 신문 "AS"의 표기가 "AS 로마"를 "아스 로마"로 바꿨다("Athletic 빌바오"·"Standard 리에주"도 같다)
+  const outletKo = (name) => (name.length > 3 && !/^(?:Athletic|Standard)$/u.test(name) ? loadCited()[citedKey(name)]?.ko : null);
+  const personKo = (name) => loadGlossary().people[name] ?? outletKo(name) ?? (/[ -]/u.test(name) ? (book.playerKo(normalizePlayer(name)) ?? null) : null);
+  // 원문에 없는 구단이 요약에 남으면 요약을 버린다 — 구단 칸은 비웠는데 문장이 "코모의 니코 파스"라고 말한다. 원문에 있는 구단의 이름에 든
+  // 글자("레알" · "레알 소시에다드")는 세지 않는다
+  if (judged.kind === "move" && judged.summary && judged.unsourcedClubs?.length) {
+    const forms = (raw) => [raw, clubKo(raw)].filter(Boolean);
+    const bad = judged.unsourcedClubs.flatMap(forms);
+    const rest = judged.rawClubs.filter((c) => !judged.unsourcedClubs.includes(c)).flatMap(forms).filter((c) => !bad.includes(c)).sort((x, y) => y.length - x.length).reduce((t, c) => t.replaceAll(c, " "), judged.summary);
+    const hit = bad.find((c) => rest.includes(c));
+    if (hit) judged = { ...judged, summary: null, summaryIssue: `요약의 구단(${hit})이 원문에 없다` };
+  }
   /** 요약 한 줄 — 이름을 사전 표기로 맞추고, 통용 표기 후보를 모은다 */
   const summarize = (key) => {
     const ko = book.playerKo(key) ?? null;
     if (judged.playerKo && !trusted(key)) nameRun.koEntries.push({ id: n.id, key, name: judged.player, ko: judged.playerKo });
-    const text = localizeSummary(judged.summary, { player: judged.player, playerKoByModel: judged.playerKo, ko, rawClubs: judged.rawClubs, clubKo, personKo });
+    const text = localizeSummary(judged.summary, { player: judged.player, playerKoByModel: judged.playerKo, ko, rawClubs: judged.rawClubs, loanOwner: judged.loanOwner, clubKo, personKo });
     // 믿을 수 있는 표기가 없던 선수의 요약은 실행 끝에 확정 표기로 다시 맞춘다 — 지금 요약에 들어간 표기를 적어 둔다
     const used = ko ?? judged.playerKo;
     return { text, pending: !trusted(key) && used ? { key, used } : null };
@@ -267,7 +281,7 @@ async function settleJudgement(n, judged, rawText, ctx) {
     const samePlayer = readKey != null && (readKey === key || (standing.verdict_player_name != null && readKey === normalizePlayer(standing.verdict_player_name)));
     if (samePlayer && judged.summary) {
       out.summarized += 1;
-      const s = summarize(readKey !== key && !book.isVerifiedPlayer?.(key) ? readKey : key);
+      const s = summarize(subjectKey(key, judged.player, book));
       const update = { summary_ko: s.text, verdict_at: at, verdict_attempts: 0 };
       if (s.pending) nameRun.summaries.push({ id: n.id, ...s.pending, update });
       return update;
@@ -300,13 +314,13 @@ async function settleJudgement(n, judged, rawText, ctx) {
   if (judged.kind === "move") {
     out.move += 1;
     const key = n.playerKey ?? normalizePlayer(judged.player);
-    // 한국어 표기는 **모델이 읽은 선수**의 것이다 — 규칙이 틀린 이름으로 물었으면(`misread`) 그 키에 쌓지 않는다("manchester united" = 모하메드 시마칸)
-    // ⚠ 재생은 저장된 이름(모델이 읽은 것)을 되물은 이름으로 넘긴다 — 이름끼리는 같고 키만 틀린 이름("italy under")으로 남아 있으므로, 확인되지 않은 키와 읽은 이름이 갈리는지도 본다
+    // 한국어 표기는 **모델이 읽은 선수**의 것이다 — 규칙이 틀린 이름으로 물었으면 그 키에 쌓지 않는다("manchester united" = 모하메드 시마칸).
+    // ⚠ 재생은 저장된 이름(모델이 읽은 것)을 되물은 이름으로 넘긴다 — 이름끼리는 같고 키만 틀린 이름으로 남아 있으므로 키로도 가른다(`subjectKey`)
     const readKey = normalizePlayer(judged.player);
-    const nameKey = (n.player && readKey !== normalizePlayer(n.player)) || (readKey !== key && !book.isVerifiedPlayer?.(key)) ? readKey : key;
+    const nameKey = n.player && readKey !== normalizePlayer(n.player) ? readKey : subjectKey(key, judged.player, book);
     if (!n.playerKey) out.extractedPlayers += 1;
     const clubs = await resolveClubs(judged, book, { lookup, cacheRows: clubCache, nowMs });
-    for (const [raw, ok] of [[judged.from, clubs.from], [judged.to, clubs.to]]) if (raw && !detectClubs(raw).length) out[ok ? "clubsVerified" : "clubsRejected"] += 1;
+    for (const [raw, ok] of [[judged.from, clubs.from], [judged.to, clubs.to]]) if (raw && !namedClub(raw)) out[ok ? "clubsVerified" : "clubsRejected"] += 1;
     Object.assign(update, {
       verdict: "move", verdict_player: key, verdict_player_name: judged.player, verdict_evidence: judged.evidence,
       verdict_from: clubs.from, verdict_to: clubs.to, verdict_suitors: clubs.suitors, verdict_stage: judged.stage,
@@ -349,7 +363,7 @@ const newStats = (read) => ({
   transient: [],
   read, move: 0, notMove: 0, unnamed: 0, retrospective: 0, outsider: 0, titleOnly: 0, invalid: 0, kept: 0, truncated: 0, summarized: 0, summaryInvalid: 0, failed: 0, extractedPlayers: 0,
   clubsVerified: 0, clubsRejected: 0, namesWritten: 0, summariesRenamed: 0,
-  articles: 0, articleMissing: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, warnings: [], updates: [],
+  articles: 0, articleMissing: 0, batched: 0, screened: 0, screenDropped: 0, screenInputTokens: 0, screenOutputTokens: 0, deferred: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, warnings: [], updates: [],
 });
 
 /**
@@ -394,6 +408,25 @@ async function flushNames(supabase, out, clubCache, nameRun, names) {
 const REPLAY_COLUMNS = [...VERDICT_VALUE_COLUMNS, "summary_ko"];
 const sameVerdict = (a, b) => REPLAY_COLUMNS.every((c) => (c.includes("fee_amount") ? Number(a[c] ?? NaN) === Number(b[c] ?? NaN) || (a[c] == null && b[c] == null) : JSON.stringify(a[c] ?? null) === JSON.stringify(b[c] ?? null)));
 
+/** 여자 축구라 접었다는 표지(`origin-check.mjs`) */
+function foldedWomens(raw) {
+  try {
+    return JSON.parse(raw)?.womens === true;
+  } catch {
+    return false;
+  }
+}
+
+/** 원출력에 적어 둔 출발 고침(`origin-check.mjs`) — 없으면 null */
+function keptOrigin(raw) {
+  try {
+    const fix = JSON.parse(raw)?.origin_fix;
+    return typeof fix?.from === "string" && typeof fix?.to === "string" ? fix : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 재생 — 저장된 원출력(`verdict_raw`)을 **지금의 해석으로 다시 읽어** 달라진 행만 쓴다. API를 부르지 않는다.
  * 해석(`parseJudgement`)·구단 확인·요약 손질을 고쳤을 때 쓴다(지시문을 고쳤으면 다시 물어야 한다 — `--rejudge`).
@@ -421,7 +454,7 @@ export async function replayJudgements(supabase, rows, { names, fetchImpl = fetc
     const s = judgeSummary(raw.summary_ko, fixes);
     if (!s.text) return;
     const rawClubs = [raw.from, raw.to, ...(raw.suitors ?? []), raw.on_loan?.owner, raw.on_loan?.at].filter((c) => typeof c === "string" && c.trim());
-    const judged = { kind: "move", player: r.verdict_player_name, playerKo: koNameOf(raw.player_ko, fixes), summary: s.text, rawClubs };
+    const judged = { kind: "move", player: r.verdict_player_name, playerKo: koNameOf(raw.player_ko, fixes), summary: s.text, rawClubs, loanOwner: r.verdict_loan_owner ?? null };
     // 집계·구단 확인은 판정 재생의 것이라 따로 받는다(요약만 고친 행이 "판정"으로 세어지지 않게)
     const { summary_ko } = await settleJudgement({ id: r.id, playerKey: r.verdict_player, player: r.verdict_player_name, mode: "summary", prev: r }, judged, r.verdict_raw, { out: newStats(1), warnings: [], book: names, nameRun, clubCache: [], lookup, nowMs, verdictAt: r.verdict_at });
     if (!summary_ko || summary_ko === r.summary_ko) return;
@@ -455,6 +488,14 @@ export async function replayJudgements(supabase, rows, { names, fetchImpl = fetc
     }
     const update = await settleJudgement(n, judged, r.verdict_raw, { out, book: names, nameRun, clubCache, lookup, nowMs, verdictAt: r.verdict_at });
     if (!("summary_ko" in update)) update.summary_ko = r.summary_ko ?? null;
+    // 옛 소속이라 고친 출발은 되돌리지 않는다(`origin-check.mjs`의 `noteRaw`)
+    const fix = keptOrigin(r.verdict_raw);
+    if (fix && update.verdict === "move" && update.verdict_from === fix.from) {
+      update.verdict_from = fix.to;
+      update.summary_ko = r.summary_ko ?? null;
+    }
+    // 여자 축구라 접은 보도도 되살리지 않는다
+    if (foldedWomens(r.verdict_raw)) continue;
     if (sameVerdict(r, update)) continue;
     const { error } = await supabase.from("transfer_news").update(update).eq("id", r.id);
     if (error) { out.failed += 1; out.warnings.push(`#${r.id} 재생 저장 실패: ${error.message}`); continue; }
@@ -468,20 +509,26 @@ export async function replayJudgements(supabase, rows, { names, fetchImpl = fetc
 /**
  * 판정 단계 — 파생이 넘긴 대상(`judgeNeeds`, 우선순위로 정렬된 것)을 묻고 저장한다.
  * @param {import("@supabase/supabase-js").SupabaseClient} supabase service_role 클라이언트
- * @param {{ id: number, playerKey: string | null, player: string | null, body: string, clubs?: string[], source_id?: string, external_id?: string, url?: string,
- *   summary_ko?: string | null, published_at?: string, mode?: "full" | "summary", prev?: object | null }[]} needs
+ * @param {{ id: number, playerKey: string | null, player: string | null, screen?: boolean, body: string, clubs?: string[], source_id?: string, external_id?: string, url?: string,
+ *   summary_ko?: string | null, published_at?: string, mode?: "full" | "summary", prev?: object | null }[]} allNeeds
  *   `playerKey`가 null이면 규칙이 선수를 못 뽑은 보도다 — 모델이 선수를 읽는다. `mode: "summary"`는 요약만 다시 받는다(판정은 그대로).
- *   `prev`는 그 행에 저장된 판정 컬럼(판정 불가일 때 옛 판정을 지키고 실패 횟수를 센다).
+ *   `screen`이면 싼 모델의 선별을 먼저 지난다. `prev`는 그 행에 저장된 판정 컬럼(판정 불가일 때 옛 판정을 지키고 실패 횟수를 센다).
  * @param {{ apiKey?: string, names: ReturnType<import("./names-ko.mjs").createNameBook>, limit?: number, client?: object, fetchImpl?: typeof fetch, lookup?: typeof lookupKo,
  *   corrections?: object, nowMs?: number, config?: typeof JUDGE_CONFIG }} opts
  *   `client`·`fetchImpl`·`lookup`은 테스트용, `system`·`config`는 지시문·설정 비교용(같은 보도에 다른 지시문·모델로 물을 때).
+ *   `batch`를 켜면 먼저 배치(반값)로 한꺼번에 묻고, 답이 오지 않은 보도만 하나씩 묻는다(`judge-batch.mjs`) — 정기 실행이 켠다.
  *   `corrections`가 없으면 `glossary-ko.json`의 교정표를 쓴다. `log`(Console)를 주면 20건마다 진행을 찍는다.
  * @returns 저장한 값(`updates` — 파생이 메모리의 행에 곧바로 입혀 다시 파생한다)과 집계. `namesWritten`이 0보다 크면 이름 사전을 다시 읽는다
  */
-export async function runJudgements(supabase, needs, { apiKey, names, limit = JUDGE_MAX_PER_RUN, client, fetchImpl = fetch, lookup = lookupKo, corrections, nowMs = Date.now(), log = null, system = buildSystem(), config = JUDGE_CONFIG, articleRetry, timeBudgetMs = JUDGE_TIME_BUDGET_MS, now = Date.now, concurrency = JUDGE_CONCURRENCY } = {}) {
+export async function runJudgements(supabase, allNeeds, { apiKey, names, limit = JUDGE_MAX_PER_RUN, client, fetchImpl = fetch, lookup = lookupKo, corrections, nowMs = Date.now(), log = null, system = buildSystem(), config = JUDGE_CONFIG, articleRetry, timeBudgetMs = JUDGE_TIME_BUDGET_MS, now = Date.now, concurrency = JUDGE_CONCURRENCY, batch: useBatch = false, sleep } = {}) {
   const api = client ?? new Anthropic({ apiKey, timeout: JUDGE_TIMEOUT_MS, maxRetries: JUDGE_SDK_RETRIES });
   const fixes = corrections ?? loadGlossary().corrections;
+  // 규칙이 단계도 선수도 못 읽은 보도는 싼 모델이 먼저 거른다 — 통과한 것만 아래에서 판정한다(`judge-screen.mjs`)
+  const screen = await screenNeeds(supabase, api, allNeeds, { limit });
+  const needs = screen.needs;
   const out = newStats(needs.length);
+  Object.assign(out, { screened: screen.asked, screenDropped: screen.dropped, screenInputTokens: screen.inputTokens, screenOutputTokens: screen.outputTokens, deferred: Math.max(0, needs.length - limit) });
+  out.warnings.push(...screen.warnings);
   if (needs.length > limit) out.warnings.push(`판정 상한(${limit}) — 남은 ${needs.length - limit}건은 다음 실행이 잇는다`);
   const promptPrint = judgeFingerprint(system, config);
   const nameRun = newNameRun();
@@ -495,6 +542,25 @@ export async function runJudgements(supabase, needs, { apiKey, names, limit = JU
   };
 
   const batch = needs.slice(0, limit);
+  // 배치로 먼저 물은 보도 — 본문·요청과, 답이 왔으면 그 답(`message`). 여기 없거나 답이 없는 보도는 아래에서 하나씩 묻는다
+  const asked = new Map();
+  if (useBatch && batch.length >= BATCH_MIN) {
+    const queue = [...batch];
+    const prepare = async () => {
+      for (let n = queue.shift(); n; n = queue.shift()) {
+        const article = wantsArticle(n) ? await fetchArticleText(n.url, fetchImpl, articleRetry) : "";
+        // 본문을 다시 받으려던 행이 또 못 받았으면 묻지 않는다(`judgeOne`)
+        asked.set(n, { article, message: null, request: n.mode === "article" && !article ? null : buildJudgeRequest(n, names, system, article, config) });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, concurrency) }, prepare));
+    const got = await askInBatch(api, batch.filter((n) => asked.get(n).request).map((n) => ({ id: n.id, params: asked.get(n).request })), { sleep, now });
+    out.warnings.push(...got.warnings);
+    for (const [n, a] of asked) a.message = got.messages.get(String(n.id)) ?? null;
+    // 답을 받은 보도부터 저장한다 — 남은 보도의 동기 호출이 한도·장애로 멈춰도 이미 받은(과금된) 답을 버리지 않는다
+    batch.sort((x, y) => Number(!asked.get(x).message) - Number(!asked.get(y).message));
+    log?.log(`  배치로 받은 답 ${got.messages.size}/${batch.length}`);
+  }
   const started = Date.now();
   /**
    * 보도 한 건을 묻고 저장한다. 돌려주는 값: "done"(판정·판정 불가·영구 실패 — 다음 행으로) · "transient"(일시 실패 — 다시 물을 수 있다)
@@ -507,10 +573,11 @@ export async function runJudgements(supabase, needs, { apiKey, names, limit = JU
     const updates = [];
     const done = (status, extra = {}) => ({ status, warnings, updates, ...extra });
     // 기사 본문 — 받지 못하면 저장된 글만으로 판정한다(실패가 아니다). 받았는지는 `verdict_article_chars`로 남는다(0 = 못 받음)
+    const ready = asked.get(n);
     let article = "";
     const articleSource = wantsArticle(n);
     if (articleSource) {
-      article = await fetchArticleText(n.url, fetchImpl, articleRetry);
+      article = ready ? ready.article : await fetchArticleText(n.url, fetchImpl, articleRetry);
       out[article ? "articles" : "articleMissing"] += 1;
     }
     // 본문 없이 낸 판정을 본문으로 다시 보려는 행(`mode: "article"`) — 이번에도 못 받으면 **묻지 않는다**. 같은 글로 다시 물으면 비용만 들고
@@ -524,7 +591,7 @@ export async function runJudgements(supabase, needs, { apiKey, names, limit = JU
       return done("done");
     }
     const input = prepareJudgeInput(n, article);
-    const request = buildJudgeRequest(n, names, system, article, config);
+    const request = ready?.request ?? buildJudgeRequest(n, names, system, article, config);
     const provenance = {
       verdict_model: request.model,
       verdict_prompt: promptPrint,
@@ -534,11 +601,16 @@ export async function runJudgements(supabase, needs, { apiKey, names, limit = JU
     let judged;
     let rawText = null;
     try {
-      const res = await api.messages.create(request);
+      const answered = ready?.message ?? null;
+      if (ready) ready.message = null; // 배치의 답은 한 번만 쓴다 — 다시 물을 때(일시 실패)는 새로 묻는다
+      const res = answered ?? await api.messages.create(request);
+      if (answered) out.batched += 1;
       out.inputTokens += res.usage?.input_tokens ?? 0;
       out.outputTokens += res.usage?.output_tokens ?? 0;
       out.cacheReadTokens += res.usage?.cache_read_input_tokens ?? 0;
       out.cacheWriteTokens += res.usage?.cache_creation_input_tokens ?? 0;
+      // 출력 형식을 끝내 맞추지 못했다 — 받은 글은 버린다. 다시 보내면 되는 실패라 일시 실패와 같다
+      if (res.stop_reason === "schema_enforcement_failed") return done("transient");
       rawText = res.content.filter((b) => b.type === "text").map((b) => b.text).join("");
       judged = res.stop_reason === "refusal" || res.stop_reason === "model_context_window_exceeded"
         ? { kind: "invalid", reason: res.stop_reason === "refusal" ? "모델이 거절" : "문맥 상한을 넘었다", truncated: true }

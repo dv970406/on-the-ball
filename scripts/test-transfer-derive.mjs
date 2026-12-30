@@ -575,6 +575,9 @@ const VERDICT = {
     row("Arsenal are keen on Leipzig winger John Doe.", { stage: "rumour", verdict: "move", verdict_player: "john doe", verdict_at: "2026-09-24T00:00:00Z", summary_ko: "요약", verdict_from: "RB Leipzig", verdict_to: "Arsenal", verdict_suitors: [], verdict_stage: "rumour" }),
     row("Arsenal lead Newcastle and Chelsea for Leipzig winger John Doe.", { stage: "rumour", verdict: "move", verdict_player: "john doe", verdict_at: "2026-09-24T00:00:00Z", summary_ko: "요약", verdict_from: "RB Leipzig", verdict_to: "Arsenal", verdict_suitors: ["Newcastle United", "Chelsea"], verdict_stage: "rumour" }),
   ]),
+  // 루머의 행선지 — 구단이 하나뿐이면 그 구단, 협상 상대가 정해졌으면 관심 구단이 있어도 그 구단
+  destKept: judged([row("Arsenal want Leipzig winger John Doe.", { stage: "rumour", ...V("move", { summary_ko: "요약", verdict_from: "RB Leipzig", verdict_to: "Arsenal", verdict_suitors: [], verdict_stage: "rumour" }) })]),
+  destTalks: judged([row("Arsenal in talks for Leipzig winger John Doe, Chelsea also keen.", { stage: "talks", ...V("move", { summary_ko: "요약", verdict_from: "RB Leipzig", verdict_to: "Arsenal", verdict_suitors: ["Chelsea"], verdict_stage: "talks" }) })]),
   // 행선지로만 적히고 투표에서 진 구단(첼시)도 최근 보도의 것이면 관심 구단 끝에 남긴다
   suitorsNoNew: judged([
     row("Chelsea want Leipzig winger John Doe.", { stage: "rumour", verdict: "move", verdict_player: "john doe", verdict_at: "2026-09-24T00:00:00Z", summary_ko: "요약", verdict_from: "RB Leipzig", verdict_to: "Chelsea", verdict_suitors: [] }),
@@ -588,7 +591,10 @@ const WIDE = {
   // 단계 없음 + 선수 있음 + 이적 낱말 + 5대 리그 구단 → 선수를 비워 판정자에게 묻는다
   soft: judged([row("Bayern Munich would move for John Doe if he becomes available at Chelsea.", { stage: "unknown", relevance: 0.2 })]),
   softNoVocab: judged([row("John Doe scored twice as Chelsea beat Bayern Munich.", { stage: "unknown", relevance: 0.2 })]),
-  softNoPlayer: judged([row("Bayern Munich would move for the Chelsea winger.", { stage: "unknown", relevance: 0.2, players: [] })]),
+  softNoPlayer: judged([row("Bayern Munich would move for the Chelsea winger.", { stage: "unknown", relevance: 0.2, players: [], clubs: ["Bayern Munich", "Chelsea"] })]),
+  softNoPlayerOld: judged([row("Bayern Munich would move for the Chelsea winger.", { stage: "unknown", relevance: 0.2, players: [], clubs: ["Bayern Munich", "Chelsea"], published_at: "2026-09-10T00:00:00Z" })]),
+  softNoPlayerOutside: judged([row("Al Hilal would move for the Galatasaray winger.", { stage: "unknown", relevance: 0.2, players: [], clubs: ["Al Hilal", "Galatasaray"] })]),
+  softScreened: judged([row("Bayern Munich would move for the Chelsea winger.", { stage: "unknown", relevance: 0.2, players: [], clubs: ["Bayern Munich", "Chelsea"], verdict: "not_move", verdict_player: null, verdict_at: "2026-09-24T00:00:00Z" })]),
   softOutside: judged([row("Al Hilal would move for John Doe of Galatasaray.", { stage: "unknown", relevance: 0.2 })]),
   softNotMove: judged([row("Bayern Munich would move for John Doe if he becomes available at Chelsea.", { stage: "unknown", relevance: 0.2, verdict: "not_move", verdict_player: null, verdict_at: "2026-09-24T00:00:00Z" })]),
   // 판정이 오면 판정자가 읽은 선수·단계로 딜이 된다(규칙의 이름이 아니라)
@@ -1219,6 +1225,22 @@ const SAME_ID = deriveDeals([
   G("rumour", "São Paulo FC", "São Paulo FC want John Doe Junior of Benfica and Chelsea watch.", { players: ["John Doe Junior"], verdict_player: "john doe junior", verdict_player_name: "John Doe Junior", verdict_suitors: ["Chelsea"] }),
 ], { nowMs: NOW, windows: WINDOWS, names: sameIdBook(), requireVerified: true, requireVerdict: true, existingKeys: new Set([JOHN, dealKey("john doe junior")]) });
 
+// 이름의 낱말이 겹치는 다른 선수
+const nameRows = (list) => list.map(([name, body, from, to, extra], i) => row(body, { stage: "rumour", players: [name], source_id: `rss:n${i}`, ...MOVE({ verdict_player: name.toLowerCase(), verdict_player_name: name, verdict_stage: "rumour", verdict_from: from, verdict_to: to, verdict_form: "permanent", verdict_suitors: [] }), ...extra }));
+const namesOf = (list, players, cache = []) => deriveDeals(nameRows(list), { nowMs: NOW, windows: WINDOWS, names: createNameBook({ players, cache }), requireVerified: true, requireVerdict: true, existingKeys: new Set() });
+const ALISSON = { alisson: { ko: "알리송", wikidataId: "Q1" } };
+const SANTOS = { kind: "player", key: "alisson santos", name_ko: null, wikidata_id: "Q2" };
+const ALISSON_ROWS = [["Alisson", "Juventus want Liverpool goalkeeper Alisson.", "Liverpool", "Juventus"], ["Alisson Santos", "Juventus want Napoli winger Alisson Santos.", "Napoli", "Juventus"]];
+const LUIZ = { "andre luiz": { ko: "안드레 루이스", birthYear: 2006, oneName: { name: "andre", club: "Corinthians" } } };
+const LUIZ_CACHE = [{ kind: "player_club", key: "andre luiz", name_en: "Corinthians", name_ko: null, wikidata_id: "Q9", checked_at: "2026-09-24T00:00:00Z" }, { kind: "player_owner_club", key: "andre luiz", name_en: "x", name_ko: null, wikidata_id: null, checked_at: "2026-09-24T00:00:00Z" }];
+const NAMESAKES = {
+  known: namesOf(ALISSON_ROWS, ALISSON, [SANTOS]),
+  unknown: namesOf(ALISSON_ROWS, { ...ALISSON, "alisson santos": { ko: "알리송 산투스" } }),
+  other: namesOf([["Andre Luiz", "Leeds United want Sporting Kansas City winger Andre Luiz.", "Sporting Kansas City", "Leeds United"]], LUIZ, LUIZ_CACHE),
+  silent: namesOf([["Andre Luiz", "Leeds United want winger Andre Luiz.", null, "Leeds United"]], LUIZ, LUIZ_CACHE),
+  self: namesOf([["Andre Luiz", "Napoli want Corinthians midfielder Andre Luiz.", "Corinthians", "Napoli"]], LUIZ, LUIZ_CACHE),
+};
+
 // 틀린 이름으로 물은 보도 — 모델이 바로잡은 이름으로 딜을 열고, 틀린 이름으로 저장된 딜을 잇고, 다시 묻지 않는다
 const WRONG = { players: ["Benfica John Doe"], verdict_player: "benfica john doe", verdict_player_name: "John Doe" };
 const renamed = (rows, existingKeys = new Map()) => deriveDeals(rows, { nowMs: NOW, windows: WINDOWS, names: createNameBook({ players: { "john doe": { ko: "존 도" }, "johnny doehler": { ko: "조니 돌러" } } }), requireVerified: true, requireVerdict: true, existingKeys });
@@ -1420,7 +1442,9 @@ const UNIT = [
   { name: "이름 — 줄여 쓴 이름은 긴 이름의 딜로 합친다(딜이 둘로 갈리지 않고, 줄인 이름으로 난 판정도 그 딜의 판정이라 다시 묻지 않는다)", got: [SAGA.suffix.deals.map((d) => [d.player, d.report_count]), SAGA.suffix.judgeNeeds.map((x) => x.player)], want: [[["John van Doe", 2]], []] },
   { name: "넓힌 후보 — 단계 없음 + 선수 + 이적 낱말 + 5대 리그 구단이면 선수를 비워 판정자에게 묻는다", got: WIDE.soft.judgeNeeds.map((x) => [x.player, x.playerKey]), want: [[null, null]] },
   { name: "넓힌 후보 — 이적 낱말이 없으면 묻지 않는다(경기 기사)", got: WIDE.softNoVocab.judgeNeeds.length, want: 0 },
-  { name: "넓힌 후보 — 규칙이 선수를 못 잡았으면 묻지 않는다", got: WIDE.softNoPlayer.judgeNeeds.length, want: 0 },
+  { name: "넓힌 후보 — 규칙이 선수도 못 잡았으면 싼 모델의 선별을 먼저 지난다(선수까지 잡은 행은 곧바로 묻는다)", got: [WIDE.softNoPlayer.judgeNeeds.map((x) => [x.playerKey, x.screen]), WIDE.soft.judgeNeeds.map((x) => x.screen)], want: [[[null, true]], [false]] },
+  { name: "넓힌 후보 — 선수도 못 잡은 보도는 최근 것만, 5대 리그 구단이 적힌 것만 선별한다", got: [WIDE.softNoPlayerOld.judgeNeeds.length, WIDE.softNoPlayerOutside.judgeNeeds.length], want: [0, 0] },
+  { name: "넓힌 후보 — 선별에서 걸러진 보도는 다시 묻지 않는다", got: WIDE.softScreened.judgeNeeds.length, want: 0 },
   { name: "넓힌 후보 — 5대 리그 구단이 없으면 묻지 않는다", got: WIDE.softOutside.judgeNeeds.length, want: 0 },
   { name: "넓힌 후보 — 이동 아님 판정을 받았으면 다시 묻지 않고 딜도 없다", got: [WIDE.softNotMove.judgeNeeds.length, WIDE.softNotMove.deals.length], want: [0, 0] },
   { name: "넓힌 후보 — 이동 판정이 오면 판정자가 읽은 선수·단계·구단으로 딜이 된다(규칙의 이름을 쓰지 않는다)", got: pick(WIDE.softMoved.deals[0] ?? {}, ["player", "stage", "from_club_code", "to_club_code"]), want: { player: "John Doe", stage: "rumour", from_club_code: "chelsea", to_club_code: "bayern-munchen" } },
@@ -1435,7 +1459,7 @@ const UNIT = [
   { name: "금액 — 판정이 없는 딜(규칙만)은 규칙 금액을 쓴다", got: pick(FEE.unjudgedRule.deals[0] ?? {}, ["fee_amount", "fee_kind"]), want: { fee_amount: 47, fee_kind: null } },
   { name: "금액 — 지난 창에 거절된 제안(근거 구절 \"in July … knocked back\")은 딜 금액이 아니다(스콧)", got: pick(FEE.pastBid.deals[0] ?? {}, ["fee_amount", "fee_kind"]), want: { fee_amount: null, fee_kind: null } },
   { name: "금액 — 한국어 요약의 금액 절이 지난 때(\"지난여름\")를 말하면 딜 금액이 아니다", got: FEE.pastBidKo.deals[0]?.fee_amount, want: null },
-  { name: "금액 — 딜의 상대(관심 구단 맨 앞 첼시)가 아닌 구단(아스날)의 제안은 딜 금액이 아니다(콴사)", got: pick(FEE.otherClubBid.deals[0] ?? {}, ["fee_amount", "to_club_code"]), want: { fee_amount: null, to_club_code: "chelsea" } },
+  { name: "금액 — 딜의 상대(관심 구단 맨 앞 첼시)가 아닌 구단(아스날)의 제안은 딜 금액이 아니다(콴사)", got: [FEE.otherClubBid.deals[0]?.fee_amount, FEE.otherClubBid.deals[0]?.suitorCodes[0]], want: [null, "chelsea"] },
   { name: "금액 — 딜의 상대가 낸 지금의 제안은 쓴다", got: pick(FEE.currentBid.deals[0] ?? {}, ["fee_amount", "fee_kind"]), want: { fee_amount: 50, fee_kind: "bid" } },
   { name: "금액 — 과거형으로 넣은 제안(\"who offered £18m\")은 앞으로의 말이 함께 있어도 제안액이다", got: FEE.plannedButOffered.deals[0]?.fee_kind, want: "bid" },
   { name: "금액 — 루머 딜의 아직 넣지 않은 제안(\"a possible £18m bid\")은 제안액이 아니라 평가액이다(비베로스)", got: pick(FEE.plannedBid.deals[0] ?? {}, ["stage", "fee_amount", "fee_kind"]), want: { stage: "rumour", fee_amount: 18, fee_kind: "valuation" } },
@@ -1484,11 +1508,12 @@ const UNIT = [
   { name: "선수 없음 — LLM이 읽은 선수(verdict_player_name)로 딜이 묶이고 LLM 단계·구단을 쓴다", got: pick(VERDICT.unnamedJudged.deals[0] ?? {}, ["player", "from_club_code", "to_club_code", "stage"]), want: { player: "John Doe", from_club_code: "sc-freiburg", to_club_code: "aston-villa", stage: "official" } },
   { name: "선수 없음 — 이동 아님으로 판정된 보도는 다시 묻지 않는다", got: [VERDICT.unnamedNotMove.judgeNeeds.length, VERDICT.unnamedNotMove.deals.length], want: [0, 0] },
   { name: "단계 — 다선수 기사에서 규칙이 그 선수의 단계를 못 읽으면 LLM 단계(talks)를 쓴다", got: [VERDICT.llmStage.deals[0]?.stage, VERDICT.llmStage.skipped["그 선수의 단계 없음"] ?? 0], want: ["talks", 0] },
-  { name: "관심 구단 — 행선지는 최신 보도(2배)의 브라이턴, 옛 보도가 행선지로도 적은 아스날이 관심 구단 맨 앞이고 구단 행도 만든다", got: [VERDICT.suitors.deals[0]?.to_club_code, VERDICT.suitors.deals[0]?.suitorCodes, VERDICT.suitors.clubs.map((c) => c.code).sort()], want: ["brighton-hove", ["arsenal", "aston-villa"], ["arsenal", "aston-villa", "brighton-hove", "sturm-graz"]] },
-  { name: "관심 구단 유력한 순 — 표가 같으면 보도 안에서 먼저 적힌 구단이 앞이다", got: [VERDICT.suitorsTie.deals[0]?.to_club_code, VERDICT.suitorsTie.deals[0]?.suitorCodes], want: ["arsenal", ["tottenham", "aston-villa", "newcastle"]] },
-  { name: "관심 구단 유력한 순 — 최신 보도(2배)의 구단이 옛 보도 한 건의 구단보다 앞이다", got: VERDICT.suitorsRecent.deals[0]?.suitorCodes, want: ["newcastle", "tottenham"] },
-  { name: "관심 구단 유력한 순 — 부인 보도의 행선지는 표가 아니다(첼시가 뉴캐슬 위로 오르지 않는다)", got: [VERDICT.suitorsDead.deals[0]?.to_club_code, VERDICT.suitorsDead.deals[0]?.suitorCodes], want: ["arsenal", ["newcastle", "chelsea"]] },
-  { name: "관심 구단 유력한 순 — 행선지 투표에서 진 최근 구단은 관심 구단 끝에 남는다", got: [VERDICT.suitorsNoNew.deals[0]?.to_club_code, VERDICT.suitorsNoNew.deals[0]?.suitorCodes], want: ["arsenal", ["newcastle", "chelsea"]] },
+  { name: "관심 구단 — 여러 구단이 노리는 루머는 행선지를 비우고, 최신 보도(2배)의 브라이턴이 맨 앞이다(구단 행도 만든다)", got: [VERDICT.suitors.deals[0]?.to_club_code, VERDICT.suitors.deals[0]?.suitorCodes, VERDICT.suitors.clubs.map((c) => c.code).sort()], want: [null, ["brighton-hove", "arsenal", "aston-villa"], ["arsenal", "aston-villa", "brighton-hove", "sturm-graz"]] },
+  { name: "관심 구단 유력한 순 — 표가 같으면 보도 안에서 먼저 적힌 구단이 앞이다", got: [VERDICT.suitorsTie.deals[0]?.to_club_code, VERDICT.suitorsTie.deals[0]?.suitorCodes], want: [null, ["arsenal", "tottenham", "aston-villa", "newcastle"]] },
+  { name: "관심 구단 유력한 순 — 최신 보도(2배)의 구단이 옛 보도 한 건의 구단보다 앞이다", got: VERDICT.suitorsRecent.deals[0]?.suitorCodes, want: ["arsenal", "newcastle", "tottenham"] },
+  { name: "관심 구단 유력한 순 — 부인 보도의 행선지는 표가 아니다(첼시가 뉴캐슬 위로 오르지 않는다)", got: [VERDICT.suitorsDead.deals[0]?.to_club_code, VERDICT.suitorsDead.deals[0]?.suitorCodes], want: [null, ["arsenal", "newcastle", "chelsea"]] },
+  { name: "관심 구단 유력한 순 — 행선지 투표에서 진 최근 구단은 관심 구단 끝에 남는다", got: [VERDICT.suitorsNoNew.deals[0]?.to_club_code, VERDICT.suitorsNoNew.deals[0]?.suitorCodes], want: [null, ["arsenal", "newcastle", "chelsea"]] },
+  { name: "루머의 행선지 — 관심 구단이 하나뿐이거나 협상 이상이면 행선지를 그대로 둔다", got: [VERDICT.destKept, VERDICT.destTalks].map((d) => [d.deals[0]?.to_club_code, d.deals[0]?.suitorCodes]), want: [["arsenal", []], ["arsenal", ["chelsea"]]] },
   { name: "관심 구단 — 저장된 판정의 별칭(\"Hull\")을 지금의 사전으로 맞춰 헐 시티가 한 코드로만 실린다", got: [VERDICT.suitorsAlias.deals[0]?.suitorCodes, VERDICT.suitorsAlias.clubs.map((c) => c.code).sort()], want: [["arsenal", "hull-city"], ["arsenal", "hull-city", "sturm-graz"]] },
   { name: "관심 구단 — 행선지 없이 관심 구단만 있는 루머(비5대 리그 소속, 5대 리그 구단들이 관심)도 딜이고 이름 조회 대상에 관심 구단이 든다", got: [VERDICT.suitorsOnly.deals[0]?.to_club_code ?? null, VERDICT.suitorsOnly.deals[0]?.suitorCodes, VERDICT.suitorsOnly.nameNeeds[0]?.suitorCanonicals], want: [null, ["arsenal", "brighton-hove"], ["Arsenal", "Brighton"]] },
   { name: "폴백 — 보도에 소속이 없으면 현 소속 캐시가 출발 구단이다(행선지는 그대로)", got: [FALLBACK.used.deals[0]?.from_club_code, FALLBACK.used.deals[0]?.to_club_code, FALLBACK.used.fromFallback, FALLBACK.used.clubNeeds.length], want: ["bayern-munchen", "chelsea", 1, 0] },
@@ -1589,6 +1614,8 @@ const UNIT = [
   { name: "딜 합치기 — 댓글이 달려 남는 옛 딜은 관심을 비우고(다시 복사되지 않게) 단계를 남는 딜과 맞춘다", got: WRITE_MERGE_KEPT, want: { deals: [1, 2], moved: ["u1", "u2"], left: 0, old: "official" } },
   { name: "딜 합치기 — 관심을 옮기지 못했으면 옛 딜을 지우지 않는다", got: WRITE_MERGE_FAIL, want: { deals: [1, 2], moved: [], left: 2, old: "rumour" } },
   { name: "바로잡은 이름 — 딜은 모델이 읽은 선수로 열리고 다시 묻지 않는다(다시 물은 행도 같다)", got: [RENAMED.fresh, RENAMED.reasked].map((d) => [d.deals.map((x) => [x.player, x.deal_key === JOHN]), d.judgeNeeds.length]), want: [[[["John Doe", true]], 0], [[["John Doe", true]], 0]] },
+  { name: "이름이 겹치는 다른 선수 — ⚠ 한 낱말 선수와 그 낱말이 든 다른 선수의 딜을 합치지 않는다(항목이 다르거나 출발이 다르다)", got: [NAMESAKES.known, NAMESAKES.unknown].map((d) => d.deals.map((x) => x.player).sort()), want: [["Alisson", "Alisson Santos"], ["Alisson", "Alisson Santos"]] },
+  { name: "이름이 겹치는 다른 선수 — ⚠ 동명이인이 있는 사전 항목은 그 구단이 나올 때만 생년·소속을 붙인다", got: [NAMESAKES.other, NAMESAKES.silent, NAMESAKES.self].map((d) => d.deals.map((x) => [x.from_club_code, x.birth_year ?? null])), want: [[["sporting-kansas-city", null]], [[null, null]], [["corinthians", 2006]]] },
   { name: "바로잡은 이름 — 틀린 이름으로 저장된 딜을 잇는다(id·관심이 남는다)", got: RENAMED.stored.deals.map((x) => [x.player, x.deal_key === wrongKey, x.mergedKeys.length]), want: [["John Doe", true, 0]] },
   { name: "바로잡은 이름 — 바른 이름의 딜이 있으면 그 딜로 모으고 옛 딜의 키를 남긴다", got: RENAMED.both.deals.map((x) => [x.deal_key === JOHN, x.report_count, x.mergedKeys.join() === wrongKey]), want: [[true, 2, true]] },
   { name: "바로잡은 이름 — 판정 전 보도도 확인된 이름의 딜에 든다(저장된 딜을 잇는다)", got: RENAMED.pending.deals.map((x) => [x.player, x.deal_key === wrongKey, x.report_count]), want: [["John Doe", true, 2]] },
@@ -1600,7 +1627,7 @@ const UNIT = [
   { name: "바로잡은 이름 — 바로잡힌 보도가 범위 밖으로 나가도 저장된 딜의 이름으로 잇는다", got: RENAMED.byName.deals.map((x) => [x.player, x.deal_key === oldTrafford]), want: [["John Doe", true]] },
   { name: "바로잡은 이름 — ⚠ 재추출로 미확인 선수가 된 행도 그 선수로 다시 묻는다", got: [RENAMED.reextractedNew.deals.length, RENAMED.reextractedNew.judgeNeeds.map((n) => n.playerKey)], want: [0, ["tomas ribeiro"]] },
   { name: "바로잡은 이름 — ⚠ 재추출로 다른 선수가 된 행은 그 선수로 다시 묻는다", got: RENAMED.reextracted.judgeNeeds.map((n) => n.playerKey), want: ["johnny doehler"] },
-  { name: "딜 합치기 — 위키데이터 항목이 같은 선수·구단은 한 딜·한 구단이고 옛 딜의 키를 남긴다", got: SAME_ID.deals.map((d) => [d.report_count, d.to_club_code, d.mergedKeys.length]), want: [[2, "sao-paulo", 1]] },
+  { name: "딜 합치기 — 위키데이터 항목이 같은 선수·구단은 한 딜·한 구단이고 옛 딜의 키를 남긴다", got: SAME_ID.deals.map((d) => [d.report_count, d.suitorCodes, d.mergedKeys.length]), want: [[2, ["sao-paulo", "chelsea"], 1]] },
   { name: "재계약 가드 — 다른 구단의 관심을 읽은 판정이 있으면 딜을 버리지 않는다", got: ACCURACY.renewalWithSuitor.to_club_code, want: "chelsea" },
   { name: "결과 — 제목만 온 보도 하나로 오피셜이 되지 않는다", got: pick(ACCURACY.titleOnlyOfficial, ["stage", "settled_at"]), want: { stage: "talks", settled_at: null } },
   { name: "결과 — 제목만 온 오피셜도 다른 소스가 확인하면 오피셜이다", got: ACCURACY.titleOnlyBacked.stage, want: "official" },
@@ -1609,7 +1636,7 @@ const UNIT = [
   { name: "행선지 — 단계를 만든 보도의 구단이 행선지이고 밀린 구단은 관심 구단이다", got: pick(ACCURACY.stageClub, ["stage", "to_club_code", "suitorCodes"]), want: { stage: "talks", to_club_code: "chelsea", suitorCodes: ["arsenal"] } },
   { name: "관심 구단 — 결과가 나면 행선지만 남고 옛 루머의 구단은 빠진다", got: pick(ACCURACY.settledAlone, ["stage", "to_club_code", "suitorCodes"]), want: { stage: "official", to_club_code: "chelsea", suitorCodes: [] } },
   { name: "행선지 — 살아 있는 딜에서 결렬 보도의 구단은 표가 아니다", got: pick(ACCURACY.deadVote, ["stage", "to_club_code"]), want: { stage: "rumour", to_club_code: "chelsea" } },
-  { name: "사건 전환 — 루머 한 건의 형태가 흔들려도 앞 보도를 버리지 않는다", got: ACCURACY.formWobble.report_count === 2 && [ACCURACY.formWobble.to_club_code, ...ACCURACY.formWobble.suitorCodes].sort(), want: ["arsenal", "chelsea"] },
+  { name: "사건 전환 — 루머 한 건의 형태가 흔들려도 앞 보도를 버리지 않는다", got: ACCURACY.formWobble.report_count === 2 && [ACCURACY.formWobble.to_club_code, [...ACCURACY.formWobble.suitorCodes].sort()], want: [null, ["arsenal", "chelsea"]] },
   { name: "사건 전환 — 영입 발표 뒤의 임대설은 결과를 지우지 않는다", got: [ACCURACY.settledThenLoanRumour.stage, ACCURACY.settledThenLoanRumour.to_club_code, ACCURACY.settledThenLoanRumour.settled_at != null], want: ["official", "chelsea", true] },
   { name: "자유계약 — 앞으로 될 예정이라는 말은 지금의 자유계약이 아니다", got: [ACCURACY.futureFree.is_free_agent, ACCURACY.nowFree.is_free_agent], want: [false, true] },
   { name: "결과 — 제목만 온 오피셜도 발행사 둘이 전하면 받는다", got: CONFLICT.twoTitles.stage, want: "official" },
