@@ -160,7 +160,6 @@ const STYLE_ALLOWED = {
   "shadow-": [
     "src/shared/ui/sheet.tsx",
     "src/shared/ui/dialog.tsx",
-    "src/widgets/bottom-tab-bar/ui/bottom-tab-bar.tsx",
   ],
   "backdrop-blur": ["src/widgets/bottom-tab-bar/ui/bottom-tab-bar.tsx"],
   // 에메랄드가 나타나는 자리 — styling.md의 표와 한 쌍이다.

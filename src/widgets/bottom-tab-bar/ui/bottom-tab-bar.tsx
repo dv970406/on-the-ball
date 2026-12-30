@@ -36,6 +36,8 @@ const TABS: TabItem[] = [
  * 하단 탭바 — 좌우 12px 띄운 다크 알약.
  *
  * ⚠ backdrop-blur를 쓰는 **유일하게 허용된 요소**다. 헤더·모달 스크림에는 쓰지 않는다.
+ * ⚠ **그림자를 얹지 않는다** — 어두운 면이 밝은 화면 위에서 스스로 갈린다. 드롭 섀도는 바 둘레의 콘텐츠(행·엠블럼)를 뿌옇게 덮어
+ *   반투명한 막이 깔린 것처럼 보인다(`styling.md` 그림자 예외).
  * ⚠ 활성 탭은 흰 글자 + 흰 반투명 배경이고 **아이콘만 에메랄드**다.
  *   이 자리가 허용되는 근거는 원칙이 아니라 `styling.md`의 **에메랄드 자리 표**다 —
  *   같은 선택 상태인 구간 칩(`chipClassName`)은 잉크인데, 그 차이를 문장으로는 그을 수 없다.
@@ -89,7 +91,6 @@ export function BottomTabBar() {
           // (빌드 CSS에서 확인) — styling.md의 "벤더 prefix 수동 병기"는 clip-path처럼
           // 유틸이 없어 arbitrary로 쓰는 속성에 해당하고, 여기서는 병기가 중복이다.
           "backdrop-blur-[20px] backdrop-saturate-[160%]",
-          "shadow-[0_12px_32px_rgba(0,0,0,0.18),inset_0_0_0_1px_rgba(255,255,255,0.06)]",
           // 숨김 — 12px만 내려앉으며 흐려진다(바닥 여백 18px 안이라 화면을 벗어나지 않는다)
           "transition-[opacity,transform] duration-200 ease-otb",
           hidden && "pointer-events-none opacity-0 [transform:translateY(12px)]",

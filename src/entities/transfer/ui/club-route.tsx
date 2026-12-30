@@ -30,6 +30,9 @@ interface ClubRouteProps {
  *   한 줄을 나누면 출발 약칭이 `맨…`·`필라델피아 유…`로 잘렸다(실측) — 잘린 약칭은 어느 구단인지 알 수 없다(표의 규칙과 같다,
  *   `DealTable`). 행선지 덩어리가 들지 않으면 화살표 아래 다음 줄로 내려가고, 한 낱말이 칸보다 길 때만 그 안에서 꺾는다
  *   (`break-keep` + `overflow-wrap:anywhere`).
+ * ⚠ **줄마다 가운데로 맞춘다**(`items-center`) — 행선지가 여럿이어도 같다. 화살표(12px)·결렬 원(16px)은 줄(18px)보다 낮아서,
+ *   위로 맞추면(`items-start`) 엠블럼·글자의 가운데보다 3px·1px 솟는다(실측). 두 줄로 흐른 행선지 이름은 늘 제 줄에 혼자 서므로
+ *   (덩어리째 줄을 바꾼다) 위로 맞춰 줄 것이 없다.
  * ⚠ 표지(`data-name` — 이름 글자, `data-route-from` — 출발 덩어리, `data-route-to` — 행선지 덩어리, 구단이 여럿이면 `"stacked"`)는 표의
  *   범위(`DealTable`)가 md+에서 잘림을 풀고 줄을 바꾸는 데 쓴다. 이 컴포넌트는 폭을 모른다 — 소식 카드·미니 카드에서는 표지가 아무 일도 하지 않는다.
  * ⚠ **덩어리(출발 · 행선지 · 유력한 하나)의 첫째는 엠블럼이다** — 표(md+)의 행은 엠블럼 쌍을 행 머리에 따로 그리므로(`DealRow`) 범위가
@@ -68,7 +71,6 @@ export function ClubRoute({ deal, size, className, "data-col": dataCol }: ClubRo
       data-col={dataCol}
       className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-[5px] gap-y-0.5 text-[12px] text-ink-mute",
-        stacked && "items-start",
         className,
       )}
     >
