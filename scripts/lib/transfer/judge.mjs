@@ -332,6 +332,7 @@ async function settleJudgement(n, judged, rawText, ctx) {
     // 한 토큰 이름이라 접은 글은 사람이 봐야 한다 — 진짜 한 이름 선수(Patric·Dodo)는 사람 사전에 넣어야 열린다
     if (judged.unnamed && judged.mention) warnings.push(`#${n.id} 한 토큰 이름이라 선수를 특정하지 못했다: "${judged.mention}" — 선수가 맞으면 players-ko.json에 넣는다`);
     if (judged.retrospective) out.retrospective += 1;
+    if (judged.outsider) out.outsider += 1;
     if (judged.titleOnly) out.titleOnly += 1;
     Object.assign(update, { verdict: "not_move", verdict_evidence: judged.evidence, summary_ko: null });
   } else {
@@ -346,7 +347,7 @@ async function settleJudgement(n, judged, rawText, ctx) {
 
 const newStats = (read) => ({
   transient: [],
-  read, move: 0, notMove: 0, unnamed: 0, retrospective: 0, titleOnly: 0, invalid: 0, kept: 0, truncated: 0, summarized: 0, summaryInvalid: 0, failed: 0, extractedPlayers: 0,
+  read, move: 0, notMove: 0, unnamed: 0, retrospective: 0, outsider: 0, titleOnly: 0, invalid: 0, kept: 0, truncated: 0, summarized: 0, summaryInvalid: 0, failed: 0, extractedPlayers: 0,
   clubsVerified: 0, clubsRejected: 0, namesWritten: 0, summariesRenamed: 0,
   articles: 0, articleMissing: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, warnings: [], updates: [],
 });

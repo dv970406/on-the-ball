@@ -32,7 +32,7 @@ import { clampCp, slugify } from "../sync-db.mjs";
 import { clubCode, clubDisplay, presetClubs } from "./club-display.mjs";
 import { canonicalClubName } from "./clubs.mjs";
 import { contractText, parseContract } from "./contract.mjs";
-import { DEST, FORMER, FROM, LEFT_FREE, SUITOR_FROM, addVotes, collectVotes, topVote } from "./direction.mjs";
+import { DEST, FORMER, FROM_ORIGIN, LEFT_FREE, SUITOR_FROM, addVotes, collectVotes, topVote } from "./direction.mjs";
 import { extractTransfer } from "./extract.mjs";
 import { dealFee, feeFor, feeKindAllowed, resolveFee } from "./deal-fee.mjs";
 import { JUDGE_MAX_PER_RUN, normalizeQuote } from "./judge-parse.mjs";
@@ -402,6 +402,8 @@ function resolveDirection(items, player, key, stage) {
   // 행선지의 **확실한** 표(강한 규칙 문형 · LLM 판정) — 판정이 있는 딜에서는 약한 문형만으로 행선지를 정하지 않는다
   const firmDest = new Map();
   let judgedAny = false;
+  // 판정(LLM)이 출발로 읽은 구단 — 여기 없는 출발은 규칙 문형만으로 정한 것이다(호출부가 사전의 현 소속과 대조한다)
+  const judgedFrom = new Set();
   const last = items.at(-1);
   let anyFreeAgent = false;
   const freeAgentRe = SETTLED.has(stage) ? FREE_AGENT_RE : FREE_AGENT_NOW;
@@ -409,15 +411,16 @@ function resolveDirection(items, player, key, stage) {
   for (const it of items) {
     const w = it === last ? 2 : 1;
     addVotes(free, collectVotes(it.sentences, LEFT_FREE, player, w));
-    addVotes(from, collectVotes(it.sentences, FROM, player, w));
+    addVotes(from, collectVotes(it.sentences, FROM_ORIGIN, player, w));
     addVotes(dest, collectVotes(it.sentences, DEST, player, w));
     addVotes(firmDest, collectVotes(it.sentences, DEST.filter((p) => p.strong), player, w));
-    // 전 소속("former West Ham striker")은 이름 없이 쓰이는 일이 많아 단독 선수 기사 전체에서 읽는다
+    // 전 소속("former West Ham striker")은 이름 없이 쓰이는 일이 많아 단독 선수 기사 전체에서 읽는다(자유계약 선수에게만 쓴다 — 아래)
     addVotes(former, collectVotes(it.storySentences, FORMER, player, w));
     if (it.sentences.some((s) => freeAgentRe.test(s) && !FREE_AGENT_LATER.test(s))) anyFreeAgent = true;
     if (verdictOf(it.row, key) === "move" && (it.row.summary_ko ?? "").split(/(?<=\.)\s+/u).some((s) => FREE_AGENT_KO.test(s) && !FREE_AGENT_KO_LATER.test(s))) anyFreeAgent = true;
     if (verdictOf(it.row, key) === "move") {
       judgedAny = true;
+      if (it.row.verdict_from) judgedFrom.add(it.row.verdict_from);
       if (it.row.verdict_from) addVotes(from, new Map([[it.row.verdict_from, JUDGE_VOTE * w]]));
       if (it.row.verdict_to && (isDead(stage) || !isDead(it.stage))) {
         addVotes(dest, new Map([[it.row.verdict_to, JUDGE_VOTE * w]]));
@@ -443,9 +446,11 @@ function resolveDirection(items, player, key, stage) {
   // 판정(LLM)이 있는 딜에서 행선지가 규칙의 **약한 문형**("on loan at Juventus"·"to Bayern" 배경 언급)에서만 왔으면 믿지 않는다 —
   // 판정자가 "행선지 없음"이라 한 보도에 그 한 표가 얹혀 임대 구단·배경 구단이 행선지가 됐다(감사: 볼테마데 → 유벤투스 등 3건).
   if (judgedAny && destination && !firmDest.has(destination)) destination = null;
-  // 소속을 못 읽었으면 전 소속이 출발 구단이다 — 자유 계약("former Real Madrid defender")도 그 구단을 떠나온 것이다
-  const formerClub = origin ? null : topVote(former);
-  return { from: origin ?? (formerClub && formerClub !== destination ? formerClub : null), to: destination, isFree };
+  // 소속을 못 읽은 **자유계약 선수**는 전 소속("former Real Madrid defender")이 떠나온 구단이다.
+  // ⚠ 계약 중인 선수의 전 소속은 출발 구단이 아니다 — 여기서 채우면 뒤의 현 소속 폴백(위키데이터)이 돌지 못한다. 아스널 소속 라이스의
+  //   루머가 "former West Ham team-mate"의 웨스트햄을 출발로 달고 나갔다(운영). 소속을 모르면 비워 두고 폴백에 맡긴다
+  const formerClub = origin || !isFree ? null : topVote(former);
+  return { from: origin ?? (formerClub && formerClub !== destination ? formerClub : null), to: destination, isFree, fromByRule: Boolean(origin) && !judgedFrom.has(origin) };
 }
 
 /** 최근 보도로 보는 폭 — 루머의 행선지와, 행선지에서 밀려난 구단을 관심 구단으로 남길지를 이 안의 보도로 정한다 */
@@ -850,7 +855,7 @@ export function clubRowsToWrite(derivedClubs, names = createNameBook()) {
 /**
  * @param {object[]} rows  transfer_news 행(id, source_id, stage, players, body, published_at, relevance, verdict*, summary_ko)
  * @param {{ nowMs: number, windows?: object[], names?: ReturnType<typeof createNameBook>, memo?: ReturnType<typeof createExtractMemo>,
- *   requireVerified?: boolean, requireVerdict?: boolean, upgradeVerdicts?: boolean, rejudge?: boolean, rejudgeStalePrompt?: string | null, loanOnly?: boolean,
+ *   requireVerified?: boolean, requireVerdict?: boolean, upgradeVerdicts?: boolean, rejudge?: boolean, rejudgeStalePrompt?: string | null, loanOnly?: boolean, opinionOnly?: boolean,
  *   existingKeys?: Set<string> | Map<string, { stage: string, settled_at: string | null, form?: string | null, loan_clause?: string | null, to_club_code?: string | null, id?: number, has_user_data?: boolean }>, judgeLimit?: number }} opts
  *   `requireVerified`: 확인된 선수(`names.isVerifiedPlayer`)의 딜만 만든다 — 판정과 함께 켜면 `canOpenUnverified`가 예외를 연다.
  *     운영 실행(`runDerivation`)이 켠다.
@@ -860,6 +865,7 @@ export function clubRowsToWrite(derivedClubs, names = createNameBook()) {
  *   `upgradeVerdicts`: 원출력이 없는 옛 형식의 "이동" 판정을 한 번 다시 묻는다(시점·금액을 읽기 전의 판정). 운영 실행이 켠다.
  *   `rejudgeStalePrompt`: 지금 지시문의 지문(`judgeFingerprint`) — 주어지면 판정 행의 `verdict_prompt`가 다른 행을 다시 묻는다.
  *   `loanOnly`: `rejudgeStalePrompt`와 함께 — 그중 임대를 말하는 보도만(`mentionsLoan`) 다시 묻는다.
+ *   `opinionOnly`: `rejudgeStalePrompt`와 함께 — 그중 사람의 말·의견을 근거로 루머라 판정한 보도만(`mentionsOpinion`) 다시 묻는다.
  *   `existingKeys`: 저장된 딜 — `Map(deal_key → { stage, settled_at })`이면 판정이 덜 찬 딜의 단계 후퇴·결과 시각을 저장된 값으로 지킨다
  *     (`holdStage`·`settledAtFor`). `Set`(키만)이면 지키지 않는다.
  *   `judgeLimit`: 실행당 판정 상한(기본 `JUDGE_MAX_PER_RUN`) — 탐색용 몫(상한의 1/3)을 정하는 데 쓴다(`orderJudgeNeeds`).
@@ -1043,7 +1049,7 @@ export function deriveDeals(rows, opts) {
   const repOf = (c) => (c ? names.clubRepresentative(c) : c);
   const startMs = derivationStartMs(opts.nowMs, windows);
   const memo = opts.memo ?? createExtractMemo();
-  const modeOpts = { rejudge: Boolean(opts.rejudge), upgrade: Boolean(opts.upgradeVerdicts), stalePrompt: opts.rejudgeStalePrompt ?? null, loanOnly: Boolean(opts.loanOnly) };
+  const modeOpts = { rejudge: Boolean(opts.rejudge), upgrade: Boolean(opts.upgradeVerdicts), stalePrompt: opts.rejudgeStalePrompt ?? null, loanOnly: Boolean(opts.loanOnly), opinionOnly: Boolean(opts.opinionOnly) };
   // 저장된 딜 — Set(키만 — 테스트·옛 호출부)이든 Map(키 → { stage, settled_at })이든 받는다. 저장된 값은 Map일 때만 있다
   const existing = opts.existingKeys ?? new Set();
   const storedDeal = (k) => (existing instanceof Map ? (existing.get(k) ?? null) : null);
@@ -1205,9 +1211,24 @@ export function deriveDeals(rows, opts) {
     const suitorItems = segment?.prior.length ? withoutClubs(pooled, barredClubs(pooled, key, { form, loanClub: loanClubName })) : withoutClubs(items, barred);
     items = withoutClubs(items, barred);
     const dir = resolveDirection(items, player, key, resolved);
+    // 규칙 문형만으로 정한 출발(판정이 읽지 않은 구단) — 아래에서 사전의 현 소속과 대조한다. 임대 보유 구단으로 바뀐 뒤에는 대상이 아니다
+    const ruleFrom = dir.fromByRule ? dir.from : null;
     if (barred.has(dir.to)) dir.to = null;
     const aligned = contextOnly ? { to: dir.to, lead: [] } : alignDestination(dir, items, resolved, key);
     dir.to = aligned.to;
+    // 사전(위키데이터 캐시)이 아는 그 선수의 현 소속·보유 구단 — 규칙만으로 정한 출발·행선지를 아래에서 이것과 대조한다
+    const knownClubs = [names.currentClub(key), names.ownerClub(key)].map(repOf).filter(Boolean);
+    /*
+     * **판정이 있는 딜에서** 판정이 읽지 않은 행선지가 사전의 현 소속이면 지난 이적의 기록이다 — "X joined Arsenal from West Ham"의 아스널은 규칙의
+     * 강한 문형("joined <구단>")에 걸리지만 그 선수가 이미 뛰는 구단이고, 판정자는 그 구단을 행선지로 읽지 않았다. 확정된 이적(사전이 먼저 갱신된
+     * 경우)이 아니면 비운다. 판정이 그 구단을 행선지·관심 구단·임대 구단으로 읽었으면 건드리지 않는다(복귀설 — 사전이 낡아 옛 구단을 현 소속으로
+     * 아는 선수가 그 구단으로 돌아간다는 보도). 판정이 아직 없는 딜도 건드리지 않는다 — 옮긴 직후 사전이 먼저 갱신된 선수의 "could join X"일 수 있다.
+     */
+    if (dir.to && !SETTLED.has(resolved) && knownClubs.includes(repOf(dir.to))) {
+      const judgedMoves = items.filter((it) => verdictOf(it.row, key) === "move");
+      const judgedClubs = new Set(judgedMoves.flatMap((it) => [it.row.verdict_to, it.row.verdict_loan_club, it.row.verdict_loan_owner, ...(it.row.verdict_suitors ?? [])]).filter(Boolean).map(repOf));
+      if (judgedMoves.length && !judgedClubs.has(repOf(dir.to))) dir.to = null;
+    }
     // 조항은 그 임대의 것이다 — 빌라 임대에 붙은 조항이 헤타페 임대설에 실리지 않게 다른 구단 임대의 조항은 뺀다
     const clauseOf = (r) => (form === "loan" && r.verdict_loan_club && r.verdict_loan_club !== dir.to ? null : r.verdict_loan_clause);
     const loanClause = frozen ? (frozen.loan_clause ?? null) : ["loan", "loan_convert", "loan_extend"].includes(form) ? latestJudged(allJudged, key, clauseOf, { skipEmpty: true }) : null;
@@ -1222,6 +1243,25 @@ export function deriveDeals(rows, opts) {
      * 유명 선수의 출발이 "미확인"으로 뜨는 것은 기사가 소속을 굳이 적지 않아서다(케인 — 운영). 자유계약은 소속이 없고,
      * 행선지와 같은 구단은 이미 옮긴 뒤의 기록이라 쓰지 않는다. 보도가 소속을 말하면(규칙·LLM 표) 그쪽이 먼저다.
      */
+    /*
+     * 규칙만으로 정한 출발은 사전의 현 소속과 대조한다 — 판정이 소속을 읽지 못한 딜에서 규칙의 "from X" 표가 채운 출발이 위키데이터의 현 소속·
+     * 보유 구단과 다르고, **보도가 그 현 소속 구단도 함께 말하면** 출발을 비운다. "X joined Arsenal from West Ham"처럼 옛 이적을 말하는 문장은
+     * 문형 가드(`direction.mjs`의 `pastMove`)로 다 가를 수 없고, 그 한 표가 떠나온 지 오래인 구단을 출발로 세운다 — 그런 글은 지금 소속(아스널)을
+     * 같은 자리에서 말한다. 어느 쪽이 맞는지는 알 수 없다(사전도 낡는다 — 옮긴 직후의 선수) — 틀린 값보다 빈 칸이 낫다. 그래서 폴백으로도 채우지 않는다.
+     * 보도가 사전의 구단을 말하지 않으면 사전이 낡은 쪽이라 보도를 따르고("보도가 소속을 말하면 그쪽이 먼저다"), 확정된 이적에서 사전의 현 소속이
+     * 행선지면 이미 옮긴 뒤의 기록이라 다투지 않는다. 사전이 그 선수를 모르면 대조할 것이 없다.
+     */
+    let originDisputed = false;
+    if (ruleFrom && dir.from === ruleFrom && !dir.isFree) {
+      const known = knownClubs;
+      const said = new Set([...mentionedClubs(items.flatMap((it) => it.sentences))].map(repOf));
+      // 확정된 이적에서 사전의 현 소속이 행선지면 사전이 먼저 갱신된 것이다(떠나온 구단이 출발로 맞다)
+      const alreadyMoved = SETTLED.has(resolved) && known.includes(repOf(dir.to));
+      if (known.length && !known.includes(repOf(dir.from)) && !alreadyMoved && known.some((c) => said.has(c))) {
+        dir.from = null;
+        originDisputed = true;
+      }
+    }
     let usedFallback = false;
     // 출발을 위키데이터 캐시(현 소속·보유 구단)로 정했는가 — 그 캐시는 낡을 수 있어 재확인 대상이다(아래 `clubNeeds`)
     let usedClubCache = false;
@@ -1230,7 +1270,7 @@ export function deriveDeals(rows, opts) {
      * 출발이 비었거나 캐시의 현 소속(= 임대 구단)이면 보유 구단으로 바꾸고 임대 구단을 함께 둔다. 원소속 → 현 임대 구단 전환설은
      * 현 소속이 행선지와 같아 출발이 비던 자리다. 조기 복귀는 임대 구단이 계약을 넘기는 쪽이라 바꾸지 않는다.
      */
-    const cachedOwner = loanOwner || dir.isFree || form === "loan_recall" ? null : repOf(names.ownerClub(key));
+    const cachedOwner = loanOwner || dir.isFree || originDisputed || form === "loan_recall" ? null : repOf(names.ownerClub(key));
     if (cachedOwner && cachedOwner !== dir.to) {
       const cachedCurrent = repOf(names.currentClub(key));
       if (!dir.from || dir.from === cachedCurrent) {
@@ -1242,7 +1282,7 @@ export function deriveDeals(rows, opts) {
       }
     }
     // 임대 중인 선수의 현 소속(위키데이터)은 임대 구단일 수 있다 — 임대 상태를 아는 딜에는 쓰지 않는다(보유 구단은 위에서 채웠다)
-    if (!dir.from && !dir.isFree && !loanClubName) {
+    if (!dir.from && !dir.isFree && !loanClubName && !originDisputed) {
       const current = repOf(names.currentClub(key));
       if (current && current !== dir.to) {
         dir.from = current;

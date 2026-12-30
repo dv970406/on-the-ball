@@ -25,7 +25,8 @@ function resolveClub(phrase, strong, player) {
   return raw;
 }
 
-const P = (src, strong) => ({ re: new RegExp(src, "gu"), strong });
+/** @param {(before: string, rest: string) => boolean} [skip] 매치의 앞뒤 문맥이 이 판정에 걸리면 세지 않는다 · @param {RegExp} [notBefore] 매치 **바로 뒤**가 이 꼴이면 그 구단을 세지 않는다(`collectVotes`) — 정규식의 부정 전방 탐색으로 두면 구단명이 뒤로 물러나 "Bayern Munich boss"가 "Bayern"으로 다시 맞는다 */
+const P = (src, strong, notBefore = null, skip = null) => ({ re: new RegExp(src, "gu"), strong, notBefore, skip });
 const VERB = String.raw`(?:confirm(?:s|ed)?|complete(?:s|d)?|sign(?:s|ed)?|seal(?:s|ed)?|agree(?:s|d)?|reach(?:es|ed)?|announce(?:s|d)?|land(?:s|ed)?|secure(?:s|d)?)\b`;
 
 export const DEST = [
@@ -45,12 +46,34 @@ export const DEST = [
  */
 export const SUITOR_FROM = String.raw`(?<!\b(?:competition|interest|interested|offers?|bids?|approach(?:es)?|attention|enquir(?:y|ies)|rivals|suitors|including)\s+)`;
 
+/**
+ * "from X"가 **지난 이적의 이력**이면 X는 출발 구단이 아니다 — "who joined Arsenal from West Ham in 2023"의 웨스트햄은 떠나온 지 오래인 옛 소속이고,
+ * 판정이 소속을 비운 딜에서 이 한 표가 출발을 채우면 현 소속 폴백(위키데이터)이 돌지 못한다(전 소속을 꾸미는 말과 같은 사고다 — 아래 `FORMER`).
+ * 세 꼴을 본다. 앞이 과거 관계절·분사("who joined …"·"having signed …"), 앞이 지난 이적을 가리키는 명사구("since his move"·"a £50m signing"),
+ * 뒤가 지난 시점("in 2023"·"last summer"·"two years ago")이다. 예정된 이적("will join from X in 2027")도 함께 빠지지만 **틀린 값보다 빈 칸이 낫다** —
+ * 그 칸은 판정이 읽은 출발이나 현 소속 폴백이 채운다.
+ */
+const PAST_REL = /\b(?:who|whom|having)\s+(?:(?:had|only|first|originally|was|were)\s+)*(?:joined|signed|moved|arrived|came|switched|returned|been\s+(?:signed|bought|recruited)|bought|recruited)\b[^,.;:!?]{0,50}$/iu;
+const PAST_NOUN = /\b(?:since|after|following)\s+(?:(?:his|her|their)\s+)?(?:[£€$][\d.,]+\s?(?:m|million|k)?\s+)?(?:(?:summer|winter|january|big-money|record|high-profile|protracted|permanent|loan|initial)\s+)*(?:joining|arriving|signing|moving|move|arrival|switch|transfer)\b[^,.;:!?]{0,50}$/iu;
+const PAST_SIGNING = /\b(?:a|an|his|her|their|the|summer|winter|january|record|club-record|deadline-day|big-money|marquee|[£€$][\d.,]+\s?(?:m|million|k)?)\s+(?:[\p{L}\p{N}£€$.,-]+\s+){0,2}?(?:signing|arrival|recruit|buy|addition|capture)\s+$/iu;
+const PAST_TIME = /^(?:[^,.;:!?]|[.,](?=\d)){0,40}?\b(?:in\s+(?:the\s+(?:summer|winter|january)\s+(?:window\s+)?of\s+)?(?:19|20)\d\d|last\s+(?:summer|winter|year|season|january|window|month|week|term)|(?:\d+|a|one|two|three|four|five|six|seven|eight|nine|ten|several|a\s+few|a\s+couple\s+of)\s+(?:years?|seasons?|months?|windows?)\s+ago|earlier\s+this\s+(?:year|season))\b/iu;
+const PAST_PASSIVE = /\b(?:was|were)\s+(?:signed|bought|recruited|purchased|acquired|prised|brought\s+in|snapped\s+up|picked\s+up)\s+$/iu;
+export const pastMove = (before, rest) => PAST_REL.test(before) || PAST_NOUN.test(before) || PAST_SIGNING.test(before) || PAST_PASSIVE.test(before) || PAST_TIME.test(rest);
+
 export const FROM = [
   P(String.raw`${SUITOR_FROM}\bfrom\s+(?:his\s+parent\s+club\s+|the\s+)?${NAME}`, true),
   P(String.raw`\bparent club\s+${NAME}`, true),
 ];
+/** 출발 구단의 표로 세는 "from X" — 지난 이적의 이력(`pastMove`)은 뺀다. "떠나온 구단인가"만 보는 자리(`FROM`)는 시제를 가리지 않는다 */
+export const FROM_ORIGIN = FROM.map((p) => ({ ...p, skip: pastMove }));
 export const LEFT_FREE = [P(String.raw`\b(?:leaving|left|leaves)\s+${NAME}\s+(?:as (?:a )?free agent|on a free)`, true)];
-export const FORMER = [P(String.raw`\b(?:former|ex-)\s*${NAME}`, false)];
+/**
+ * "former X"·"ex-X"의 X — **자유계약 선수의 직전 소속**으로만 쓴다(`derive-deals.mjs`의 `resolveDirection`). 계약 중인 선수의 전 소속은 출발 구단이 아니다.
+ * ⚠ 구단 뒤에 **다른 사람을 가리키는 말**이 오면 그 사람의 전 소속이다 — "has been urged by former West Ham team-mate Marko Arnautovic"의
+ *   웨스트햄이 아스널 소속 라이스의 출발 구단이 됐다(운영). 전 동료·전 감독·전 임원의 구단은 세지 않는다.
+ */
+const OTHER_PERSON = /^\s+(?:team-?mates?|colleagues?|boss|manager|head\s+coach|coach|assistant|chief|director|president|owner|chairman|chief\s+scout|scout|executive|CEO)\b/iu;
+export const FORMER = [P(String.raw`\b(?:former|ex-)\s*${NAME}`, false, OTHER_PERSON)];
 
 /**
  * 패턴들이 잡은 구단별 표 — 확실한 문형은 2표, 나머지는 1표.
@@ -59,10 +82,11 @@ export const FORMER = [P(String.raw`\b(?:former|ex-)\s*${NAME}`, false)];
 export function collectVotes(sentences, patterns, player, weight = 1) {
   const votes = new Map();
   for (const s of sentences) {
-    for (const { re, strong } of patterns) {
+    for (const { re, strong, notBefore, skip } of patterns) {
       for (const m of s.matchAll(re)) {
+        const rest = s.slice(m.index + m[0].length);
         // ⚠ 소유격("PSV's Paul Wanner")은 그 구단 소속의 **다른 선수** 이야기다
-        if (/^['’]s\b/.test(s.slice(m.index + m[0].length))) continue;
+        if (/^['’]s\b/.test(rest) || notBefore?.test(rest) || skip?.(s.slice(0, m.index), rest)) continue;
         const name = resolveClub(m[1], strong, player);
         if (name) votes.set(name, (votes.get(name) ?? 0) + (strong ? 2 : 1) * weight);
       }

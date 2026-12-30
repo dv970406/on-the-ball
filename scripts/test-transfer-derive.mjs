@@ -445,6 +445,40 @@ const FALLBACK = {
   ]),
 };
 
+// ── 전 소속("former X")은 자유계약 선수의 직전 소속일 때만 출발 구단이다 ──
+const FORMER_FROM = {
+  // 라이스(운영 딜 2321) — 아스널 소속인데 전 동료를 꾸미는 "former West Ham team-mate"의 웨스트햄이 출발 구단이 됐다
+  otherPerson: withClub([row("John Doe has been urged by former Benfica team-mate Richard Roe to join Chelsea in the summer.", { stage: "rumour" })], clubCache("Bayern Munich")),
+  // 그 선수의 전 소속이어도 계약 중이면 출발이 아니다 — 비워 두고 현 소속 폴백에 맡긴다
+  contracted: withClub([row("Chelsea are keen on former Benfica striker John Doe and could make a bid in January.", { stage: "rumour" })], clubCache("Bayern Munich")),
+  contractedNoCache: derive([row("Chelsea are keen on former Benfica striker John Doe and could make a bid in January.", { stage: "rumour" })]),
+  // 자유계약 선수의 전 소속은 떠나온 구단이다
+  free: derive([row("John Doe joins Chelsea as a free agent. The former Benfica striker has signed a two-year deal.", { stage: "official" })]),
+  // 자유계약이어도 다른 사람(전 감독)의 전 소속은 세지 않는다
+  freeOtherPerson: derive([row("John Doe joins Chelsea as a free agent, backed by former Benfica boss Richard Roe.", { stage: "official" })]),
+};
+
+// ── 지난 이적의 "from X"는 출발 구단이 아니다 — 문형 가드(`pastMove`)와 사전 대조 ──
+// 판정이 소속을 읽지 못한 루머(관심 구단만 읽었다) — 운영의 딜은 판정이 있어야 열린다
+const rumourOf = (body) => row(body, { stage: "rumour", verdict: "move", verdict_player: "john doe", verdict_at: "2026-09-24T00:00:00Z", verdict_from: null, verdict_to: null, verdict_suitors: ["Chelsea"], verdict_stage: "rumour", summary_ko: "요약" });
+const PAST_FROM = {
+  // 지난 이적을 말하는 문형 — 표로 세지 않고, 현 소속 폴백이 출발을 정한다
+  relative: withClub([rumourOf("Chelsea are interested in John Doe, who joined Bayern Munich from Benfica in 2023.")], clubCache("Bayern Munich")),
+  lastSummer: withClub([rumourOf("Chelsea are keen on John Doe, who signed from Benfica last summer.")], clubCache("Bayern Munich")),
+  signing: withClub([rumourOf("Chelsea are keen on John Doe, a £50m signing from Benfica in 2023.")], clubCache("Bayern Munich")),
+  sinceMove: withClub([rumourOf("Chelsea are keen on John Doe after his move from Benfica to Bayern Munich turned sour.")], clubCache("Bayern Munich")),
+  // 표지가 없는 이력 문장 — 문형으로는 못 가른다. 보도가 사전의 현 소속(바이에른)도 말하므로 규칙의 출발(벤피카)을 비운다(폴백으로도 채우지 않는다)
+  noMarker: withClub([rumourOf("John Doe joined Bayern Munich from Benfica and Chelsea are now keen on him.")], clubCache("Bayern Munich")),
+  // 판정이 구단을 하나도 읽지 않은 루머 — 이력 문장의 "joined <현 소속>"이 행선지가 되지 않는다(출발은 현 소속 폴백)
+  bioDest: withClub([row("Chelsea are interested in John Doe, who joined Bayern Munich from Benfica in 2023.", { stage: "rumour", verdict: "move", verdict_player: "john doe", verdict_at: "2026-09-24T00:00:00Z", verdict_from: null, verdict_to: null, verdict_suitors: [], verdict_stage: "rumour", summary_ko: "요약" })], clubCache("Bayern Munich")),
+  // 보도가 사전의 구단을 말하지 않으면 사전이 낡은 쪽이다 — 보도를 따른다
+  staleCache: withClub([rumourOf("Chelsea are keen on signing John Doe from Benfica.")], clubCache("Bayern Munich")),
+  // 확정된 이적에서 사전의 현 소속이 행선지면 이미 옮긴 뒤의 기록이다 — 다투지 않는다
+  alreadyMoved: withClub([row("John Doe joins Chelsea from Benfica.", { stage: "official" })], clubCache("Chelsea")),
+  // 지금의 이적("could join … from X in January")은 그대로 출발이다
+  current: withClub([row("John Doe could join Chelsea from Benfica in January.", { stage: "rumour" })], clubCache("Benfica")),
+};
+
 // ── 판정이 있는 딜에서는 규칙의 약한 행선지 문형만으로 행선지를 정하지 않는다 ──
 const FIRM = {
   weakOnly: derive([row("Newcastle United striker John Doe, on loan at Juventus this season, is attracting interest from Bayern Munich.", { stage: "rumour", verdict: "move", verdict_player: "john doe", verdict_at: "2026-09-24T00:00:00Z", verdict_from: "Newcastle United", verdict_to: null, verdict_suitors: ["Bayern Munich"], verdict_stage: "rumour", summary_ko: "요약" })]),
@@ -1314,6 +1348,23 @@ const UNIT = [
     ],
     want: [null, "full", "full", "full"],
   },
+  {
+    name: "권유 — --opinion-only는 지시문이 바뀐 판정 중 사람의 말·의견을 근거로 루머라 판정한 보도만 다시 묻는다",
+    got: (() => {
+      const stored = (extra) => ({ body: "Chelsea are monitoring John Doe.", summary_ko: "요약", verdict: "move", verdict_stage: "rumour", verdict_evidence: "Chelsea are monitoring John Doe.", verdict_player: "john doe", verdict_at: "2026-09-24T00:00:00Z", verdict_raw: "{}", verdict_prompt: "old", ...extra });
+      const mode = (extra, opts = { opinionOnly: true }) => judgeMode(stored(extra), "john doe", NOW, { stalePrompt: "new", ...opts });
+      return [
+        mode({}),                                                                                   // 말·의견 낱말이 없는 루머
+        mode({ verdict_evidence: "John Doe has been urged by former team-mate Richard Roe to join Chelsea." }), // 근거가 권유
+        mode({ body: "Pundit says Chelsea should sign John Doe." }),                                // 저장된 글에 의견 낱말
+        mode({ verdict_stage: "talks", verdict_evidence: "Chelsea told John Doe they want him and talks are under way." }), // 루머가 아닌 단계
+        mode({ verdict: "not_move", verdict_stage: null, verdict_evidence: "Richard Roe says John Doe should stay." }),   // 이동 아님
+        mode({ verdict_prompt: "new", verdict_evidence: "Richard Roe says Chelsea should sign John Doe." }),               // 이미 새 지시문의 판정
+        mode({}, {}),                                                                               // 플래그가 없으면 낡은 판정 전부
+      ];
+    })(),
+    want: [null, "full", "full", null, null, null, "full"],
+  },
   { name: "우선순위 — priority가 작은 것부터(층 순서)", got: ORDER.tiers, want: [4, 3, 2, 1] },
   { name: "우선순위 — 상한 안에서 탐색용은 exploreMax건까지만 앞에 두고 나머지는 뒤로 민다", got: ORDER.capped, want: [5, 4, 1, 2, 3] },
   { name: "우선순위 — 같은 priority면 행 id 순(결정적)", got: ORDER.ties, want: [3, 9] },
@@ -1447,6 +1498,14 @@ const UNIT = [
   { name: "폴백 — 자유계약이면 소속이 없으니 쓰지 않는다", got: [FALLBACK.free.deals[0]?.from_club_code ?? null, FALLBACK.free.fromFallback, FALLBACK.free.clubNeeds.length], want: [null, 0, 0] },
   { name: "폴백 — 캐시가 없거나 못 찾은 채 오래됐으면 조회 대상이고, 최근에 못 찾았으면 다시 묻지 않는다", got: [FALLBACK.notFound.clubNeeds.length, FALLBACK.stale.clubNeeds.map((n) => n.playerKey)], want: [0, ["john doe"]] },
   { name: "폴백 — 보도가 소속을 말하면 그쪽이 먼저다(캐시의 벤피카가 아니라 보도의 바이에른)", got: [FALLBACK.reported.deals[0]?.from_club_code, FALLBACK.reported.fromFallback], want: ["bayern-munchen", 0] },
+  { name: "전 소속 — 다른 사람(전 동료)의 전 소속은 출발이 아니다. 현 소속 폴백이 출발을 정한다", got: [FORMER_FROM.otherPerson.deals[0]?.from_club_code, FORMER_FROM.otherPerson.deals[0]?.to_club_code, FORMER_FROM.otherPerson.fromFallback], want: ["bayern-munchen", "chelsea", 1] },
+  { name: "전 소속 — 계약 중인 선수의 전 소속은 출발이 아니다(현 소속 폴백 · 캐시가 없으면 전 소속으로 딜을 열지 않는다)", got: [FORMER_FROM.contracted.deals[0]?.from_club_code, FORMER_FROM.contracted.fromFallback, FORMER_FROM.contractedNoCache.deals.length], want: ["bayern-munchen", 1, 0] },
+  { name: "전 소속 — 자유계약 선수의 전 소속은 떠나온 구단이다", got: [FORMER_FROM.free.deals[0]?.from_club_code, FORMER_FROM.free.deals[0]?.to_club_code, FORMER_FROM.free.deals[0]?.is_free_agent], want: ["benfica", "chelsea", true] },
+  { name: "지난 이적 — 과거 관계절·지난 시점·명사구의 from X는 출발이 아니다(현 소속 폴백)", got: [PAST_FROM.relative.deals[0]?.from_club_code, PAST_FROM.lastSummer.deals[0]?.from_club_code, PAST_FROM.signing.deals[0]?.from_club_code, PAST_FROM.sinceMove.deals[0]?.from_club_code], want: ["bayern-munchen", "bayern-munchen", "bayern-munchen", "bayern-munchen"] },
+  { name: "지난 이적 — 표지 없는 이력 문장은 사전 대조로 걸린다: 보도가 사전의 현 소속도 말하면 규칙의 출발을 비우고 폴백도 쓰지 않는다", got: [PAST_FROM.noMarker.deals[0]?.from_club_code ?? null, PAST_FROM.noMarker.fromFallback], want: [null, 0] },
+  { name: "지난 이적 — 판정이 읽지 않은 행선지가 사전의 현 소속이면 비운다(이력 문장의 joined <현 소속>)", got: [PAST_FROM.bioDest.deals[0]?.from_club_code ?? null, PAST_FROM.bioDest.deals[0]?.to_club_code ?? null, PAST_FROM.bioDest.deals.length], want: ["bayern-munchen", null, 1] },
+  { name: "지난 이적 — 보도가 사전의 구단을 말하지 않으면 보도를 따르고, 확정된 이적의 행선지가 사전의 현 소속이면 다투지 않고, 지금의 이적은 그대로 출발이다", got: [PAST_FROM.staleCache.deals[0]?.from_club_code, PAST_FROM.alreadyMoved.deals[0]?.from_club_code, PAST_FROM.alreadyMoved.deals[0]?.to_club_code, PAST_FROM.current.deals[0]?.from_club_code], want: ["benfica", "benfica", "chelsea", "benfica"] },
+  { name: "전 소속 — 자유계약이어도 다른 사람(전 감독)의 전 소속은 세지 않는다", got: [FORMER_FROM.freeOtherPerson.deals[0]?.from_club_code ?? null, FORMER_FROM.freeOtherPerson.deals[0]?.to_club_code, FORMER_FROM.freeOtherPerson.deals[0]?.is_free_agent], want: [null, "chelsea", true] },
   { name: "행선지 보호 — 판정이 '행선지 없음'인 딜에 규칙의 약한 문형(on loan at Juventus)만 있으면 행선지를 비운다", got: [FIRM.weakOnly.deals[0]?.to_club_code ?? null, FIRM.weakOnly.deals[0]?.suitorCodes], want: [null, ["bayern-munchen"]] },
   { name: "행선지 보호 — 규칙의 강한 문형(signs for)은 판정이 있어도 행선지다", got: FIRM.strongRule.deals[0]?.to_club_code, want: "juventus" },
   { name: "행선지 보호 — 판정이 없는 딜은 전처럼 약한 문형도 센다", got: FIRM.unjudged.deals[0]?.to_club_code, want: "juventus" },

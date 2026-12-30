@@ -48,14 +48,16 @@ export function retryDelayMs(attempts) {
  */
 export const hasRawVerdict = (r) => ("verdict_raw" in r ? r.verdict_raw != null : r.has_raw === true);
 
-export function judgeMode(r, key, nowMs, { rejudge = false, upgrade = false, stalePrompt = null, loanOnly = false } = {}) {
+export function judgeMode(r, key, nowMs, { rejudge = false, upgrade = false, stalePrompt = null, loanOnly = false, opinionOnly = false } = {}) {
   if (rejudge) return "full";
   const attempts = Number(r.verdict_attempts) || 0;
   if (isCarried(r) && attempts >= CARRIED_DAILY_ATTEMPTS) return carriedSlotDue(r, nowMs) ? "full" : null;
   if (r.verdict_player !== key || !r.verdict_at) return "full";
   // `loanOnly`(`--rejudge-stale --loan-only`) — 지시문이 바뀐 행 중 **임대를 말하는 행만** 다시 묻는다(임대 필드를 더한 지시문 변경의
   // 비용을 임대 보도로 좁힌다. 나머지 낡은 판정은 형태가 없는 것(모른다)으로 읽혀 틀린 값이 되지 않는다)
-  if (stalePrompt && r.verdict_prompt !== stalePrompt && (!loanOnly || mentionsLoan(r))) return "full";
+  // `opinionOnly`(`--rejudge-stale --opinion-only`) — 그중 **사람의 말·의견을 근거로 루머라 판정한 행만** 다시 묻는다(말하는 주체를 묻는
+  // 지시문 변경의 비용을 해설가·전 선수의 권유가 섞였을 수 있는 보도로 좁힌다 — 협상·합의·발표로 읽힌 판정은 실제 움직임이 있다)
+  if (stalePrompt && r.verdict_prompt !== stalePrompt && (!loanOnly || mentionsLoan(r)) && (!opinionOnly || mentionsOpinion(r))) return "full";
   const waited = nowMs - Date.parse(r.verdict_at) >= retryDelayMs(attempts);
   if (r.verdict == null) return waited ? "full" : null;
   if (upgrade && r.verdict === "move" && !hasRawVerdict(r) && (attempts === 0 || waited)) return "full";
@@ -63,6 +65,14 @@ export function judgeMode(r, key, nowMs, { rejudge = false, upgrade = false, sta
   if (r.verdict === "move" && r.summary_ko == null && waited && nowMs - ts(r) <= SUMMARY_RETRY_WINDOW_MS) return "summary";
   return null;
 }
+
+/**
+ * 사람의 말·의견을 전하는 낱말 — 권유·전망·평가("urged"·"should"·"believes"·"tipped")와 말 전달("says"·"told"). 다시 물을 대상을 좁히는
+ * 데만 쓴다(판정이 아니다 — 이 낱말이 있는 루머의 대부분은 진짜 이적설이다). 넓게 잡는다: 빠뜨리면 권유뿐인 글이 딜에 남는다.
+ */
+const OPINION_CUE = /\b(?:urg(?:e|es|ed|ing)|advis(?:e|es|ed|ing)|encourag(?:e|es|ed)|recommend(?:s|ed)?|should|must|told|tells?|tipped|tips?|backed|backs|believes?|thinks?|reckons?|insists?|predict(?:s|ed)?|expects?|would love|perfect for|ideal for|pundit|legend|admits?|suggest(?:s|ed)?|claims?|says?|said)\b/iu;
+/** 사람의 말·의견을 근거로 루머라 판정한 행인가 — 판정 근거나 저장된 글에 그 낱말이 있다(`--opinion-only`의 대상) */
+export const mentionsOpinion = (r) => r.verdict === "move" && r.verdict_stage === "rumour" && OPINION_CUE.test(`${r.verdict_evidence ?? ""}\n${r.body ?? ""}`);
 
 /** 임대를 말하는 보도인가 — 저장된 글(영문)이나 판정 요약(한국어)에 임대 낱말이 있다(`--loan-only`의 대상) */
 export const mentionsLoan = (r) => LOAN_CUE.test(r.body ?? "") || /임대/u.test(r.summary_ko ?? "");

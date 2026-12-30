@@ -362,27 +362,114 @@ export function judgeSummary(raw, corrections) {
 /** 근거 문장 번호 상한 — 지시문이 1~3개를 요구한다(구조화 출력은 개수 제한을 지원하지 않아 코드가 자른다) */
 const EVIDENCE_IDS_MAX = 3;
 
+// ── 당사자가 아닌 사람의 권유 ─────────────────────────────────────────
+
+/**
+ * 권유 뒤에 오는 이적·영입 동사 — "urged to **sign**"·"told to **leave**". 가격 통보("told to pay")·태도("told to drop")는 권유가 아니다.
+ * "팔라"(sell·offload)는 넣지 않는다 — "the former Chelsea striker has urged his club to sell him"은 선수 본인의 이적 요구다.
+ */
+const ADVICE_VERB = String.raw`(?:try\s+(?:and|to)\s+)?(?:join|sign|leave|quit|move|go|snub|reject|swap|seek|pursue|explore|bring|consider|trigger|activate|buy|follow|return|re-?sign|reignite|make|push|force|swoop|raid|land|target|secure|recruit|swerve)\b`;
+/** 권유 동사의 과거분사 — 수동("has been urged to")·능동 완료("has urged United to") */
+const ADVISED = String.raw`(?:urged|advised|encouraged|told|instructed|implored|backed|tipped|challenged)`;
+/** 그 말을 한 사람이 당사자가 아니라는 표지 — 전 선수·전 동료·전 감독·해설가 */
+const OUTSIDER_WHO = String.raw`(?:former|ex-|pundit|legend|icon|columnist|presenter|commentator)`;
+/**
+ * 권유 동사 바로 뒤가 말한 사람 자신이면 권유가 아니다 — "urged by former boss Erik ten Hag to join **him** at Leverkusen"은 영입하려는 구단
+ * 쪽의 부름이고, "has told Atletico to sign **him**"은 선수 본인의 요구다.
+ */
+const NOT_SELF = String.raw`(?!\s+(?:him|himself|her|herself|them|us|me)\b)`;
+const ADVICE_RULES = [
+  // 수동 + 권한 사람: "has been urged by former West Ham team-mate Marko Arnautovic to join Real Madrid"
+  new RegExp(String.raw`\b${ADVISED}\s+by\s+(?<who>(?:(?:his|her|their|the|a|an|fellow)\s+)*${OUTSIDER_WHO}[^,.;:]{0,80}?)\s+(?:not\s+)?to\s+${ADVICE_VERB}${NOT_SELF}`, "iu"),
+  // 능동 + 말한 사람의 수식: "Former United striker X has urged the club to sign Y" · "ex-Chelsea winger Pat Nevin has backed Z to leave"
+  new RegExp(String.raw`\b(?<who>${OUTSIDER_WHO}[^,.;:]{0,80}?)\b(?:has|have|had)\s+${ADVISED}\s+(?!to\b)(?<told>[^,.;:]{1,60}?)\s+(?:not\s+)?to\s+${ADVICE_VERB}${NOT_SELF}`, "iu"),
+];
+/**
+ * 말한 사람이 당사자일 수 있는 직함 — "former boss"·"former manager"는 지금 영입하려는 구단의 감독일 수 있고("reunite with former boss"),
+ * "former club"은 구단 자신이다. 문형만으로는 가를 수 없어 접지 않는다(지시문의 voice가 맡는다).
+ */
+const SPEAKER_MAY_BE_PARTY = /\b(?:boss|manager|head\s+coach|coach|chief|director|president|owner|chairman|agent|club)\b/iu;
+/**
+ * 들은 쪽이 말한 사람 자신의 구단·대리인이거나, 뒤가 본인의 뜻을 전하는 절이면 권유가 아니다 — "has told Al-Hilal **he wants** to leave"·
+ * "has urged **his agent** to secure a return"은 선수 본인의 움직임이다. "his old club"·"his former club"은 남의 구단이라 걸리지 않는다.
+ */
+const TOLD_IS_OWN_SIDE = /\b(?:he|she|they|that|who)\b|\b(?:his|her|their)\s+(?:current\s+|own\s+)?(?:club|side|team|employers?|agents?|representatives?|advisers?|advisors?|camp|entourage|board|bosses)\b/iu;
+/** 구단에 권한 사람이 문장에 적혀 있을 때("… by X") — 전 선수·해설가로 적힌 사람만 당사자가 아니다. "by Wolves"·"by Eddie Howe"·"by January"는 접지 않는다 */
+const BY_WHOM = /\bby\s+([^,.;:]+)/iu;
+const OUTSIDER_WORD = new RegExp(String.raw`\b${OUTSIDER_WHO}`, "iu");
+/** 구단이 주어인 수동 — "Arsenal told to sign"·"Chelsea have been urged to sign"·"Liverpool have been instructed to try and sign". 구단에 영입을 "권하는" 것은 당사자가 아니다 */
+const CLUB_ADVISED = new RegExp(String.raw`((?:\p{Lu}[\p{L}\p{M}'’.&-]*\s+){1,4})(?:(?:have|has|had)\s+(?:now\s+|also\s+)?been\s+|are\s+being\s+|is\s+being\s+)?(?:urged|told|advised|instructed|implored|challenged)\s+to\s+(?:try\s+(?:and|to)\s+)?(?:sign|buy|go\s+(?:for|after)|move\s+for|make\s+(?:a\s+)?(?:move|bid|offer)|pursue|target|swoop|raid|land|recruit|explore|reignite|bring|re-?sign|trigger|activate)\b`, "u");
+/**
+ * 구단·선수 쪽의 **실제 움직임**을 전하는 낱말 — 권유 문장 밖에 이것이 있으면 권유뿐인 글이 아니다. 넓게 잡는다: 잘못 접어 진짜 이적설을
+ * 숨기는 것보다 권유 한 건을 남기는 편이 낫다(남은 것은 지시문의 voice가 맡는다).
+ */
+const MOVEMENT_CUE = /\b(?:interest(?:ed)?|linked|links?|target(?:s|ed|ing)?|monitor(?:s|ing|ed)?|track(?:s|ing|ed)?|eye(?:s|d|ing)?|keen|admir(?:e|es|ed|ers?)|shortlist(?:ed)?|scout(?:s|ed|ing)?|watch(?:ed|ing)|enquir(?:y|ies|ed)|inquir(?:y|ies|ed)|approach(?:es|ed)?|contact(?:s|ed)?|talks?|negotiat\w+|bids?|offers?|proposals?|agree(?:s|d|ment)?|wants?|pursu(?:e|es|ed|it|ing)|chas(?:e|es|ed|ing)|race|battl(?:e|ing)|competition|rivals?|considering|weighing|prepar(?:e|es|ed|ing)|ready|plan(?:s|ned|ning)?|set to|poised|close to|expected|reports?|reported(?:ly)?|understands?|understood|according to|sources?|claims?|said to|believed to|rumou?rs?|speculation|decid(?:e|es|ed|ing)|open to|transfer request|asked to leave|available|for sale|clause|asking price|price tag|valuation|valued?|fee|demands?|demanded)\b/iu;
+/** 금액 — 가격이 오간 글은 권유뿐인 글이 아니다("Arsenal told to make an offer of £60m by Benfica"는 파는 구단의 요구다) */
+const MONEY = /[£€$]\s?\d|\b\d+(?:\.\d+)?\s?(?:m|million|bn|billion)\b/iu;
+/** 권유 절이 끝나는 자리 — 그 뒤는 다른 이야기일 수 있어 움직임 낱말을 본다("urged Celtic to reject any approaches, with his form attracting interest from Leeds") */
+const CLAUSE_BREAK = /[,;:—–]|\s(?:with|amid|as|after|while|but|although|though|despite|following|and)\s/u;
+
+/**
+ * 근거가 **당사자가 아닌 사람의 권유뿐**인가 — 해설가·전 선수·전 동료가 선수에게 옮기라고, 구단에 영입하라고 권한 말.
+ * 권유 문형이 있고, 권유 절 밖(같은 문장의 뒤 절 · 다른 근거 문장)에 구단·선수의 움직임을 전하는 낱말이 하나도 없을 때만 그렇다.
+ * 지시문의 voice가 같은 것을 묻지만 voice를 묻기 전의 원출력(재생)에는 그 필드가 없다 — 문형이 명백한 것만 코드가 접는다.
+ * @param {string[]} sentences 근거 문장들
+ */
+export function outsiderAdviceOnly(sentences) {
+  let advised = false;
+  for (const raw of sentences) {
+    const s = String(raw);
+    if (MONEY.test(s)) return false;
+    let m = null;
+    for (const re of ADVICE_RULES) m ??= s.match(re);
+    // 말한 사람이 당사자일 수 있거나(감독·구단·에이전트), 들은 쪽이 본인의 구단·대리인이면 권유뿐인 글이 아니다
+    if (m && (SPEAKER_MAY_BE_PARTY.test(m.groups?.who ?? "") || TOLD_IS_OWN_SIDE.test(m.groups?.told ?? ""))) return false;
+    if (!m) {
+      const c = s.match(CLUB_ADVISED);
+      // 주어가 구단 사전의 구단일 때만 — "Sterling told to sign …"·"He has been told to leave"는 소속 구단의 통보일 수 있다
+      if (c && detectClubs(c[1]).length) {
+        // 권한 사람이 적혀 있으면 전 선수·해설가일 때만이다 — "told to trigger the clause by Wolves"는 파는 구단의 요구, "by Eddie Howe"는 감독의 요청이다
+        const by = s.slice(c.index + c[0].length).match(BY_WHOM);
+        if (by && (!OUTSIDER_WORD.test(by[1]) || SPEAKER_MAY_BE_PARTY.test(by[1]))) return false;
+        m = c;
+      }
+    }
+    if (!m) {
+      if (MOVEMENT_CUE.test(s)) return false;
+      continue;
+    }
+    advised = true;
+    const after = s.slice(m.index + m[0].length);
+    const cut = after.search(CLAUSE_BREAK);
+    // 권유 절(문형 ~ 다음 절 경계)은 보지 않는다 — "urged United to reignite their interest in X"의 interest는 권유의 내용이다
+    if (MOVEMENT_CUE.test(s.slice(0, m.index)) || (cut >= 0 && MOVEMENT_CUE.test(after.slice(cut)))) return false;
+  }
+  return advised;
+}
+
 /**
  * 근거 — 새 형식은 문장 번호(`evidence_ids`)를 원문 번호표(`sentences`)로 문장으로 바꾼다. 옛 형식(`evidence` 자유 인용)은
  * 원문 대조(`evidenceIn`)로 받는다 — `--replay`가 저장된 옛 원출력을 다시 읽는다.
  * 자유 인용을 버린 이유: 같은 보도를 다시 물으면 모델이 인용을 실행마다 다르게 줄여 판정의 7%쯤이 대조에서 갈렸고, 버려진 행이
  * 24시간마다 같은 이유로 다시 물렸다. 번호는 대조할 것이 없다 — 범위 안이면 그 문장이 근거다.
- * @returns {{ evidence: string, ok: boolean, issue?: string, quote?: string }} `ok`는 "원문에 있는 근거가 있다"
+ * @returns {{ evidence: string, parts?: string[], ok: boolean, issue?: string, quote?: string }} `ok`는 "원문에 있는 근거가 있다", `parts`는 근거의 문장 목록
  */
 function evidenceOf(obj, sentText, sentences) {
   if (Array.isArray(obj.evidence_ids)) {
     if (!Array.isArray(sentences)) return { evidence: "", ok: false, issue: "문장 번호표 없이 번호 근거를 읽을 수 없다" };
     const ids = [...new Set(obj.evidence_ids)];
     const bad = ids.filter((i) => !Number.isInteger(i) || i < 1 || i > sentences.length);
-    const text = ids.filter((i) => !bad.includes(i)).slice(0, EVIDENCE_IDS_MAX).map((i) => sentences[i - 1].trim()).filter(Boolean).join(" ");
+    const parts = ids.filter((i) => !bad.includes(i)).slice(0, EVIDENCE_IDS_MAX).map((i) => sentences[i - 1].trim()).filter(Boolean);
+    const text = parts.join(" ");
     if (bad.length) return { evidence: text, ok: false, issue: `근거 문장 번호가 범위 밖이다(${bad.join(", ")} / ${sentences.length}문장)` };
     if (!text) return { evidence: "", ok: false, issue: "이동이라면서 근거가 없다" };
-    return { evidence: text, ok: true };
+    return { evidence: text, parts, ok: true };
   }
   const evidence = typeof obj.evidence === "string" ? obj.evidence.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/gu, "").trim() : "";
   if (!evidence) return { evidence: "", ok: false, issue: "이동이라면서 근거가 없다" };
   // 어떤 구절이 거부됐는지 남긴다 — 구절을 봐야 원인을 가른다
-  return evidenceIn(sentText, evidence) ? { evidence, ok: true } : { evidence, ok: false, issue: "근거가 원문에 없다", quote: clampCp(evidence, 120) };
+  if (!evidenceIn(sentText, evidence)) return { evidence, ok: false, issue: "근거가 원문에 없다", quote: clampCp(evidence, 120) };
+  return { evidence, parts: evidence.split(/(?<=[.!?…]["'”’)]*)\s+/u).filter(Boolean), ok: true };
 }
 
 /**
@@ -396,7 +483,7 @@ function evidenceOf(obj, sentText, sentences) {
  * @returns {{ kind: "move", rawClubs: string[], player: string, playerKo: string | null, stage: string | null, evidence: string, from: string | null,
  *   to: string | null, suitors: string[], form: string | null, loanOwner: string | null, loanClub: string | null, loanClause: string | null,
  *   fee: { amount: number, currency: string, kind: string } | null, summary: string | null, summaryIssue: string | null }
- *   | { kind: "not_move", evidence: string | null, retrospective?: true, unnamed?: true, mention?: string | null, titleOnly?: true, renewal?: true }
+ *   | { kind: "not_move", evidence: string | null, retrospective?: true, outsider?: true, unnamed?: true, mention?: string | null, titleOnly?: true, renewal?: true }
  *   | { kind: "invalid", reason: string, quote?: string }}
  */
 export function parseJudgement(raw, sentText, { corrections, player = null, names = null, article = "", sentences } = {}) {
@@ -416,6 +503,9 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
   // 지시문만으로는 안 잡혀 시점을 따로 적게 하고 코드가 접는다. 근거 대조보다 **먼저** 본다 — 딜을 열지 않는 판정이라 근거가
   // 필요 없고, 판정 불가로 두면 같은 회고를 24시간마다 다시 묻는다.
   if (obj.timing === "past") return { kind: "not_move", evidence: kept, retrospective: true };
+  // 당사자가 아닌 사람의 권유·전망 — 해설가·전 동료가 "옮기라"·"영입하라"고 한 말은 구단이나 선수의 움직임이 아니다. 모델이 outsider라
+  // 적어 놓고도 이동으로 내는 일을 코드가 접는다(회고와 같은 자리 — 딜을 열지 않는 판정이라 근거 대조보다 먼저 본다)
+  if (obj.voice === "outsider") return { kind: "not_move", evidence: kept, outsider: true };
   // "이동이다"는 원문에 실제로 있는 근거가 있어야 받는다 — 지어낸 근거로 딜을 열지 않는다
   if (!ev.ok) return { kind: "invalid", reason: ev.issue, ...(ev.quote ? { quote: ev.quote } : {}) };
 
@@ -449,6 +539,11 @@ export function parseJudgement(raw, sentText, { corrections, player = null, name
   if (from && to && normalizeQuote(from) === normalizeQuote(to)) from = to = null; // 같은 구단이 양쪽에 오면 어느 쪽도 믿지 않는다
   let suitors = [...new Set((Array.isArray(obj.suitors) ? obj.suitors : []).map((s) => clubMentionIn(s, sentText)).filter((s) => s && s !== from && s !== to))].slice(0, SUITORS_MAX);
   const toldStage = JUDGE_STAGES.includes(obj.stage) ? obj.stage : null;
+  // 루머로 읽은 판정의 근거가 권유뿐이면 이동이 아니다 — 문형이 명백한 것만이다(`outsiderAdviceOnly`). 모델이 당사자의 말(party)이라고 적은
+  // 판정은 건드리지 않는다(에이전트·소속 구단 감독의 권유는 당사자의 움직임이다). 협상·제안·부인으로 읽은 판정은 실제 움직임이 있다
+  if (toldStage === "rumour" && obj.voice !== "party" && outsiderAdviceOnly(ev.parts ?? [])) {
+    return { kind: "not_move", evidence: clampCp(evidence, EVIDENCE_MAX_CHARS), outsider: true };
+  }
   ({ to, suitors } = normalizeDestination({ to, suitors, stage: toldStage }, sentText));
   const loan = judgeLoan(obj, sentText);
   // 진행 중인 임대를 말한다면서 원문에 임대 낱말이 없다 — 새 움직임이 없다는 판정이라 이동 아님이다. 완전 이적으로 접으면 단계가 비어

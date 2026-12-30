@@ -36,6 +36,11 @@ export const FEE_CURRENCIES = ["GBP", "EUR", "USD"];
 export const BODY_MAX_CHARS = 1_200;
 /** 기사 본문의 상한(글자) — 핵심은 앞 문단에 있다 */
 export const ARTICLE_MAX_CHARS = 3_000;
+/**
+ * 그 이동 이야기를 **누가 말하는가** — 매체가 전하는 구단·선수 쪽 움직임(`report`) · 당사자의 말(`party`) · 당사자가 아닌 사람의 권유·전망(`outsider`).
+ * `outsider`는 이동이 아니다(해석이 접는다 — `judge-parse.mjs`). 저장하는 컬럼은 없고 원출력(`verdict_raw`)에만 남는다.
+ */
+export const VOICES = ["report", "party", "outsider"];
 /** 판정자가 낼 수 있는 단계 — `transfer_stage` enum에서 unknown을 뺀 것 */
 export const JUDGE_STAGES = [...RANK, ...DEAD];
 /** 기사 본문의 시작을 알리는 줄 — 번호를 붙이지 않는다(`numberSentences`) */
@@ -67,17 +72,19 @@ export const JUDGE_MODEL = JUDGE_CONFIG.model;
 const nullable = (schema) => ({ anyOf: [schema, { type: "null" }] });
 /**
  * 모델 출력의 형식 — 스키마로 고정한다.
- * ⚠ **속성 순서가 곧 생성 순서다**(구조화 출력은 스키마의 속성 순서대로 쓴다) — 근거 문장·시점을 먼저 쓰고 결론(move·stage·구단)을
+ * ⚠ **속성 순서가 곧 생성 순서다**(구조화 출력은 스키마의 속성 순서대로 쓴다) — 근거 문장·시점·말하는 주체를 먼저 쓰고 결론(move·stage·구단)을
  *   뒤에 쓰게 한다. 결론부터 쓰면 근거가 결론을 따라 고른 것이 된다. 개수·길이(근거 1~3개, why 30단어)는 구조화 출력이
  *   검사하지 않으므로 해석(`judge.mjs`)이 코드로 본다.
  */
 export const JUDGE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["evidence_ids", "timing", "player", "on_loan", "why", "move", "form", "loan_clause", "stage", "from", "to", "suitors", "fee", "player_ko", "summary_ko"],
+  required: ["evidence_ids", "timing", "voice", "player", "on_loan", "why", "move", "form", "loan_clause", "stage", "from", "to", "suitors", "fee", "player_ko", "summary_ko"],
   properties: {
     evidence_ids: { type: "array", items: { type: "integer" } },
     timing: nullable({ type: "string", enum: ["current", "past"] }),
+    // 누가 말하는가도 결론(move) 앞에 **사실로** 먼저 적게 한다 — 해설가의 권유를 이적설로 읽은 뒤에 물으면 결론을 따라 고른다
+    voice: nullable({ type: "string", enum: VOICES }),
     player: nullable({ type: "string" }),
     // 선수의 임대 상태는 결론(move·form) 앞에 **사실로** 먼저 적게 한다 — 형태가 이 사실을 따라 정해진다
     on_loan: nullable({
@@ -215,7 +222,7 @@ export function buildClubTable(clubs = { ...Object.fromEntries(presetClubs().map
 /**
  * 완성 예시 — 이름은 전부 지어낸 것이다(진짜 이름이면 모델이 베껴 쓴다). 출력은 `JUDGE_SCHEMA`의 키 순서 그대로다(테스트가 대조한다).
  * 유형: 관심 구단 여럿(to null) · 지난 창 무산의 회고(past) · 공식 발표 + 금액 + 요약 · 재계약 · 진행 중 임대의 의무 조항(loan_standing) ·
- * 임대 중인 선수의 제3구단 이적설(from = 소유 구단).
+ * 임대 중인 선수의 제3구단 이적설(from = 소유 구단) · 당사자가 아닌 사람의 권유(voice outsider).
  */
 export const JUDGE_EXAMPLES = [
   {
@@ -228,6 +235,7 @@ export const JUDGE_EXAMPLES = [
     output: {
       evidence_ids: [2],
       timing: "current",
+      voice: "report",
       player: "Rafael Ostoja",
       on_loan: null,
       why: "세 구단이 주시만 하고 있고 협상·제안 상대가 없어 행선지를 정할 수 없다.",
@@ -253,6 +261,7 @@ export const JUDGE_EXAMPLES = [
     output: {
       evidence_ids: [2],
       timing: "past",
+      voice: "party",
       player: "Jonas Halvorsen",
       on_loan: null,
       why: "지난여름 창에 무산된 이적을 선수가 돌아보는 인터뷰이고 지금 새 움직임은 없다.",
@@ -278,6 +287,7 @@ export const JUDGE_EXAMPLES = [
     output: {
       evidence_ids: [1, 2],
       timing: "current",
+      voice: "report",
       player: "Marco Velloni",
       on_loan: null,
       why: "구단이 영입을 공식 발표했고 이적료가 원문에 적혀 있다.",
@@ -303,6 +313,7 @@ export const JUDGE_EXAMPLES = [
     output: {
       evidence_ids: [2],
       timing: "current",
+      voice: "report",
       player: "Leo Marchetti",
       on_loan: null,
       why: "지금 소속 구단과의 재계약 소식이라 구단 이동이 아니다.",
@@ -328,6 +339,7 @@ export const JUDGE_EXAMPLES = [
     output: {
       evidence_ids: [2, 3],
       timing: "current",
+      voice: "report",
       player: "Tomas Brevik",
       on_loan: { owner: "Kestrel City", at: "Dunmore Athletic" },
       why: "여름에 의무 조항이 붙은 임대로 이미 옮겼고, 새 움직임 없이 그 조항을 설명하는 글이다.",
@@ -353,6 +365,7 @@ export const JUDGE_EXAMPLES = [
     output: {
       evidence_ids: [2, 3],
       timing: "current",
+      voice: "report",
       player: "Lukas Hendl",
       on_loan: { owner: "Ostrava Rovers", at: "Brennmoor" },
       why: "임대 중인 선수에게 제3구단이 관심을 보이고, 파는 쪽은 소유 구단이다.",
@@ -368,6 +381,32 @@ export const JUDGE_EXAMPLES = [
       summary_ko: "Ostrava Rovers 소속으로 Brennmoor에 임대 중인 골키퍼 Lukas Hendl을 Valborg가 주시하고 있다. Ostrava Rovers의 요구액은 €15m 안팎으로 전해졌다.",
     },
   },
+  {
+    input: [
+      "<기준>\n보도 날짜: 2026-12-10 (한국 시각)\n이적시장: 창 사이\n직전 창: 2026 여름 (마감 2026-09-02)\n다음 창: 2027 겨울 (개장 2027-01-01)\n</기준>",
+      "<선수>Dario Kessel</선수>",
+      "<표기>\n(없음)\n</표기>",
+      "<원문>\n[1] Kessel told to leave Brennmoor for 'a bigger club'\n[2] Brennmoor midfielder Dario Kessel has been urged by former team-mate Iker Solano to join Kestrel City or Valborg next summer.\n[3] \"He is too good to stay there. He needs a bigger club,\" Solano said.\n</원문>",
+    ].join("\n"),
+    output: {
+      evidence_ids: [2],
+      timing: "current",
+      voice: "outsider",
+      player: "Dario Kessel",
+      on_loan: null,
+      why: "전 동료가 이적을 권한 말뿐이고 구단의 관심이나 선수의 의향을 전하는 문장이 없다.",
+      move: false,
+      form: null,
+      loan_clause: null,
+      stage: null,
+      from: "Brennmoor",
+      to: null,
+      suitors: [],
+      fee: null,
+      player_ko: null,
+      summary_ko: null,
+    },
+  },
 ];
 
 /**
@@ -380,11 +419,13 @@ export const JUDGE_EXAMPLES = [
  * - evidence_ids: 인용을 줄여 적어 원문 대조에서 판정이 버려졌다. 재계약 문장을 근거로 고르면 해석의 재계약 가드가 진짜 이적설을 접는다.
  * - summary: 요약 중앙값이 63자로 지시("120자 안팎")의 절반이었고 금액 누락이 20/143, 모델의 구단 음역이 다른 구단이 됐다.
  * - player_ko: 위키데이터 레이블(≈)은 외래어 표기법식이라 참고값으로만 준다 — 그대로 받아 적으면 통용 표기로 바뀔 기회가 없다.
+ * - voice: 해설가·전 선수·전 동료가 영입·이적을 권하거나 점친 글("X urged by former team-mate to join Madrid"·"United told to sign Y")이 루머 딜로
+ *   올라왔다(운영 — "가족·에이전트의 발언으로 전하는 이적 가능성"을 아무의 발언으로 넓혀 읽었다). 누가 말하는지를 결론 앞에 따로 적게 하고 해석이 접는다.
  */
 export function buildSystem(terms = loadGlossary().terms, clubLines = buildClubTable()) {
   const termLines = Object.entries(terms).map(([en, ko]) => `${en} → ${ko}`);
   const examples = JUDGE_EXAMPLES.map((e, i) => `예시 ${i + 1}\n입력:\n${e.input}\n출력:\n${JSON.stringify(e.output)}`);
-  return `너는 축구 이적 보도를 읽는 편집자다. <원문>이 <선수>의 구단 이동을 지금 보도하는지 판정하고, 근거 문장·시점·선수·임대 상태·형태·단계·구단·금액과 한국어 요약을 낸다. 출력 필드는 아래 순서대로 채운다 — 근거 문장과 시점을 먼저 정하고 결론은 그 뒤에 적는다.
+  return `너는 축구 이적 보도를 읽는 편집자다. <원문>이 <선수>의 구단 이동을 지금 보도하는지 판정하고, 근거 문장·시점·말하는 주체·선수·임대 상태·형태·단계·구단·금액과 한국어 요약을 낸다. 출력 필드는 아래 순서대로 채운다 — 근거 문장·시점·말하는 주체를 먼저 정하고 결론은 그 뒤에 적는다.
 
 [입력]
 - <기준>: 보도 날짜(한국 시각)와 그 날짜가 어느 이적시장 창 안인지·창 사이인지, 직전 창 마감과 다음 창 개장. 없으면 원문만으로 판단한다.
@@ -397,6 +438,13 @@ export function buildSystem(terms = loadGlossary().terms, clubLines = buildClubT
 [timing] <기준>의 보도 날짜를 기준으로 판단한다. current — 지금 창이나 다음 창을 향한 움직임(새 관심·협상·제안·합의·메디컬·발표, 지금 일어난 무산·부인). past — 지난 창에 이미 끝난 이적·무산·관심을 돌아보는 글과 그 뒷이야기(뒤늦게 공개된 이적료·협상 과정, 대리인·변호사·전 감독의 설명, 이적한 뒤의 적응·평가, 지난 창 영입을 정리·평가하는 베스트 영입·결산 기사, 무산된 이적을 회상하는 선수 인터뷰). 지난 일을 언급해도 지금 다시 움직임이 있다는 소식(1월에 재도전한다, 여전히 원한다, 다시 접촉했다)이면 current다. 지금 진행 중인 임대와 그 조항(완전 이적 옵션·의무)을 설명하는 글은 그 임대가 지난 창에 성사됐어도 past가 아니라 current이고 form은 loan_standing이다 — 그 임대는 아직 끝나지 않은 지금의 사실이다. 이적과 무관한 글은 null.
 예: "X reflects on collapse of City move"(창 사이) → past · "Braga president reveals fee Newcastle paid for X" → past · "X rejected interest from Liverpool this summer"(창 사이) → past · "X still keen to join Liverpool after summer move failed" → current · "Juventus confirm signing of X"(창 안) → current · "X, on loan at Villa from Chelsea, will join permanently next summer if conditions are met"(창 사이) → current(loan_standing).
 
+[voice] 근거 문장이 그 이동 이야기를 누구의 말로 전하는가. 이적과 무관한 글은 null.
+- report: 매체·기자가 구단이나 선수 쪽의 움직임·의향을 전한다 — 관심·주시·문의·접촉·제안·협상·합의·발표·무산·부인, "~로 알려졌다"(reportedly · is said to · understood · linked with), 소식통이나 다른 매체의 보도 인용. 이적 전문 기자가 전하는 정보도 report다. 해설가·전직 관계자의 말이어도 구단이 실제로 움직이고 있다는 정보("X said Chelsea are preparing an offer")면 report다.
+- party: 당사자가 직접 한 말이다 — 선수 본인·가족·에이전트·대리인, 그 이동에 걸린 구단(소속 구단·영입하려는 구단)의 감독·단장·임원.
+- outsider: 당사자가 아닌 사람(해설가·전 선수·전 동료·전 감독·대표팀 동료·다른 구단 사람·칼럼니스트·매체 자신)의 권유·희망·전망·평가뿐이다 — 선수에게 옮기라고(남으라고) 권한다, 구단에 영입하라고(팔라고) 권한다, 어디로 갈 것이라고·떠날 것이라고 점친다(believes · thinks · reckons · expects · tipped · backed), 어울린다고 평한다, "구단이 원한다면·떠난다면" 같은 가정, 떠나야 하는지·영입해야 하는지를 따지는 분석·칼럼·설문, 매체가 꼽은 영입 후보·희망 시나리오. 누가 권했는지 적지 않은 수동태("United told to sign X" · "X urged to leave" · "X tipped for move")도 여기다.
+같은 글이 **그 선수에 대한** 구단·선수 쪽의 실제 움직임(관심·접촉·제안·연결설)을 함께 전하면 report다. 재계약 협상·출전 부족·계약 만료 시점·그 포지션을 보강하려 한다는 구단 계획 같은 배경은 그 움직임이 아니다.
+예: "Rooney urges United to sign X" → outsider · "X urged by former team-mate to join Madrid" → outsider · "Pundit backs X to leave City" → outsider · "Neville believes X will be at Madrid within 18 months" → outsider · "Should X leave for Madrid?" → outsider · "X urged to join Everton, who have held talks with his agent" → report · "Carragher urges Liverpool to sign X, who has been linked with a move to Anfield" → report · "X's agent: Milan have called us" → party · "Chelsea told X is not for sale" → report.
+
 [player] <선수>가 있으면 그 이름을 그대로 옮긴다. <선수>가 비어 있으면 원문이 이동을 다루는 선수 한 명의 이름을 원문 표기 그대로 적는다 — 성과 이름이 원문에 모두 있으면 전체 이름. 적기 전에 그 사람이 이동 당사자인지 본다: 재계약한 선수, 배경으로 언급된 선수, 곁다리로 나온 선수는 당사자가 아니다. 여러 선수를 같은 비중으로 다루면 제목([1])·첫 문장의 선수다. 감독·코치·임원·에이전트는 선수가 아니다. 선수를 특정할 수 없으면 null이고 move는 false다.
 
 [on_loan] 보도 시점에 선수가 다른 구단에 임대 중이면 {owner: 선수를 보유한 구단, at: 지금 임대로 뛰는 구단}, 아니면 null. 원문에 적힌 구단명을 글자 그대로 옮기고, 원문에 없는 쪽은 null이다. 원문이 임대 중이라고 말할 때만 적는다(on loan at · loanee · spending the season at · loaned to) — 지난 임대(예전에 임대로 뛰었다)는 null이다.
@@ -406,6 +454,7 @@ export function buildSystem(terms = loadGlossary().terms, clubLines = buildClubT
 [move] true: 이적·임대·자유계약 이적, 영입 관심·루머·제안·협상·합의·개인 조건·메디컬·공식 발표, 진행 중인 이적의 무산·결렬, 루머에 대한 부인(구단이 팔 생각이 없다·선수가 떠날 생각이 없다·기자가 관심설을 부인), 입단 테스트 뒤 계약을 맺었다·서명했다는 보도, 가족·에이전트·대리인의 발언으로 전하는 이적 가능성과 관심 구단, 친정 복귀설, 유스·10대 선수의 구단 이동.
 false:
 - timing이 past인 글
+- voice가 outsider인 글 — 당사자가 아닌 사람의 권유·희망·전망은 구단이나 선수의 움직임이 아니다
 - 지금 소속 구단과의 재계약·계약 연장·첫 프로 계약
 - 인터뷰·발언·의견·비교·칭찬(누구를 닮았다, 누구와 의견이 같다)
 - 경기 결과·부상·징계·대표팀 소집

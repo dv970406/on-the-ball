@@ -361,7 +361,7 @@ const names = createNameBook({ players: { "david alaba": { ko: "다비드 알라
   check("요청 — 표기는 그 보도의 구단·선수 중 표기가 있는 것만(프리셋 · 자동 캐시 · 사람 사전)",
     eq(buildGlossary(need, names), ["Real Madrid = 레알 마드리드", "Udinese = 우디네세", "Watford = 왓퍼드 FC", "David Alaba = 다비드 알라바"]), JSON.stringify(buildGlossary(need, names)));
   check("요청 — 같은 입력이면 같은 요청(변동값이 없다)", JSON.stringify(req) === JSON.stringify(buildJudgeRequest(need, names, "system")));
-  check("요청 — 스키마는 모든 필드를 요구하고 다른 필드를 막는다", JUDGE_SCHEMA.additionalProperties === false && eq(JUDGE_SCHEMA.required, ["evidence_ids", "timing", "player", "on_loan", "why", "move", "form", "loan_clause", "stage", "from", "to", "suitors", "fee", "player_ko", "summary_ko"]));
+  check("요청 — 스키마는 모든 필드를 요구하고 다른 필드를 막는다", JUDGE_SCHEMA.additionalProperties === false && eq(JUDGE_SCHEMA.required, ["evidence_ids", "timing", "voice", "player", "on_loan", "why", "move", "form", "loan_clause", "stage", "from", "to", "suitors", "fee", "player_ko", "summary_ko"]));
 }
 {
   const sys = buildSystem({ "pre-contract": "사전 계약" });
@@ -956,6 +956,68 @@ check("요약 — 금액 단위 낱말을 기호로 접는다(€45million·£64
   await resolveClubs({ from: "Fakeclub United", to: null, suitors: [] }, book, { lookup, cacheRows });
   await resolveClubs({ from: null, to: "Fakeclub United", suitors: [] }, book, { lookup, cacheRows });
   check("구단 확인 — 같은 실행에서 같은 이름은 한 번만 찾고 한 행만 쌓는다", lookups === 1 && cacheRows.length === 1, JSON.stringify({ lookups, n: cacheRows.length }));
+}
+
+// ── 당사자가 아닌 사람의 권유·전망은 이동이 아니다 ─────────────────────────
+{
+  const { outsiderAdviceOnly } = await import("./lib/transfer/judge-parse.mjs");
+  const DOE = { ...NO_FIX, player: "John Doe" };
+  // 라이스(운영 보도 54353 · 딜 2321) — 전 동료의 권유뿐인 가십 항목이 루머 딜이 됐다
+  const URGED = "John Doe has been urged by former Benfica team-mate Richard Roe to join either Real Madrid or Barcelona in the summer in order to take his game to another level (Daily Mirror)";
+  const told = parseJudgement(J({ move: true, stage: "rumour", suitors: ["Real Madrid", "Barcelona"], evidence: URGED, summary_ko: "요약." }), URGED, DOE);
+  check("권유 — 전 동료가 옮기라고 권한 말뿐인 루머는 이동 아님으로 접는다(옛 원출력의 재생)", told.kind === "not_move" && told.outsider === true, JSON.stringify(told));
+
+  // 새 출력 — 모델이 outsider라 적어 놓고 이동으로 내면 코드가 접는다
+  const { sentText, numbered } = prepareJudgeInput({ body: "Neville tips Doe for Madrid\nGary Neville believes John Doe will be at Real Madrid within 18 months." });
+  const opt = { ...DOE, sentences: numbered.sentences };
+  const voiced = parseJudgement(N({ evidence_ids: [2], voice: "outsider", move: true, stage: "rumour", suitors: ["Real Madrid"], summary_ko: "요약." }), sentText, opt);
+  check("권유 — voice가 outsider면 이동이라 해도 이동 아님이다", voiced.kind === "not_move" && voiced.outsider === true, JSON.stringify(voiced));
+  check("권유 — outsider는 근거 번호가 어긋나도 이동 아님이다(판정 불가로 두고 다시 묻지 않는다)", parseJudgement(N({ evidence_ids: [42], voice: "outsider", move: true, summary_ko: "요약." }), sentText, opt).kind === "not_move");
+  check("권유 — voice가 report·party면 그대로 이동이다", ["report", "party"].every((voice) => parseJudgement(N({ evidence_ids: [2], voice, move: true, stage: "rumour", suitors: ["Real Madrid"], summary_ko: "요약." }), sentText, opt).kind === "move"));
+  {
+    const a = prepareJudgeInput({ body: URGED });
+    const o = { ...DOE, sentences: a.numbered.sentences };
+    check("권유 — 모델이 보도(report)로 읽어도 근거가 권유뿐이면 접는다(번호 근거)", parseJudgement(N({ evidence_ids: [1], voice: "report", move: true, stage: "rumour", suitors: ["Real Madrid"], summary_ko: "요약." }), a.sentText, o).outsider === true);
+    check("권유 — 모델이 당사자의 말(party)로 읽은 판정은 문형으로 접지 않는다", parseJudgement(N({ evidence_ids: [1], voice: "party", move: true, stage: "rumour", suitors: ["Real Madrid"], summary_ko: "요약." }), a.sentText, o).kind === "move");
+    check("권유 — 루머가 아닌 단계(협상·부인)는 접지 않는다", ["talks", "denied"].every((stage) => parseJudgement(N({ evidence_ids: [1], move: true, stage, suitors: ["Real Madrid"], summary_ko: "요약." }), a.sentText, o).kind === "move"));
+  }
+
+  const only = (...ss) => outsiderAdviceOnly(ss);
+  check("권유 문형 — 구단에 영입을 권한 수동태(주체 없음)", only("Arsenal told to sign 'perfect' Man City star") && only("Chelsea have been instructed to try and sign John Doe from Real Madrid as his struggles in Spain continue.") && only("Liverpool have been urged to explore a sensational return for John Doe."));
+  check("권유 문형 — 전 선수·해설가가 구단에 권한 능동태", only("Former Chelsea striker Richard Roe has urged Arsenal to sign John Doe in January."));
+  check("권유 문형 — 권유 내용 속의 낱말(interest)은 움직임이 아니다", only("Former United midfielder Richard Roe has urged Manchester United to reignite their long-standing interest in John Doe."));
+  check("권유 문형 — 권유 문장과 이적과 무관한 문장만 있으면 권유뿐이다", only("Arsenal told to sign John Doe", "The winger has scored ten goals this season."));
+  // ⚠ 아래는 전부 남긴다 — 잘못 접으면 진짜 이적설이 숨는다
+  check("권유 유지 — 같은 문장의 뒤 절이 구단의 관심·보도를 전한다",
+    !only("John Doe has been urged to go on loan by his former head coach at Club Brugge, Richard Roe, amid reports in Spain claiming Rangers and Ajax are battling it out to land the 18-year-old.")
+    && !only("Defender Richard Roe has urged Celtic to reject any approaches for John Doe, with the striker's form attracting interest from clubs including Leeds United."));
+  check("권유 유지 — 다른 근거 문장이 구단의 움직임을 전한다", !only("Arsenal have been urged to sign John Doe in January whatever the cost.", "Standard Sport understands that Doe is among Arsenal's priority targets in January."));
+  check("권유 유지 — 가격이 오간 글은 권유가 아니다(파는 구단의 요구)", !only("Arsenal have been told to make an offer of £60m by Benfica for John Doe.") && !only("Arsenal told to pay €100m for top winter target John Doe"));
+  check("권유 유지 — 선수가 주어인 수동태는 소속 구단의 통보일 수 있다", !only("John Doe has been told to leave Benfica in January.") && !only("John Doe told he can leave Chelsea"));
+  check("권유 유지 — 선수 본인의 이적 요구(팔아 달라)는 권유가 아니다", !only("The former Chelsea striker has urged his club to sell him in January."));
+  check("권유 유지 — 구단 사전에 없는 주어는 구단으로 보지 않는다", !only("Sterling told to sign new deal or leave"));
+  check("권유 유지 — 권유 문형이 없으면 권유뿐인 글이 아니다", !only("Real Madrid are interested in John Doe.") && !only());
+  // 말한 사람·들은 쪽이 당사자일 수 있는 문형 — 문형만으로는 가를 수 없어 접지 않는다(지시문의 voice가 맡는다)
+  check("권유 유지 — '전 X 선수'가 선수 본인이고 자기 뜻을 전한다(he wants · sign him · his agent)",
+    !only("Former Barcelona forward John Doe has told Al-Hilal he wants to leave in January.")
+    && !only("Former Chelsea striker John Doe has told Atletico Madrid to sign him.")
+    && !only("Former Liverpool midfielder John Doe has urged his agent to secure a return to Europe.")
+    && !only("Ex-Liverpool striker John Doe has urged his representatives to explore a move back to Europe."));
+  check("권유 유지 — 구단에 요구한 쪽이 적혀 있고 전 선수·해설가가 아니다(파는 구단 · 감독 · 기한)",
+    !only("Manchester United told to trigger John Doe's release clause by Wolves.")
+    && !only("Barcelona have been told to activate the buy option for John Doe by Manchester United.")
+    && !only("Newcastle told to sign John Doe by Eddie Howe.")
+    && !only("Juventus have been told to sign John Doe by the striker's agent."));
+  check("권유 유지 — 전 감독·전 구단은 영입하려는 쪽일 수 있다(join him · former boss · former club)",
+    !only("John Doe has been urged by former boss Richard Roe to join him at Bayer Leverkusen.")
+    && !only("Former Arsenal boss Richard Roe has urged Aston Villa to sign John Doe.")
+    && !only("John Doe has been told by former team-mate and Barcelona sporting director Richard Roe to join the Catalan club."));
+  check("권유 유지 — 뒤 절이 파는 구단의 가격을 전한다", !only("Inter told to sign John Doe as Atalanta lower their asking price."));
+  check("권유 문형 — 전 선수·해설가가 권한 것이 적혀 있으면 접는다(by former … · legend · pundit)",
+    only("Manchester United have been urged to sign John Doe by former Red Devils captain Richard Roe.")
+    && only("Liverpool legend Richard Roe has urged the Reds to sign John Doe.")
+    && only("John Doe has been told by former Manchester United defender Richard Roe to leave Old Trafford.")
+    && only("Former Liverpool winger Richard Roe has urged his old club to make a move to re-sign John Doe from Real Madrid."));
 }
 
 console.log(`\nLLM 판정 ${pass}/${pass + fail} 통과`);

@@ -16,6 +16,7 @@ import {
   JUDGE_SCHEMA,
   JUDGE_STAGES,
   MOVE_FORMS,
+  VOICES,
   buildBasis,
   buildClubTable,
   buildGlossary,
@@ -39,18 +40,20 @@ function check(name, ok, detail = "") {
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // 임대 상태(on_loan)는 사실이라 결론(move·form) 앞에, 형태·조항은 결론이라 단계 앞에 둔다
-const KEY_ORDER = ["evidence_ids", "timing", "player", "on_loan", "why", "move", "form", "loan_clause", "stage", "from", "to", "suitors", "fee", "player_ko", "summary_ko"];
+const KEY_ORDER = ["evidence_ids", "timing", "voice", "player", "on_loan", "why", "move", "form", "loan_clause", "stage", "from", "to", "suitors", "fee", "player_ko", "summary_ko"];
 /** reasoning_extraction 거절을 부르는 말 — 필드 이름·설명·지시문 어디에도 두지 않는다 */
 const BANNED = /reasoning|thinking|chain[- ]of[- ]thought|생각 과정|사고 과정|추론/i;
 const SYSTEM = buildSystem();
 
 // ── 출력 형식 ─────────────────────────────────────────────────────────
-check("스키마 — 속성 순서가 근거 → 시점 → 선수 → 설명 → 결론 순이다(생성 순서)", eq(Object.keys(JUDGE_SCHEMA.properties), KEY_ORDER), JSON.stringify(Object.keys(JUDGE_SCHEMA.properties)));
+check("스키마 — 속성 순서가 근거 → 시점 → 말하는 주체 → 선수 → 설명 → 결론 순이다(생성 순서)", eq(Object.keys(JUDGE_SCHEMA.properties), KEY_ORDER), JSON.stringify(Object.keys(JUDGE_SCHEMA.properties)));
 check("스키마 — 모든 필드를 같은 순서로 요구하고 다른 필드를 막는다", eq(JUDGE_SCHEMA.required, KEY_ORDER) && JUDGE_SCHEMA.additionalProperties === false);
 {
   const fee = JUDGE_SCHEMA.properties.fee.anyOf[0];
   check("스키마 — 금액은 원문 표기(text)를 함께 받고 다른 필드를 막는다", fee.additionalProperties === false && eq([...fee.required].sort(), ["amount", "currency", "kind", "text"]) && eq(Object.keys(fee.properties).sort(), [...fee.required].sort()));
 }
+check("스키마 — 말하는 주체(voice)는 report·party·outsider 중 하나이거나 null이고 결론(move) 앞에 있다",
+  eq(JUDGE_SCHEMA.properties.voice.anyOf?.[0]?.enum ?? JUDGE_SCHEMA.properties.voice.enum, VOICES) && eq(VOICES, ["report", "party", "outsider"]) && KEY_ORDER.indexOf("voice") < KEY_ORDER.indexOf("move"), JSON.stringify(JUDGE_SCHEMA.properties.voice));
 check("스키마 — 구조화 출력이 지원하지 않는 길이·개수 제약을 쓰지 않는다", !/"(?:minItems|maxItems|maxLength|minLength)"/.test(JSON.stringify(JUDGE_SCHEMA)));
 check("금지어 — 스키마에 reasoning·thinking·생각 과정이 없다", !BANNED.test(JSON.stringify(JUDGE_SCHEMA)));
 check("금지어 — 지시문에 reasoning·thinking·생각 과정이 없다", !BANNED.test(SYSTEM), SYSTEM.match(BANNED)?.[0]);
@@ -185,6 +188,7 @@ check("표기 — 선수 키가 없으면 선수 줄 없음", eq(buildGlossary({
   check("지시문 — 관심만으로 to를 채우는 옛 예시가 없다", !SYSTEM.includes("→ to Bayern") && !SYSTEM.includes("monitoring X but face competition"));
   check("지시문 — 단계마다 영어 단서", ["on the radar", "in talks", "offer submitted", "fee agreed", "personal terms agreed", "medical scheduled", "here we go", "unveiled", "pulled out", "rules out"].every((w) => SYSTEM.includes(w)));
   check("지시문 — 근거는 번호로, 재계약 문장은 이동의 근거가 아니다", SYSTEM.includes("[evidence_ids]") && SYSTEM.includes("재계약·계약 연장 문장은 이동의 근거가 아니다"));
+  check("지시문 — 당사자가 아닌 사람의 권유·전망은 이동이 아니다(voice)", SYSTEM.includes("[voice]") && SYSTEM.includes("voice가 outsider인 글") && SYSTEM.includes("말하는 주체를 먼저 정하고") && SYSTEM.indexOf("[voice]") < SYSTEM.indexOf("[move]"));
   check("지시문 — 시점은 <기준>의 보도 날짜로", SYSTEM.includes("<기준>의 보도 날짜를 기준으로"));
   check("지시문 — 원문 구조([1] 제목, [기사 본문] 뒤 본문)를 알려 준다", SYSTEM.includes("[1]은 제목") && SYSTEM.includes(`"${ARTICLE_MARK}" 줄이 있으면 그 뒤가 기사 본문`));
   check("지시문 — 요약 길이·금액 표기·구단 음역 금지", SYSTEM.includes("90~140자") && SYSTEM.includes("원문의 기호·단위 그대로") && SYSTEM.includes("음역하지 않는다"));
@@ -242,6 +246,7 @@ check("표기 — 선수 키가 없으면 선수 줄 없음", eq(buildGlossary({
     // 진행 중 임대(loan_standing)는 이동이어도 단계가 없다 — 새 움직임이 아니다
     check(`예시 ${i + 1} — 이동이면 단계·요약, 아니면 둘 다 null`, o.move ? (o.form === "loan_standing" ? o.stage === null : JUDGE_STAGES.includes(o.stage)) && typeof o.summary_ko === "string" : o.stage === null && o.summary_ko === null);
     check(`예시 ${i + 1} — 이동이면 형태가 있고, 아니면 형태·조항이 null`, o.move ? MOVE_FORMS.includes(o.form) : o.form === null && o.loan_clause === null);
+    check(`예시 ${i + 1} — 말하는 주체가 있고, 당사자가 아닌 사람의 권유(outsider)면 이동이 아니다`, VOICES.includes(o.voice) && !(o.voice === "outsider" && o.move));
     check(`예시 ${i + 1} — 조항은 조항이 붙는 임대 형태에만`, o.loan_clause === null || ["loan", "loan_convert", "loan_standing", "loan_extend"].includes(o.form));
     if (o.summary_ko) {
       const len = [...o.summary_ko].length;
@@ -254,6 +259,7 @@ check("표기 — 선수 키가 없으면 선수 줄 없음", eq(buildGlossary({
   check("예시 — 유형: 관심 구단 여럿(to null) · 회고(past) · 공식 발표 + 금액 · 재계약",
     kinds.some((o) => o.move && o.to === null && o.suitors.length > 1) && kinds.some((o) => o.timing === "past" && !o.move)
     && kinds.some((o) => o.stage === "official" && o.fee?.kind === "fee") && kinds.some((o) => !o.move && o.timing === "current"));
+  check("예시 — 유형: 당사자가 아닌 사람의 권유(outsider → 이동 아님)", kinds.some((o) => o.voice === "outsider" && !o.move && o.timing === "current"));
 }
 
 {
