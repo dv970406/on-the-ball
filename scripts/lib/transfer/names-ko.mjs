@@ -486,7 +486,8 @@ export async function lookupAndCache(supabase, names, { fetchImpl = fetch, limit
     const prev = book?.entry(n.kind, n.key);
     const keepLlm = prev?.source === "llm" && prev.name_ko;
     // 사람 사전의 선수는 사전 표기를 쓴다 — 레이블을 쓰면 사전 맞춤(`syncDictionaryNames`)이 다음 실행에 되고친다
-    const dictKo = n.kind === "player" ? (book?.playerInfo(n.key)?.ko ?? null) : null;
+    // ⚠ 항목을 못 찾았으면 싣지 않는다 — 항목 없는 표기는 DB 제약(`transfer_name_ko_has_source`)이 거부하고, 한 번에 쓰는 묶음이 통째로 빠진다
+    const dictKo = n.kind === "player" && r.wikidataId ? (book?.playerInfo(n.key)?.ko ?? null) : null;
     rows.push({ kind: n.kind, key: n.key, name_en: clampCp(n.name, 120), name_ko: dictKo ?? (keepLlm ? prev.name_ko : r.nameKo), wikidata_id: r.wikidataId, source: keepLlm ? "llm" : "wikidata", checked_at: new Date().toISOString() });
     out[r.nameKo ? "found" : "notFound"] += 1;
     if (r.wikidataId) out.verified += 1;

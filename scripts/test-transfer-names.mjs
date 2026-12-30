@@ -350,6 +350,13 @@ check("사전 — 현 소속은 찾았는데 보유 구단 행이 없으면(그 
   await lookupAndCache(db2, [{ kind: "player", key: "isaac konde", name: "Isaac Konde" }], { book, fetchImpl: found }).catch(() => null);
   check("조회 — 통용 표기가 있는 행은 위키데이터가 표기를 덮지 않는다", db2.log.upserts.every((r) => r.key !== "isaac konde" || (r.name_ko === "아이작 콘데" && r.source === "llm")), JSON.stringify(db2.log.upserts));
 
+  // 사람 사전에만 있고 항목이 없는 선수 — 항목 없는 표기 하나를 DB 제약이 거부하면 같은 묶음의 이름이 모두 저장되지 않는다
+  const dbNone = fake();
+  const dictBook = createNameBook({ players: { "nobody known": { ko: "노바디 노운" } }, clubs: {}, cache: [] });
+  const none = async () => ({ ok: true, status: 200, json: async () => ({ search: [], query: { search: [] }, entities: {} }) });
+  const missed = await lookupAndCache(dbNone, [{ kind: "player", key: "nobody known", name: "Nobody Known" }], { book: dictBook, fetchImpl: none });
+  check("조회 — ⚠ 항목을 못 찾은 선수는 사전 표기를 싣지 않는다(제약이 묶음째 거부한다)", missed.notFound === 1 && eq(dbNone.log.upserts.map((r) => [r.key, r.name_ko, r.wikidata_id]), [["nobody known", null, null]]), JSON.stringify([missed, dbNone.log.upserts]));
+
   const db3 = fake([{ id: 9, summary_ko: "리버풀이 가크포를 판다." }]);
   const sync = await syncDictionaryNames(db3, book, { "cody gakpo": { ko: "코디 각포" }, "erling haaland": { ko: "엘링 홀란드" } });
   check("사전 맞춤 — 사람 사전과 다른 캐시 표기를 사전 표기로 고치고 요약도 바꾼다(요약이 먼저, 캐시에 없는 선수는 대상이 아니다)", sync.synced === 1 && sync.summariesFixed === 1 && eq(db3.log.updates, [{ table: "transfer_news", id: 9, summary_ko: "리버풀이 각포를 판다." }, { table: "transfer_name_ko", key: "cody gakpo", name_ko: "코디 각포" }]) && eq(sync.written, [{ key: "cody gakpo", name_ko: "코디 각포" }]) && sync.warnings.length === 0, JSON.stringify([sync, db3.log.updates]));
