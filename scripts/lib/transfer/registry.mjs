@@ -549,7 +549,9 @@ export const SOURCES = [
     kind: "rss",
     tier: 2,
     defaultAttribution: "outlet",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): 사이트 약관·robots.txt가 자동 수집을 막는다. 허락 없이 다시 켜지 않는다.
+    //   저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     // 2026-11-15: 이적 카테고리 피드로 좁혔다 — 본 피드는 경기·일반 기사가 섞여 2026-09-30~11-14 1,475건 중 딜에 닿은 것이
     //   42건이었고, 이 피드가 덮는 기간의 딜 연결 보도는 그대로 남는다(실측 5/5). 20항목(하루 6건꼴 — 사흘치)이라 매시 수집이면 한도에 걸리지 않는다.
     config: { url: "https://football-italia.net/category/transfer-market/feed/" },
@@ -603,7 +605,9 @@ export const SOURCES = [
     kind: "rss",
     tier: 2,
     defaultAttribution: "outlet",
-    enabled: true,
+    // ⚠ 꺼 둔다(2026-12-30): 사이트 약관·robots.txt가 자동 수집을 막는다. 허락 없이 다시 켜지 않는다.
+    //   저장된 행의 표기·등급이 있어 reporters.json의 항목은 지우지 않는다.
+    enabled: false,
     // 2026-11-15: 이적 카테고리 피드로 좁혔다 — 본 피드는 2026-10-15~11-14 658건 중 딜에 닿은 것이 42건이었고, 이 피드로는
     //   100건(한 달치)에 41건이 남는다. 본 피드와 겹치는 항목은 100건 중 37건뿐이라 실제로 걸러진 목록이다.
     config: { url: "https://sempremilan.com/category/transfer-news/feed" },

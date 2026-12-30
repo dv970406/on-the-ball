@@ -5,7 +5,7 @@
  *   node scripts/test-transfer-origin.mjs
  */
 import { createNameBook } from "./lib/transfer/names-ko.mjs";
-import { correctedOrigin, verifyOrigins } from "./lib/transfer/origin-check.mjs";
+import { correctedOrigin, pendingOrigin, verifyOrigins } from "./lib/transfer/origin-check.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -48,6 +48,18 @@ check("올해 옮겼으면 창이 닫힌 최근 보도만 고친다", at(move(),
 check("올해 옮겼고 창 안의 보도면 그대로 둔다(옮기기 전 보도일 수 있다)", at(move({ published_at: "2026-08-01T00:00:00Z" }), MOVED) === null);
 check("올해 옮겼고 오래된 보도면 그대로 둔다", at(move({ published_at: "2026-10-01T00:00:00Z" }), MOVED) === null);
 check("보도보다 뒤에 옮겼으면 그대로 둔다", at(move({ published_at: "2022-10-01T00:00:00Z" }), RICE) === null);
+
+// 아직 가지 않은 구단 — 합류가 정해진 선수의 그다음 임대 소식
+{
+  const HOME = { ok: true, club: { nameEn: "Philadelphia Union", owner: null }, former: [], since: null };
+  const loan = (over = {}) => move({ id: 2, verdict_from: "Manchester City", verdict_suitors: ["Celtic"], verdict_form: "loan", published_at: "2026-12-19T00:00:00Z", ...over });
+  const deal = (over = {}) => move({ id: 3, verdict_from: "Philadelphia Union", verdict_to: "Manchester City", verdict_suitors: [], published_at: "2026-09-29T00:00:00Z", ...over });
+  const p = (row, siblings, career = HOME) => pendingOrigin(row, career, siblings, { windows: WINDOWS });
+  check("⚠ 합류가 정해졌을 뿐인 구단을 출발로 읽었으면 지금 소속으로 고친다", p(loan(), [loan(), deal()]) === "Philadelphia Union", String(p(loan(), [loan(), deal()])));
+  check("⚠ 두 보도 사이에 창이 열렸으면 그대로 둔다(그 사이에 옮겼을 수 있다)", p(loan(), [deal({ published_at: "2026-08-20T00:00:00Z" })]) === null && p(loan({ published_at: "2027-01-10T00:00:00Z" }), [deal()]) === null);
+  check("그 이적을 말한 다른 보도가 없으면 그대로 둔다", p(loan(), []) === null && p(loan(), [deal({ verdict_to: "Chelsea" })]) === null && p(loan(), [deal({ verdict_from: null })]) === null);
+  check("행선지가 지금 소속이거나 소속을 모르면 그대로 둔다", p(loan({ verdict_to: "Philadelphia Union" }), [deal()]) === null && p(loan(), [deal()], { ...HOME, club: null }) === null);
+}
 
 // ── 조회·저장 ────────────────────────────────────────────────────────
 {

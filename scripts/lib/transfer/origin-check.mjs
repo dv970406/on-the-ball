@@ -7,6 +7,8 @@
  * ⚠ **옛 소속이라는 것이 이력으로 확인될 때만** 고친다. 이력에 없는 구단은 그대로 둔다 — 문서가 늦거나 같은 이름의 다른 선수일 수 있다(이력에 그 구단이
  *   있다는 것이 곧 사람을 맞게 찾았다는 확인이다).
  *
+ * 반대로 합류가 정해졌을 뿐 **아직 가지 않은 구단**을 출발로 읽은 것도 고친다(`pendingOrigin`).
+ *
  * 같은 조회로 **여자 축구 보도**도 거른다 — 구단 이름이 남자 팀과 같아 글만으로는 갈리지 않는 일이 있다("Davidson to join Tottenham").
  */
 import { clubFromWikidataLabel, shortKoClubName } from "./names-ko.mjs";
@@ -51,6 +53,27 @@ export function correctedOrigin(row, career, { nowMs, windows, repOf = (c) => c 
   if ((career.borrowed ?? []).some((b) => same(from, canonical(b.page)) && (b.end === null || b.end >= year - 1))) return null;
   const settled = career.since < year || (career.since === year && nowMs - at <= SAME_YEAR_MS && !windows.some((w) => at >= Date.parse(w.opensAt) && at <= Date.parse(w.closesAt)));
   return settled ? now.at(-1) : null; // 임대 중이면 보유 구단(뒤)이 파는 쪽이다
+}
+
+/**
+ * 출발로 읽은 구단이 **아직 가지 않은 구단**이면 지금 소속 — 아니면 `null`. 순수 함수다.
+ * 합류가 정해진 선수의 그다음 임대 소식("once he moves from Philadelphia Union, Celtic want him on loan from Man City")은 판정이 합류할 구단을 출발로 읽는다.
+ *
+ * ⚠ 이력에 없는 구단이라는 것만으로는 고치지 않는다(문서가 늦을 수 있다). **같은 선수의 다른 보도가 "지금 소속 → 그 구단"을 말하고, 그 보도와 이 보도 사이에
+ *   이적 창이 열린 적이 없을 때만** 고친다 — 그 사이에는 옮길 수 없었다. 그 보도가 더 뒤의 것이면 창과 무관하게 이때는 아직 가지 않았다.
+ * @param {object[]} siblings 같은 선수의 보도 행
+ */
+export function pendingOrigin(row, career, siblings, { windows, repOf = (c) => c } = {}) {
+  const from = row.verdict_from;
+  if (row.verdict !== "move" || !from || row.verdict_form === "loan_recall" || !career?.club?.nameEn) return null;
+  const same = (a, b) => Boolean(a && b) && clubSame(repOf(a)) === clubSame(repOf(b));
+  const now = [career.club, career.club.owner].filter((c) => c?.nameEn).map((c) => repOf(clubFromWikidataLabel(c.nameEn)));
+  const isNow = (club) => now.some((c) => same(club, c));
+  if (isNow(from) || [row.verdict_to, ...(row.verdict_suitors ?? [])].some(isNow)) return null;
+  const at = Date.parse(row.published_at);
+  const closedSince = (then) => !windows.some((w) => Date.parse(w.opensAt) <= at && Date.parse(w.closesAt) >= then);
+  const heading = siblings.some((s) => s.id !== row.id && s.verdict === "move" && isNow(s.verdict_from) && same(s.verdict_to, from) && (Date.parse(s.published_at) > at || closedSince(Date.parse(s.published_at))));
+  return heading ? now.at(-1) : null;
 }
 
 /**
@@ -99,16 +122,19 @@ async function foldWomens(supabase, row, out) {
 /**
  * 이번에 판정·재생한 행의 출발을 확인하고 틀린 것을 고쳐 쓴다. 조회·저장 실패는 경고다 — 그 행은 판정 그대로 남는다.
  * @param {object[]} rows 이번에 판정이 바뀐 행과 최근 판정된 행(메모리의 행 — 고친 값을 그 자리에 입힌다)
+ * @param {{ pool?: object[] }} opts `pool`은 같은 선수의 다른 보도를 찾을 행 전부(`pendingOrigin`)
  * @returns {Promise<{ checked: number, fixed: { id: number, player: string, from: string, to: string }[], womens: number, warnings: string[] }>}
  */
-export async function verifyOrigins(supabase, rows, { names, windows, nowMs, fetchImpl = fetch }) {
+export async function verifyOrigins(supabase, rows, { names, windows, nowMs, fetchImpl = fetch, pool = rows }) {
   const out = { checked: 0, fixed: [], womens: 0, warnings: [] };
+  const qidOf = (row) => (row.verdict === "move" && row.verdict_player ? names.playerId(subjectKey(row.verdict_player, row.verdict_player_name, names)) : null);
   const targets = rows.flatMap((row) => {
-    const qid = row.verdict === "move" && row.verdict_player ? names.playerId(subjectKey(row.verdict_player, row.verdict_player_name, names)) : null;
+    const qid = qidOf(row);
     return qid ? [{ row, qid }] : [];
   });
   if (!targets.length) return out;
   const careers = await currentClubsOf([...new Set(targets.map((t) => t.qid))], fetchImpl);
+  const reports = Map.groupBy(pool, qidOf);
   for (const { row, qid } of targets) {
     const career = careers.get(qid);
     if (!career?.ok) {
@@ -120,7 +146,8 @@ export async function verifyOrigins(supabase, rows, { names, windows, nowMs, fet
       await foldWomens(supabase, row, out);
       continue;
     }
-    const from = row.verdict_from ? correctedOrigin(row, career, { nowMs, windows, repOf: names.clubRepresentative }) : null;
+    const repOf = names.clubRepresentative;
+    const from = correctedOrigin(row, career, { nowMs, windows, repOf }) ?? pendingOrigin(row, career, reports.get(qid) ?? [], { windows, repOf });
     if (!from) continue;
     const fields = { verdict_from: from };
     const raw = await rawOf(supabase, row);
@@ -133,7 +160,7 @@ export async function verifyOrigins(supabase, rows, { names, windows, nowMs, fet
       continue;
     }
     out.fixed.push({ id: row.id, player: row.verdict_player, from: row.verdict_from, to: from });
-    out.warnings.push(`옛 소속을 출발로 읽은 판정을 고쳤다: #${row.id} ${row.verdict_player} ${row.verdict_from} → ${from}`);
+    out.warnings.push(`지금 소속이 아닌 구단을 출발로 읽은 판정을 고쳤다: #${row.id} ${row.verdict_player} ${row.verdict_from} → ${from}`);
     Object.assign(row, fields);
   }
   return out;

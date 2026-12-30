@@ -457,7 +457,7 @@ export async function runDerivation(supabase, opts = {}) {
   // 최근 판정된 행도 함께 본다 — 조회가 실패한 실행의 행이 확인 없이 남지 않게
   const recent = (r) => r.verdict_at && nowMs - Date.parse(r.verdict_at) < ORIGIN_RECHECK_MS;
   if (!opts.dryRun && opts.lookupNames !== false && rows.some((r) => touched.has(r.id) || recent(r))) {
-    origins = await verifyOrigins(supabase, rows.filter((r) => touched.has(r.id) || recent(r)), { names, windows, nowMs, fetchImpl: opts.fetchImpl });
+    origins = await verifyOrigins(supabase, rows.filter((r) => touched.has(r.id) || recent(r)), { names, windows, nowMs, fetchImpl: opts.fetchImpl, pool: rows });
     if (origins.fixed.length || origins.womens) derived = derive();
   }
 
