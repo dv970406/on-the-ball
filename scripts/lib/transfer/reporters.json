@@ -223,6 +223,10 @@
       "ko": "쿠오티디아노 나치오날레",
       "unrated": true
     },
+    "skyitaly": { "ko": "스카이스포츠 이탈리아", "unrated": true },
+    "skyinitaly": { "ko": "스카이스포츠 이탈리아", "unrated": true },
+    "skysportsitaly": { "ko": "스카이스포츠 이탈리아", "unrated": true },
+    "diariosport": { "ko": "스포르트", "credibility": 1 },
     "skysportsitalia": {
       "ko": "스카이스포츠 이탈리아",
       "unrated": true

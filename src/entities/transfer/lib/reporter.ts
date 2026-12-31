@@ -43,19 +43,19 @@ function citedKey(outlet: string): string {
 export function citedOutletOf(report: Pick<TransferReport, "attribution" | "attributedTo">): CitedOutlet | undefined {
   if (report.attribution !== "cited" || report.attributedTo === null) return undefined;
   // "Gazzetta dello Sport via Glasgow Times"는 앞 신문의 보도를 뒤 매체가 옮긴 것 — 원 보도 주체는 앞이다
-  const origin = report.attributedTo.split(/\s+via\s+/iu)[0];
+  const origin = report.attributedTo.split(/,?\s+via\s+/iu)[0];
   return [report.attributedTo, ...citedTailVariants(origin)].map((o) => CITED[citedKey(o)]).find((c) => c !== undefined);
 }
 
 /**
- * 칼럼이 신문 표기 뒤에 붙이는 꼬리를 하나씩 걷은 표기들 — 링크 표시(", external") → 경로(" on X"·" on Patreon") →
- * 언어(" – in Spanish"·", in Catalan"). 꼬리째 접으면 "Marca – in Spanish"가 등재된 마르카에 닿지 않아 등급이 빠졌다(운영 실측).
+ * 칼럼이 신문 표기 뒤에 붙이는 꼬리를 하나씩 걷은 표기들 — 링크·구독 표시(", external"·", subscription required") → 경로(" on X"·" on Patreon") →
+ * 언어(" – in Spanish"·", in Catalan"·" in French"). 꼬리째 접으면 "Marca – in Spanish"가 등재된 마르카에 닿지 않아 등급이 빠졌다(운영 실측).
  * ⚠ 단계마다 찾는다 — 경로 꼬리가 키의 일부인 항목이 있다("Alan Nixon on Patreon" → `alannixononpatreon`).
  */
 function citedTailVariants(outlet: string): string[] {
-  const linkless = outlet.replace(/,\s*external$/iu, "");
+  const linkless = outlet.replace(/(?:,\s*(?:external|subscription required))+$/iu, "");
   const pathless = linkless.replace(/\s+on\s+(?:X|Twitter|Patreon|Instagram)$/iu, "");
-  return [outlet, linkless, pathless, pathless.replace(/\s*[,–-]\s*in\s+[A-Za-z]+$/u, "")];
+  return [outlet, linkless, pathless, pathless.replace(/(?:\s*[,–-]\s*|\s+)in\s+[A-Za-z]+$/u, "")];
 }
 
 /**

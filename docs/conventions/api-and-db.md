@@ -200,7 +200,8 @@ enum이면 양쪽에 라벨 → 부호 변환이 한 벌씩 생긴다. 라벨이
   잡으므로 파생은 `deal_key`로 upsert해 `id`를 보존한다. 선수당 딜이 하나다.
 - **딜은 삭제하지 않고 다시 파생한다.** 지우는 것은 어떤 보도도 더는 가리키지 않는 딜뿐이고, **댓글·예측이 걸린 딜은 그때도
   지우지 않는다**(두 FK가 `on delete restrict`). 관심(`transfer_deal_watch`)은 cascade다(아래 cascade 절).
-- **단계(`stage`)·결과 시각(`settled_at`)** — 단계는 LLM 판정을 거친 보도로 정하고, 결렬(`collapsed`)·부인(`denied`)은 이력
+- **단계(`stage`)·결과 시각(`settled_at`)** — 단계는 LLM 판정을 거친 보도로 정하고, 결렬(`collapsed`)·부인(`denied`)·합의 임박
+  (`agreement`·`personal_terms`·`medical`)은 서로 다른 기자·매체 세 곳이 말했을 때만 된다(`transfer-pipeline.md`). 결렬과 부인은 이력
   (협상 이상까지 갔는가)으로 가른다 — 화면은 둘을 한 구간에 두고 뱃지·아이콘으로 가른다(`STATUS_LABEL`·`StatusBadge`·`ClubRoute`).
   `settled_at`은 합의 완료·오피셜일 때만 있고(CHECK `transfer_deal_settled_stage`) 그 보도의 **게시 시각**이다 — 예측 채점이
   결과 뒤의 표를 거르는 기준이다(아래 딜 성사 예측 절).

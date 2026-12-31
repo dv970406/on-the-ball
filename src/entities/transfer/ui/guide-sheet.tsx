@@ -13,15 +13,16 @@ import { StatusBadge } from "./status-badge";
  * 상태 뱃지 범례 — 위에서 아래로 진전 순서다. 뱃지는 목록이 그리는 것과 같은 컴포넌트라 모양이 어긋나지 않는다.
  * ⚠ 단계 하나가 뱃지 하나는 아니다 — 합의 임박은 메디컬·개인 조건·합의를 한 톤으로 접은 것이다(`STAGE_STATUS`).
  *   그래서 단계(`stage`)는 그 톤을 대표하는 값 하나만 든다.
+ * ⚠ "세 곳"은 파이프라인의 문턱이다(`scripts/lib/transfer/corroborate.mjs`의 `CONFIRM_MIN_REPORTERS`) — 그 값을 바꾸면 이 문구도 함께 고친다.
  */
 const STAGE_GUIDE = [
   { stage: "rumour", text: "구단이 관심을 보인다는 수준의 이적설이에요. 협상이 시작됐다는 뜻은 아니에요." },
   { stage: "talks", text: "구단 사이에 제안이 오가거나 협상이 진행 중이에요." },
-  { stage: "medical", text: "개인 조건 합의, 메디컬 테스트, 구단 간 합의 중 하나까지 왔어요." },
+  { stage: "medical", text: "개인 조건 합의, 메디컬 테스트, 구단 간 합의 중 하나까지 왔다고 기자·매체 세 곳 이상이 전했어요." },
   { stage: "here_we_go", text: "합의가 끝난 것으로 전해진 단계예요. 아직 공식 발표 전이에요." },
   { stage: "official", text: "구단이나 선수가 공식으로 발표했어요." },
-  { stage: "collapsed", text: "협상까지 갔지만 깨졌다고 전해졌어요." },
-  { stage: "denied", text: "루머 단계에서 사실이 아니라고 전해졌어요." },
+  { stage: "collapsed", text: "협상까지 갔지만 깨졌다고 기자·매체 세 곳 이상이 전했어요." },
+  { stage: "denied", text: "루머 단계에서 사실이 아니라고 기자·매체 세 곳 이상이 전했어요." },
 ] as const;
 
 /**

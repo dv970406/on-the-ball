@@ -35,6 +35,8 @@ const row = (body, extra = {}) => ({
   body,
   ...extra,
 });
+// 같은 소식을 서로 다른 세 매체가 전한 보도 — 결렬·부인·합의 임박은 세 곳이 말해야 단계가 된다(`corroborate.mjs`). 본문이 같으면 한 보도로 접혀 조금씩 다르다
+const thrice = (r) => [r, ...["rss:w1", "rss:w2"].map((source_id) => ({ ...r, id: ++n, source_id, body: `${r.body} (${source_id})` }))];
 const derive = (rows) => deriveDeals(rows, { nowMs: NOW, windows: WINDOWS, names: createNameBook({ players: DICT }) });
 const pick = (d, keys) => Object.fromEntries(keys.map((k) => [k, d[k]]));
 
@@ -43,10 +45,10 @@ const CASES = [
     name: "방향 투표 — from(소속)·joins(행선지), 최신 행 2배 가중",
     rows: [
       row("Chelsea in talks for John Doe from Benfica.", { stage: "talks" }),
-      row("John Doe joins Chelsea from Benfica. Deal agreed.", { stage: "agreement" }),
+      ...thrice(row("John Doe joins Chelsea from Benfica. Deal agreed.", { stage: "agreement" })),
     ],
     expect: (r) => pick(r.deals[0], ["from_club_code", "to_club_code", "stage", "report_count"]),
-    want: { from_club_code: "benfica", to_club_code: "chelsea", stage: "agreement", report_count: 2 },
+    want: { from_club_code: "benfica", to_club_code: "chelsea", stage: "agreement", report_count: 4 },
   },
   {
     name: "문장 주어 + 확정 동사(confirm)가 행선지다",
@@ -93,8 +95,8 @@ const CASES = [
   {
     name: "무산 보도가 진전 보도보다 나중이면 무산",
     rows: [
-      row("Chelsea agree deal for John Doe.", { stage: "agreement" }),
-      row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" }),
+      ...thrice(row("Chelsea agree deal for John Doe.", { stage: "agreement" })),
+      ...thrice(row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" })),
     ],
     expect: (r) => r.deals[0].stage,
     want: "collapsed",
@@ -102,8 +104,8 @@ const CASES = [
   {
     name: "무산 뒤에 다시 진전이 오면 그 진전이 대표 단계다",
     rows: [
-      row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" }),
-      row("Chelsea reach agreement for John Doe after all.", { stage: "agreement" }),
+      ...thrice(row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" })),
+      ...thrice(row("Chelsea reach agreement for John Doe after all.", { stage: "agreement" })),
     ],
     expect: (r) => r.deals[0].stage,
     want: "agreement",
@@ -112,7 +114,7 @@ const CASES = [
     // 결과 시각(settled_at) — 합의 완료 → 결렬 → 다시 합의 완료면 **되살아난 뒤의** 합의 완료 시각이다
     const rows = [
       row("John Doe to Chelsea, here we go.", { stage: "here_we_go" }),
-      row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" }),
+      ...thrice(row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" })),
       row("John Doe to Chelsea, here we go again.", { stage: "here_we_go" }),
       row("Official: John Doe joins Chelsea.", { stage: "official" }),
     ];
@@ -120,7 +122,7 @@ const CASES = [
       name: "settled_at — 결렬 뒤 되살아난 딜은 되살아난 뒤 첫 합의 완료 보도의 시각",
       rows,
       expect: (r) => pick(r.deals[0], ["stage", "settled_at"]),
-      want: { stage: "official", settled_at: rows[2].published_at },
+      want: { stage: "official", settled_at: rows[4].published_at },
     };
   })(),
   (() => {
@@ -145,7 +147,7 @@ const CASES = [
     name: "부인 — 루머만 있다가 부인 보도가 오면 부인(denied)",
     rows: [
       row("Chelsea agree deal for John Doe.", { stage: "rumour" }),
-      row("Chelsea have no plans to sell John Doe despite the links.", { stage: "denied" }),
+      ...thrice(row("Chelsea have no plans to sell John Doe despite the links.", { stage: "denied" })),
     ],
     expect: (r) => r.deals[0].stage,
     want: "denied",
@@ -153,23 +155,23 @@ const CASES = [
   {
     name: "결렬 — 협상 이상까지 갔다가 부인 문형이 오면 결렬(이력이 문형을 이긴다)",
     rows: [
-      row("Chelsea agree deal for John Doe.", { stage: "talks" }),
-      row("Chelsea will not pursue John Doe any further.", { stage: "denied" }),
+      ...thrice(row("Chelsea agree deal for John Doe.", { stage: "talks" })),
+      ...thrice(row("Chelsea will not pursue John Doe any further.", { stage: "denied" })),
     ],
     expect: (r) => r.deals[0].stage,
     want: "collapsed",
   },
   {
-    name: "부인 보도 하나뿐이면 부인, 결렬 보도 하나뿐이면 결렬",
-    rows: [row("Chelsea agree deal for John Doe. Chelsea have no intention of selling.", { stage: "denied" })],
-    expect: (r) => [r.deals[0].stage, derive([row("John Doe deal with Chelsea has collapsed. Chelsea agree deal for John Doe.", { stage: "collapsed" })]).deals[0].stage],
+    name: "부인 보도뿐이면 부인, 결렬 보도뿐이면 결렬",
+    rows: thrice(row("Chelsea agree deal for John Doe. Chelsea have no intention of selling.", { stage: "denied" })),
+    expect: (r) => [r.deals[0].stage, derive(thrice(row("John Doe deal with Chelsea has collapsed. Chelsea agree deal for John Doe.", { stage: "collapsed" }))).deals[0].stage],
     want: ["denied", "collapsed"],
   },
   {
     name: "루머 뒤 결렬 문형(collapsed)은 결렬로 남는다 — 우리가 못 본 협상이 있었다는 말이다",
     rows: [
       row("Chelsea agree deal for John Doe.", { stage: "rumour" }),
-      row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" }),
+      ...thrice(row("John Doe deal with Chelsea has collapsed.", { stage: "collapsed" })),
     ],
     expect: (r) => r.deals[0].stage,
     want: "collapsed",
@@ -188,7 +190,7 @@ const CASES = [
   },
   {
     name: "단계 — 재계약 합의 제목을 규칙이 agreement로 읽어도 판정이 부인이면 부인이다(운영: 케인 '합의 임박')",
-    rows: [row("John Doe makes feelings clear on Chelsea return as agreement 'close'. John Doe moved to Bayern from Chelsea three years ago.", { stage: "agreement", players: [], verdict: "move", verdict_player: "john doe", verdict_player_name: "John Doe", verdict_at: "2026-09-24T00:00:00Z", verdict_from: "Bayern Munich", verdict_stage: "denied", summary_ko: "요약" })],
+    rows: thrice(row("John Doe makes feelings clear on Chelsea return as agreement 'close'. John Doe moved to Bayern from Chelsea three years ago.", { stage: "agreement", players: [], verdict: "move", verdict_player: "john doe", verdict_player_name: "John Doe", verdict_at: "2026-09-24T00:00:00Z", verdict_from: "Bayern Munich", verdict_stage: "denied", summary_ko: "요약" })),
     expect: (r) => [r.deals[0]?.stage, r.deals[0]?.from_club_code, r.deals[0]?.to_club_code],
     want: ["denied", "bayern-munchen", null],
   },
@@ -206,7 +208,7 @@ const CASES = [
   },
   {
     name: "단계 — 판정이 아직 없는 행은 규칙 단계다(판정이 오면 다음 파생이 바꾼다)",
-    rows: [row("Chelsea agree deal for John Doe from Benfica.", { stage: "agreement" })],
+    rows: thrice(row("Chelsea agree deal for John Doe from Benfica.", { stage: "agreement" })),
     expect: (r) => r.deals[0].stage,
     want: "agreement",
   },
@@ -700,10 +702,10 @@ const ECHO = {
 const ST = (stage, extra = {}) => ({ stage, ...MOVE({ verdict_stage: stage, verdict_from: "Benfica", verdict_to: "Chelsea", ...extra }) });
 const SAGA = {
   // 부인 뒤에 루머가 다시 이어지면 되살아난 이적설이다 — 중간의 부인이 딜을 죽이지 않는다
-  revived: judged([row("Chelsea in talks for John Doe from Benfica.", ST("talks")), row("Chelsea deny interest in John Doe of Benfica.", ST("denied")), row("Chelsea are keen on John Doe of Benfica again.", ST("rumour")), row("Chelsea still want John Doe of Benfica.", ST("rumour"))]),
+  revived: judged([row("Chelsea in talks for John Doe from Benfica.", ST("talks")), ...thrice(row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))), row("Chelsea are keen on John Doe of Benfica again.", ST("rumour")), row("Chelsea still want John Doe of Benfica.", ST("rumour"))]),
   // 가장 나중 보도가 부인이면 죽은 딜이다 — 협상까지 갔었으면 결렬, 루머까지였으면 부인
-  deadLast: judged([row("Chelsea in talks for John Doe from Benfica.", ST("talks")), row("Chelsea are keen on John Doe of Benfica.", ST("rumour")), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))]),
-  deniedLast: judged([row("Chelsea are keen on John Doe of Benfica.", ST("rumour")), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))]),
+  deadLast: judged([...thrice(row("Chelsea in talks for John Doe from Benfica.", ST("talks"))), row("Chelsea are keen on John Doe of Benfica.", ST("rumour")), ...thrice(row("Chelsea deny interest in John Doe of Benfica.", ST("denied")))]),
+  deniedLast: judged([row("Chelsea are keen on John Doe of Benfica.", ST("rumour")), ...thrice(row("Chelsea deny interest in John Doe of Benfica.", ST("denied")))]),
   // 줄여 쓴 이름("Van Doe")은 긴 이름("John van Doe")의 딜로 합친다 — 구단이 겹칠 때만
   suffix: deriveDeals([
     row("Chelsea want John van Doe from Benfica.", { stage: "rumour", players: ["John van Doe"], verdict: "move", verdict_player: "john van doe", verdict_player_name: "John van Doe", verdict_at: "2026-09-24T00:00:00Z", verdict_raw: "{}", verdict_stage: "rumour", verdict_from: "Benfica", verdict_to: "Chelsea", summary_ko: "요약" }),
@@ -791,16 +793,16 @@ const stored = (stage, settled_at = null) => new Map([[JOHN, { stage, settled_at
 const withStored = (rows, map) => deriveDeals(rows, { nowMs: NOW, windows: WINDOWS, names: createNameBook({ players: DICT }), requireVerified: true, requireVerdict: true, existingKeys: map });
 const RUMOURS = () => Array.from({ length: 4 }, (_, i) => row(`Chelsea keen on John Doe of Benfica (${i}).`, { stage: "rumour" }));
 const HYST = {
-  // 루머 4건(판정 전) + 맨 나중 부인 1건만 먼저 판정 — 저장된 루머를 지킨다
-  heldDenied: withStored([...RUMOURS(), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))], stored("rumour")),
+  // 루머 4건(판정 전) + 맨 나중 부인(세 매체)만 먼저 판정 — 저장된 루머를 지킨다
+  heldDenied: withStored([...RUMOURS(), ...thrice(row("Chelsea deny interest in John Doe of Benfica.", ST("denied")))], stored("rumour")),
   // 같은 상황인데 저장된 딜 단계를 모르면(Set) 판정대로 간다 — 지키는 근거는 저장된 단계뿐이다
-  noStored: withStored([...RUMOURS(), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))], new Set([JOHN])),
+  noStored: withStored([...RUMOURS(), ...thrice(row("Chelsea deny interest in John Doe of Benfica.", ST("denied")))], new Set([JOHN])),
   // 진전은 곧바로 — 저장된 루머, 합의 판정이 먼저 오면 합의
-  progress: withStored([...RUMOURS(), row("Chelsea agree deal for John Doe from Benfica.", ST("agreement"))], stored("rumour")),
+  progress: withStored([...RUMOURS(), ...thrice(row("Chelsea agree deal for John Doe from Benfica.", ST("agreement")))], stored("rumour")),
   // 커버리지가 차면 판정대로 간다(마지막이 부인 · 협상 이력 없음 → 부인)
-  covered: withStored([row("Chelsea keen on John Doe of Benfica.", ST("rumour")), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))], stored("rumour")),
+  covered: withStored([row("Chelsea keen on John Doe of Benfica.", ST("rumour")), ...thrice(row("Chelsea deny interest in John Doe of Benfica.", ST("denied")))], stored("rumour")),
   // 반복 실패로 포기한 보도는 커버리지를 막지 않는다
-  givenUp: withStored([row("Chelsea keen on John Doe of Benfica.", { stage: "rumour", verdict: null, verdict_player: "john doe", verdict_at: ago(HOUR), verdict_attempts: 3 }), row("Chelsea deny interest in John Doe of Benfica.", ST("denied"))], stored("rumour")),
+  givenUp: withStored([row("Chelsea keen on John Doe of Benfica.", { stage: "rumour", verdict: null, verdict_player: "john doe", verdict_at: ago(HOUR), verdict_attempts: 3 }), ...thrice(row("Chelsea deny interest in John Doe of Benfica.", ST("denied")))], stored("rumour")),
   // 결과 시각 — 커버리지가 덜 찼으면 저장된 값을 지키고, 차면 보도로 다시 정한다
   settledKept: withStored([row("Here we go: John Doe to Chelsea from Benfica.", ST("here_we_go")), row("Chelsea keen on John Doe of Benfica.", { stage: "rumour" })], stored("here_we_go", "2026-07-02T00:00:00+00:00")),
   settledCovered: withStored([row("Here we go: John Doe to Chelsea from Benfica.", { ...ST("here_we_go"), published_at: "2026-07-05T00:00:00.000Z" })], stored("here_we_go", "2026-07-02T00:00:00+00:00")),
@@ -813,8 +815,8 @@ function permutations(arr) {
   return arr.length <= 1 ? [arr] : arr.flatMap((x, i) => permutations([...arr.slice(0, i), ...arr.slice(i + 1)]).map((p) => [x, ...p]));
 }
 function arrivalRuns(specs) {
-  const base = specs.map(([body, stage], i) => ({ id: 700 + i, body, stage, published_at: new Date(Date.UTC(2026, 6, 1 + i)).toISOString() }));
-  const make = (judgedIds) => base.map((b) => row(b.body, { id: b.id, published_at: b.published_at, ...(judgedIds.has(b.id) ? ST(b.stage) : { stage: b.stage }) }));
+  const base = specs.map(([body, stage, source_id = "tg:romano"], i) => ({ id: 700 + i, body, stage, source_id, published_at: new Date(Date.UTC(2026, 6, 1 + i)).toISOString() }));
+  const make = (judgedIds) => base.map((b) => row(b.body, { id: b.id, source_id: b.source_id, published_at: b.published_at, ...(judgedIds.has(b.id) ? ST(b.stage) : { stage: b.stage }) }));
   const outcomes = new Set();
   let regressed = 0;
   for (const order of permutations(base.map((b) => b.id))) {
@@ -835,8 +837,10 @@ function arrivalRuns(specs) {
   return { outcomes: [...outcomes].map((o) => JSON.parse(o)), regressed };
 }
 const ORDERS = {
-  // 협상 → 루머 → 부인 → 루머: 다 도착하면 되살아난 루머
-  saga: arrivalRuns([["Chelsea in talks for John Doe from Benfica.", "talks"], ["Chelsea keen on John Doe of Benfica.", "rumour"], ["Chelsea deny interest in John Doe of Benfica.", "denied"], ["Chelsea still want John Doe of Benfica.", "rumour"]]),
+  // 협상 → 세 매체의 부인 → 루머: 다 도착하면 되살아난 루머
+  saga: arrivalRuns([["Chelsea in talks for John Doe from Benfica.", "talks"], ...["rss:a", "rss:b", "rss:c"].map((id) => [`Chelsea deny interest in John Doe of Benfica (${id}).`, "denied", id]), ["Chelsea still want John Doe of Benfica.", "rumour"]]),
+  // 루머 → 세 매체의 부인: 다 도착하면 부인이고, 한두 곳의 판정만 도착한 동안에는 루머를 지킨다
+  death: arrivalRuns([["Chelsea keen on John Doe of Benfica.", "rumour"], ...["rss:a", "rss:b", "rss:c"].map((id) => [`Chelsea deny interest in John Doe of Benfica (${id}).`, "denied", id])]),
   // 합의 완료 → 루머 → 오피셜: 결과 시각은 처음 나온 합의 완료 보도의 시각
   settled: arrivalRuns([["Here we go: John Doe to Chelsea from Benfica.", "here_we_go"], ["Chelsea keen on John Doe of Benfica.", "rumour"], ["Official: Chelsea sign John Doe from Benfica.", "official"]]),
 };
@@ -888,7 +892,7 @@ const ECHO2 = {
   chain: judged(CHAIN_ROWS()),
   chainReversed: judged(CHAIN_ROWS().reverse()),
   // 요약이 같아도 단계가 다르면 접지 않는다 — 더 진전된 판정(합의)이 사라지지 않게
-  stage: judged([ECHO_ROW(9111, 5, { verdict_stage: "agreement" }), { ...ECHO_ROW(9112, 1), stage: "rumour" }].map((r) => (r.id === 9111 ? { ...r, stage: "agreement", attribution: "cited", attributed_to: "Bild" } : r))),
+  stage: judged([ECHO_ROW(9111, 5, { verdict_stage: "talks" }), { ...ECHO_ROW(9112, 1), stage: "rumour" }].map((r) => (r.id === 9111 ? { ...r, stage: "talks", attribution: "cited", attributed_to: "Bild" } : r))),
 };
 // 미확인 선수 — 두 출처가 같은 요약이면 접혀 출처가 하나가 된다. 새 딜은 열지 않지만 이미 저장된 딜은 남긴다
 const KID_SUMMARY = "맨체스터 유나이티드가 리버풀의 유망주 키드 언노운 영입을 추진하고 있다.";
@@ -945,7 +949,7 @@ const LOAN = {
   // 임대 구단으로의 완전 영입 전환 — 출발은 보유 구단, 행선지는 임대 구단(현 소속 폴백이 행선지와 같아 비던 자리)
   convert: judged([row("Atletico Madrid are trying to convince Juventus to sell John Doe, currently on loan in Madrid, for £21m.", { stage: "talks", ...L("loan_convert", { verdict_stage: "talks", verdict_to: "Atletico Madrid", verdict_loan_owner: "Juventus", verdict_loan_club: "Atletico Madrid", verdict_fee_amount: 21, verdict_fee_currency: "GBP", verdict_fee_kind: "valuation" }) })]),
   // 임대 연장 — "extension"이 재계약 가드에 걸리지 않는다
-  extend: judged([row("Chelsea and Napoli agree loan extension for John Doe.", { stage: "agreement", ...L("loan_extend", { verdict_from: "Chelsea", verdict_to: "Napoli", verdict_loan_owner: "Chelsea", verdict_loan_club: "Napoli" }) })]),
+  extend: judged(thrice(row("Chelsea and Napoli agree loan extension for John Doe.", { stage: "agreement", ...L("loan_extend", { verdict_from: "Chelsea", verdict_to: "Napoli", verdict_loan_owner: "Chelsea", verdict_loan_club: "Napoli" }) }))),
   // 사건 보도와 문맥 보도가 섞이면 단계는 사건 보도로 — 문맥 보도의 규칙 단계("agreement")가 루머 딜을 올리지 않는다
   mixed: withStored([
     ...GARNACHO(),
@@ -965,13 +969,13 @@ const LOAN = {
   ]),
   // 판정이 한 번 흔들린 최신 보도(완전 이적 합의 4건 뒤 "임대 루머" 1건)는 전환이 아니다
   wobble: judged([
-    ...[1, 2, 3, 4].map((i) => row(`Outlet ${i}: Napoli agree deal for John Doe from Chelsea.`, { stage: "agreement", ...L("permanent", { verdict_from: "Chelsea", verdict_to: "Napoli" }) })),
+    ...[1, 2, 3, 4].map((i) => row(`Outlet ${i}: Napoli agree deal for John Doe from Chelsea.`, { stage: "agreement", source_id: `rss:o${i}`, ...L("permanent", { verdict_from: "Chelsea", verdict_to: "Napoli" }) })),
     row("Napoli could also take John Doe on loan.", { stage: "rumour", ...L("loan", { verdict_stage: "rumour", verdict_from: "Chelsea", verdict_to: "Napoli" }) }),
   ]),
   // 조기 복귀 오피셜을 여러 매체가 보도한 뒤의 완전 이적 합의 — 앞 사건이 결과가 났으니 새 사건이다
   recallsThenSale: judged([
     ...[1, 2, 3].map((i) => row(`Outlet ${i}: Chelsea recall John Doe from his loan at Aston Villa.`, { stage: "official", ...L("loan_recall", { verdict_stage: "official", verdict_from: "Aston Villa", verdict_to: "Chelsea", verdict_loan_owner: "Chelsea", verdict_loan_club: "Aston Villa" }) })),
-    row("Napoli agree deal to sign John Doe from Chelsea.", { stage: "agreement", ...L("permanent", { verdict_from: "Chelsea", verdict_to: "Napoli" }) }),
+    ...thrice(row("Napoli agree deal to sign John Doe from Chelsea.", { stage: "agreement", ...L("permanent", { verdict_from: "Chelsea", verdict_to: "Napoli" }) })),
   ]),
   // 임대 오피셜 뒤 **같은 시각**에 다른 형태로 나온 두 보도(완전 이적 · 완전 영입 전환) — 구간이 비어 딜이 사라지지 않는다
   sameTimeForms: (() => {
@@ -983,13 +987,13 @@ const LOAN = {
   })(),
   // 협상 뒤 다른 형태로 읽힌 결렬 한 건 — 죽은 단계를 버리지 않는다
   talksThenCollapse: judged([
-    ...[1, 2, 3].map((i) => row(`Outlet ${i}: Napoli in talks for John Doe from Chelsea.`, { stage: "talks", ...L("permanent", { verdict_stage: "talks", verdict_from: "Chelsea", verdict_to: "Napoli" }) })),
-    row("John Doe's loan move to Napoli has collapsed.", { stage: "collapsed", ...L("loan", { verdict_stage: "collapsed", verdict_from: "Chelsea", verdict_to: "Napoli" }) }),
+    ...[1, 2, 3].map((i) => row(`Outlet ${i}: Napoli in talks for John Doe from Chelsea.`, { stage: "talks", source_id: `rss:o${i}`, ...L("permanent", { verdict_stage: "talks", verdict_from: "Chelsea", verdict_to: "Napoli" }) })),
+    ...thrice(row("John Doe's loan move to Napoli has collapsed.", { stage: "collapsed", ...L("loan", { verdict_stage: "collapsed", verdict_from: "Chelsea", verdict_to: "Napoli" }) })),
   ]),
   // 같은 창의 두 사건 — 조기 복귀 오피셜 뒤 완전 이적 합의: 단계·방향은 딜의 형태(완전 이적)의 보도로, 복귀한 선수에게 옛 임대 구단을 남기지 않는다
   recallThenSale: judged([
     row("Chelsea recall John Doe from his loan at Aston Villa.", { stage: "official", ...L("loan_recall", { verdict_stage: "official", verdict_from: "Aston Villa", verdict_to: "Chelsea", verdict_loan_owner: "Chelsea", verdict_loan_club: "Aston Villa" }) }),
-    row("Napoli agree deal to sign John Doe from Chelsea.", { stage: "agreement", ...L("permanent", { verdict_from: "Chelsea", verdict_to: "Napoli" }) }),
+    ...thrice(row("Napoli agree deal to sign John Doe from Chelsea.", { stage: "agreement", ...L("permanent", { verdict_from: "Chelsea", verdict_to: "Napoli" }) })),
   ]),
   // 대표 금액이 임대료뿐이면 임대료를 따로 두지 않는다(같은 금액이 계약 조건에 두 줄로 그려진다)
   loanFeeOnly: judged([row("Napoli agree £5m loan fee with Chelsea for John Doe, with an option to buy.", { stage: "agreement", ...L("loan", { verdict_from: "Chelsea", verdict_to: "Napoli", verdict_loan_clause: "option", verdict_fee_amount: 5, verdict_fee_currency: "GBP", verdict_fee_kind: "loan_fee" }) })]),
@@ -1161,9 +1165,9 @@ const CONFLICT = {
   oldSettled: withExisting([TITLE("a", "Outlet A", "official", "Chelsea"), G("rumour", "Chelsea")], new Map([[JOHN, { stage: "official", settled_at: "2026-05-01T00:00:00Z", to_club_code: "chelsea" }]])),
   firmTwice: first([G("here_we_go", "Chelsea"), G("here_we_go", "Chelsea", undefined, { source_id: "rss:c" }), G("here_we_go", "Chelsea", undefined, { source_id: "rss:d" }), G("rumour", "Chelsea", undefined, { source_id: "rss:a" }), G("rumour", "Chelsea", undefined, { source_id: "rss:b" })]),
   medicalAfter: first([G("here_we_go", "Chelsea"), G("medical", "Chelsea", undefined, { source_id: "rss:c" }), G("rumour", "Chelsea", undefined, { source_id: "rss:a" }), G("talks", "Chelsea", undefined, { source_id: "rss:b" })]),
-  deadToDead: first([G("rumour", "Chelsea"), G("denied", "Chelsea"), G("denied", null, "Benfica rule out a January loan for John Doe.", { verdict_form: "loan" })]),
-  titleRevive: first([G("talks", "Chelsea"), G("denied", "Chelsea"), TITLE("a", "Outlet A", "rumour", "Chelsea")]),
-  dropped: first([G("rumour", "Chelsea"), G("rumour", "Arsenal"), G("collapsed", "Arsenal", "Arsenal have dropped John Doe of Benfica."), TITLE("a", "Outlet A", "rumour", "Arsenal"), G("rumour", "Chelsea")]),
+  deadToDead: first([G("rumour", "Chelsea"), ...thrice(G("denied", "Chelsea")), ...thrice(G("denied", null, "Benfica rule out a January loan for John Doe.", { verdict_form: "loan" }))]),
+  titleRevive: first([...thrice(G("talks", "Chelsea")), ...thrice(G("denied", "Chelsea")), TITLE("a", "Outlet A", "rumour", "Chelsea")]),
+  dropped: first([G("rumour", "Chelsea"), G("rumour", "Arsenal"), ...thrice(G("collapsed", "Arsenal", "Arsenal have dropped John Doe of Benfica.")), TITLE("a", "Outlet A", "rumour", "Arsenal"), G("rumour", "Chelsea")]),
   loanClub: first([G("rumour", "Aston Villa", "John Doe is on loan at Aston Villa from Benfica.", STANDING), ...["Aston Villa", "Aston Villa", "Getafe"].map((to) => G("rumour", to, undefined, { verdict_loan_club: "Aston Villa", verdict_loan_owner: "Benfica" }))]),
   loanThenVague: first([G("talks", "Chelsea", "Chelsea want John Doe of Benfica on loan with an option to buy.", { verdict_form: "loan" }), G("talks", "Chelsea", "Chelsea want John Doe of Benfica on loan.", { verdict_form: "loan", source_id: "rss:a" }), G("rumour", "Chelsea"), G("rumour", "Chelsea", undefined, { source_id: "rss:b" })]),
   outsideLoanExisting: judged([row("Fenerbahce want John Doe of Chelsea on loan.", { stage: "rumour", ...MOVE({ verdict_stage: "rumour", verdict_from: "Chelsea", verdict_to: "Fenerbahce", verdict_form: "loan", verdict_suitors: [] }) })], [JOHN]).deals.length,
@@ -1181,7 +1185,7 @@ const SCOPE = {
   // 협상 보도는 나폴리를 행선지로, 첼시는 관심 구단으로만 적었다
   talksPartner: first([G("rumour", "Chelsea"), G("rumour", "Chelsea"), G("rumour", "Chelsea"), G("talks", "Napoli", "Napoli are in talks for John Doe of Benfica, Chelsea are interested.", { verdict_suitors: ["Chelsea"] })]),
   // 부인이 구단을 말하지 않으면 쌓인 표가 아니라 구단을 말한 마지막 보도다
-  deadSilent: first([G("rumour", "Barcelona"), G("rumour", "Barcelona"), G("rumour", "Barcelona"), G("rumour", "Chelsea"), G("denied", null, "John Doe will not leave Benfica in January.")]),
+  deadSilent: first([G("rumour", "Barcelona"), G("rumour", "Barcelona"), G("rumour", "Barcelona"), G("rumour", "Chelsea"), ...thrice(G("denied", null, "John Doe will not leave Benfica in January."))]),
   // 빌라 임대에 붙은 조항·금액은 헤타페 임대설의 것이 아니다
   otherClause: first([G("rumour", "Getafe", "Getafe want John Doe of Benfica on loan from Aston Villa, whose option to buy is £42.5m.", { verdict_form: "loan", verdict_loan_club: "Aston Villa", verdict_loan_clause: "option", ...FEE_OF(42.5, "buy_clause") })]),
   // 영입 발표 한 달 반 뒤의 임대설 — 형태는 발표가 정한다
@@ -1195,7 +1199,7 @@ const NOW_EVENT = {
   // 완전 이적 루머 뒤의 임대 협상 — 행선지·형태는 지금 사건이 정하고 앞 보도의 관심 구단은 남는다
   keepsSuitors: first([G("rumour", null, "Arsenal and Napoli want John Doe of Benfica.", { verdict_suitors: ["Arsenal", "Napoli"] }), LOAN_TALKS("Chelsea"), LOAN_TALKS("Chelsea", { source_id: "rss:a" })]),
   // 앞 사건이 결렬로 끝났으면 그 구단들은 지금의 관심이 아니다
-  deadSuitors: first([G("rumour", "Arsenal"), G("collapsed", "Arsenal"), LOAN_TALKS("Chelsea"), LOAN_TALKS("Chelsea", { source_id: "rss:a" })]),
+  deadSuitors: first([G("rumour", "Arsenal"), ...thrice(G("collapsed", "Arsenal")), LOAN_TALKS("Chelsea"), LOAN_TALKS("Chelsea", { source_id: "rss:a" })]),
   // 형태를 말하지 않는 루머 세 건이 임대 협상 한 건을 뒤집지 못한다 / 완전 이적이라 말하면 뒤집는다
   vagueRumours: first([LOAN_TALKS("Chelsea"), ...["rss:a", "rss:b", "rss:c"].map((source_id) => G("rumour", "Chelsea", undefined, { source_id }))]).form,
   saidPermanent: first([LOAN_TALKS("Chelsea"), ...["rss:a", "rss:b", "rss:c"].map((source_id) => G("rumour", "Chelsea", "Chelsea want a permanent transfer for John Doe of Benfica.", { source_id }))]).form,
@@ -1204,7 +1208,7 @@ const NOW_EVENT = {
   // 30일 넘게 앞선 협상은 지금의 단계가 아니다 / 30일 안이면 지금의 단계다
   staleTalks: first([G("talks", "Napoli", undefined, { published_at: "2026-08-01T00:00:00.000Z" }), G("rumour", "Chelsea", undefined, { published_at: "2026-09-15T00:00:00.000Z" })]),
   freshTalks: first([G("talks", "Napoli", undefined, { published_at: "2026-08-20T00:00:00.000Z" }), G("rumour", "Chelsea", undefined, { published_at: "2026-09-15T00:00:00.000Z" })]),
-  staleAgreement: first([G("agreement", "Napoli", undefined, { published_at: "2026-08-01T00:00:00.000Z" }), G("rumour", "Chelsea", undefined, { published_at: "2026-09-15T00:00:00.000Z" })]).stage,
+  staleAgreement: first([...thrice(G("agreement", "Napoli", undefined, { published_at: "2026-08-01T00:00:00.000Z" })), G("rumour", "Chelsea", undefined, { published_at: "2026-09-15T00:00:00.000Z" })]).stage,
   // 확인된 선수의 오타 표기 — 같은 구단을 말할 때만 그 선수의 보도다
   typo: ["Chelsea", "Napoli"].map((to) => deriveDeals([
     G("rumour", "Chelsea", "Chelsea want Johnny Doehler of Benfica.", { players: ["Johnny Doehler"], verdict_player: "johnny doehler", verdict_player_name: "Johnny Doehler" }),
@@ -1312,7 +1316,7 @@ const UNIT = [
   { name: "사건 전환 — 판정이 한 번 흔들린 최신 보도는 전환이 아니다(합의 4건 뒤 임대 루머 1건)", got: pick(LOAN.wobble.deals[0] ?? {}, ["stage", "form"]), want: { stage: "agreement", form: "permanent" } },
   { name: "사건 전환 — 조기 복귀 오피셜 여러 건 뒤의 완전 이적 합의는 새 사건이다", got: pick(LOAN.recallsThenSale.deals[0] ?? {}, ["stage", "form", "from_club_code", "to_club_code", "loan_club_code", "settled_at"]), want: { stage: "agreement", form: "permanent", from_club_code: "chelsea", to_club_code: "napoli", loan_club_code: null, settled_at: null } },
   { name: "사건 전환 — 같은 시각에 다른 형태로 나온 보도들은 새 구간에 함께 둔다(빈 구간을 골라 딜이 사라지지 않는다)", got: pick(LOAN.sameTimeForms.deals[0] ?? {}, ["stage"]), want: { stage: "talks" } },
-  { name: "사건 전환 — 다른 형태로 읽힌 결렬 한 건도 죽은 단계로 반영한다", got: LOAN.talksThenCollapse.deals[0]?.stage, want: "collapsed" },
+  { name: "사건 전환 — 다른 형태로 읽힌 결렬도 죽은 단계로 반영한다", got: LOAN.talksThenCollapse.deals[0]?.stage, want: "collapsed" },
   {
     name: "임대 — 조기 복귀 오피셜 뒤의 완전 이적 합의는 합의 단계이고 옛 임대 구단을 남기지 않는다",
     got: pick(LOAN.recallThenSale.deals[0] ?? {}, ["stage", "form", "from_club_code", "to_club_code", "loan_club_code", "settled_at"]),
@@ -1408,7 +1412,7 @@ const UNIT = [
   { name: "금액 시점 — 한 자리 금액(£1m)이 다른 금액(£12m)의 앞자리에 맞지 않는다", got: PAST.koDigit.deals[0]?.fee_amount, want: 1 },
   { name: "같은 보도 — 연쇄하지 않는다(0·40·80·120시간 → 대표 둘), 접힌 행의 시각은 최근 보도 시각에 든다", got: pick(ECHO2.chain.deals[0] ?? {}, ["report_count", "rowIds", "first_reported_at", "latest_reported_at"]), want: { report_count: 2, rowIds: [9101, 9103], first_reported_at: "2026-09-10T00:00:00.000Z", latest_reported_at: "2026-09-15T00:00:00.000Z" } },
   { name: "같은 보도 — 입력 순서가 달라도 같다", got: pick(ECHO2.chainReversed.deals[0] ?? {}, ["report_count", "rowIds"]), want: { report_count: 2, rowIds: [9101, 9103] } },
-  { name: "같은 보도 — 단계가 다르면 접지 않는다(합의 판정이 남는다)", got: pick(ECHO2.stage.deals[0] ?? {}, ["stage", "report_count"]), want: { stage: "agreement", report_count: 2 } },
+  { name: "같은 보도 — 단계가 다르면 접지 않는다(협상 판정이 남는다)", got: pick(ECHO2.stage.deals[0] ?? {}, ["stage", "report_count"]), want: { stage: "talks", report_count: 2 } },
   { name: "미확인 선수 — 접혀 출처가 하나가 되면 새 딜은 열지 않지만, 이미 저장된 딜은 남긴다", got: [UNVERIFIED.fresh.deals.length, UNVERIFIED.stored.deals.map((d) => [d.player, d.report_count])], want: [0, [["Kid Unknown", 1]]] },
   { name: "본문 재시도 — mode article이고 기존 딜 층 아래다(새 딜의 보도가 먼저)", got: ARTICLE.judgeNeeds.map((x) => [x.id, x.mode]), want: [[9202, "full"], [9201, "article"]] },
   { name: "반복 실패 — 판정이 없는 행만 센다(본문만 못 받은 성공 판정은 아니다)", got: FAILS.repeatedFailures, want: 1 },
@@ -1424,19 +1428,20 @@ const UNIT = [
   { name: "본문 재시도 — 본문 없이 난 '이동 아님'도 다시 묻고 딜에는 들지 않는다", got: [NOTMOVE_ARTICLE.judgeNeeds.map((x) => [x.mode, x.prev.verdict]), NOTMOVE_ARTICLE.deals[0]?.report_count], want: [[["article", "not_move"]], 1] },
   { name: "지문 — 지금 지시문과 다른 지문으로 난 판정만 다시 묻는다(--rejudge-stale)", got: [MODE.stale, MODE.fresh], want: ["full", null] },
   { name: "옛 형식 승격 — 한 번 다시 물어 실패한 행(원출력이 여전히 없다)은 실패 간격 전에 또 묻지 않는다", got: [MODE.upgradeFirst, MODE.upgradeFailedRecent], want: ["full", null] },
-  { name: "부분 판정 — 저장된 루머 딜에 부인 1건만 먼저 판정되면 루머를 지킨다(보도 수는 전 보도)", got: pick(HYST.heldDenied.deals[0] ?? {}, ["stage", "report_count"]), want: { stage: "rumour", report_count: 5 } },
+  { name: "부분 판정 — 저장된 루머 딜에 부인만 먼저 판정되면 루머를 지킨다(보도 수는 전 보도)", got: pick(HYST.heldDenied.deals[0] ?? {}, ["stage", "report_count"]), want: { stage: "rumour", report_count: 7 } },
   { name: "부분 판정 — 저장된 단계를 모르면 판정대로 간다", got: HYST.noStored.deals[0]?.stage, want: "denied" },
   { name: "부분 판정 — 진전은 곧바로 반영한다", got: HYST.progress.deals[0]?.stage, want: "agreement" },
   { name: "부분 판정 — 커버리지가 차면 후퇴도 반영한다", got: HYST.covered.deals[0]?.stage, want: "denied" },
   { name: "부분 판정 — 반복 실패(3회)로 포기한 보도는 커버리지를 막지 않는다", got: HYST.givenUp.deals[0]?.stage, want: "denied" },
-  { name: "holdStage — 후퇴(진전 순위 하락·죽은 단계로)는 지키고, 진전·되살아남·죽은 단계끼리는 반영", got: [holdStage("rumour", "agreement"), holdStage("denied", "talks"), holdStage("official", "rumour"), holdStage("rumour", "denied"), holdStage("collapsed", "denied"), holdStage("talks", null)], want: ["agreement", "talks", "official", "rumour", "collapsed", "talks"] },
+  { name: "holdStage — 후퇴(진전 순위 하락·죽은 단계로)는 지키고, 진전·되살아남·죽은 단계끼리·합의 임박에서 내려가는 것은 반영", got: [holdStage("rumour", "agreement"), holdStage("rumour", "offer"), holdStage("denied", "talks"), holdStage("official", "rumour"), holdStage("rumour", "denied"), holdStage("collapsed", "denied"), holdStage("talks", null)], want: ["rumour", "offer", "talks", "official", "rumour", "collapsed", "talks"] },
   { name: "결과 시각 — 커버리지가 덜 찼고 여전히 합의 완료면 저장된 값을 지킨다", got: HYST.settledKept.deals[0]?.settled_at, want: "2026-07-02T00:00:00.000Z" },
   { name: "결과 시각 — 커버리지가 차면 보도로 다시 정한다", got: HYST.settledCovered.deals[0]?.settled_at, want: "2026-07-05T00:00:00.000Z" },
-  { name: "순서 민감도 — 협상·루머·부인·루머 판정이 어떤 순서로 도착해도 최종 딜이 같고 도중에 후퇴하지 않는다", got: [ORDERS.saga.outcomes.length, ORDERS.saga.outcomes[0]?.stage, ORDERS.saga.outcomes[0]?.report_count, ORDERS.saga.regressed], want: [1, "rumour", 4, 0] },
+  { name: "순서 민감도 — 협상·부인(세 곳)·루머 판정이 어떤 순서로 도착해도 최종 딜이 같고 도중에 후퇴하지 않는다", got: [ORDERS.saga.outcomes.length, ORDERS.saga.outcomes[0]?.stage, ORDERS.saga.outcomes[0]?.report_count, ORDERS.saga.regressed], want: [1, "rumour", 5, 0] },
+  { name: "순서 민감도 — 세 곳의 부인이 어떤 순서로 도착해도 다 차면 부인이고 도중에 후퇴하지 않는다", got: [ORDERS.death.outcomes.length, ORDERS.death.outcomes[0]?.stage, ORDERS.death.outcomes[0]?.report_count, ORDERS.death.regressed], want: [1, "denied", 4, 0] },
   { name: "순서 민감도 — 합의 완료·루머·오피셜이 어떤 순서로 도착해도 단계·결과 시각이 같다", got: [ORDERS.settled.outcomes.length, ORDERS.settled.outcomes[0]?.stage, ORDERS.settled.outcomes[0]?.settled_at, ORDERS.settled.regressed], want: [1, "official", "2026-07-01T00:00:00.000Z", 0] },
   { name: "대표 행 — 같은 보도의 개정판 중 판정 있는 행이 대표다", got: REP.reps.map((r) => r.id), want: [1] },
 
-  { name: "단계 — 부인 뒤에 루머가 다시 이어지면 되살아난 것이다(중간의 부인이 딜을 죽이지 않는다)", got: SAGA.revived.deals[0]?.stage, want: "rumour" },
+  { name: "단계 — 부인 뒤에 루머가 다시 이어지면 되살아난 것이다(세 곳이 부인했어도 딜을 죽이지 않는다)", got: SAGA.revived.deals[0]?.stage, want: "rumour" },
   { name: "단계 — 가장 나중 보도가 부인이고 협상까지 갔었으면 결렬", got: SAGA.deadLast.deals[0]?.stage, want: "collapsed" },
   { name: "단계 — 가장 나중 보도가 부인이고 루머까지였으면 부인", got: SAGA.deniedLast.deals[0]?.stage, want: "denied" },
   { name: "이름 — 줄여 쓴 이름은 긴 이름의 딜로 합친다(딜이 둘로 갈리지 않고, 줄인 이름으로 난 판정도 그 딜의 판정이라 다시 묻지 않는다)", got: [SAGA.suffix.deals.map((d) => [d.player, d.report_count]), SAGA.suffix.judgeNeeds.map((x) => x.player)], want: [[["John van Doe", 2]], []] },
@@ -1643,7 +1648,7 @@ const UNIT = [
   { name: "결과 — 이번 범위보다 앞서 난 결과는 제목뿐인 후속 보도로 거두지 않는다", got: CONFLICT.oldSettled.stage, want: "official" },
   { name: "결과 — 여러 출처가 전한 합의 완료는 그보다 적은 출처의 루머가 거두지 못한다", got: CONFLICT.firmTwice.stage, want: "here_we_go" },
   { name: "결과 — 합의 완료 뒤 메디컬 보도가 있으면 거두지 않는다", got: CONFLICT.medicalAfter.stage, want: "here_we_go" },
-  { name: "사건 전환 — 부인끼리는 전환이 아니다(앞 보도를 버리지 않는다)", got: pick(CONFLICT.deadToDead, ["stage", "to_club_code", "report_count"]), want: { stage: "denied", to_club_code: "chelsea", report_count: 3 } },
+  { name: "사건 전환 — 부인끼리는 전환이 아니다(앞 보도를 버리지 않는다)", got: pick(CONFLICT.deadToDead, ["stage", "to_club_code", "report_count"]), want: { stage: "denied", to_club_code: "chelsea", report_count: 7 } },
   { name: "단계 — 제목만 온 루머는 부인된 딜을 되살리지 못한다", got: CONFLICT.titleRevive.stage, want: "collapsed" },
   { name: "행선지 — 손을 뗀 구단을 제목만 온 소문이 되살리지 못한다", got: pick(CONFLICT.dropped, ["to_club_code", "suitorCodes"]), want: { to_club_code: "chelsea", suitorCodes: [] } },
   { name: "행선지 — 지금 임대로 뛰는 구단은 다른 행선지가 나오면 물러난다(가르나초)", got: CONFLICT.loanClub.to_club_code, want: "getafe" },

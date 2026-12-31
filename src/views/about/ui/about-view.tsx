@@ -30,11 +30,11 @@ const LINK = "hit-area [overflow-wrap:anywhere] text-ink underline decoration-ha
 const STAGES = [
   { stage: "rumour", text: "구단이 관심을 보인다는 수준의 이적설" },
   { stage: "talks", text: "구단 사이에 제안이 오가거나 협상이 진행 중" },
-  { stage: "medical", text: "개인 조건·메디컬·구단 간 합의 중 하나까지 진행" },
+  { stage: "medical", text: "개인 조건·메디컬·구단 간 합의 중 하나까지 왔다고 기자·매체 세 곳 이상이 전함" },
   { stage: "here_we_go", text: "합의가 끝난 것으로 전해졌지만 공식 발표 전" },
   { stage: "official", text: "구단이나 선수가 공식 발표" },
-  { stage: "collapsed", text: "협상까지 갔지만 깨졌다고 전해짐" },
-  { stage: "denied", text: "루머 단계에서 사실이 아니라고 전해짐" },
+  { stage: "collapsed", text: "협상까지 갔지만 깨졌다고 기자·매체 세 곳 이상이 전함" },
+  { stage: "denied", text: "루머 단계에서 사실이 아니라고 기자·매체 세 곳 이상이 전함" },
 ] as const;
 
 const MOON_LEVELS = [1, 2, 3, 4, 5] as const;

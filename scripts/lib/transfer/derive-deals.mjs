@@ -13,6 +13,7 @@
  *      "이동" 판정이 있는 두 토큰 이상 이름(`canOpenUnverified` — 유스 이적).
  *   5. LLM 판정 — "이동 아님" 보도는 빠지고, 새 딜은 "이동" 판정이 있어야 연다(`judge.mjs`). 판정받은 보도가 있으면 단계·방향·금액은
  *      그 보도들만으로 정하고(보도 수·배정은 전 보도), 판정이 덜 찬 동안 단계의 후퇴는 저장된 단계로 미룬다(`holdStage`).
+ *      결렬·부인·합의 임박은 서로 다른 기자·매체 세 곳이 말했을 때만 단계가 된다(`corroborate.mjs`).
  *      같은 보도를 옮긴 두 매체는 판정 뒤의 신호로 한 보도로 접고(`foldEchoes`), 딜 금액은 딜의 상대가 낸 지금의 금액만 쓴다(`dealFee`).
  *   6. 방향 — 출발·행선지 중 하나는 있어야 하고 그중 하나는 5대 리그 구단이어야 한다. LLM이 읽은 구단이 규칙 표보다 크다.
  *   7. 임대 — 진행 중인 임대를 설명할 뿐인 보도(`loan_standing` — 문맥 보도)는 보도 수에만 들고 단계·방향·결과 시각을 움직이지
@@ -32,6 +33,7 @@ import { clampCp, slugify } from "../sync-db.mjs";
 import { clubCode, clubDisplay, presetClubs } from "./club-display.mjs";
 import { canonicalClubName } from "./clubs.mjs";
 import { contractText, parseContract } from "./contract.mjs";
+import { IMMINENT, corroborated, countReporters, isTitleOnly, withoutUnconfirmedImminent } from "./corroborate.mjs";
 import { DEST, FORMER, FROM_ORIGIN, LEFT_FREE, SUITOR_FROM, addVotes, collectVotes, topVote } from "./direction.mjs";
 import { extractTransfer } from "./extract.mjs";
 import { dealFee, feeFor, feeKindAllowed, resolveFee } from "./deal-fee.mjs";
@@ -518,7 +520,7 @@ function alignDestination(dir, items, stage, key) {
 
 /**
  * 지금의 상대로 세지 않을 구단 — 살아 있는 딜에서만 쓴다.
- * - **손을 뗀 구단**: 그 구단을 말한 마지막 보도(제목만 온 보도는 빼고)가 결렬·부인이다. 제목만 온 소문이 되살리지 못한다(비니시우스 — 아스날이 영입
+ * - **손을 뗀 구단**: 그 구단을 말한 마지막 보도(제목만 온 보도는 빼고)가 결렬·부인이다(세 곳이 말한 것만 여기 온다 — `corroborate.mjs`). 제목만 온 소문이 되살리지 못한다(비니시우스 — 아스날이 영입
  *   대상에서 뺀 다음 날 구글 뉴스 제목 하나가 아스날을 행선지로 되돌렸다).
  * - **지금 임대로 뛰는 구단**: 완전 전환·연장·복귀가 아니고 최근에 다른 행선지가 나왔을 때(가르나초 — 빌라 임대 중인데 헤타페 이적설의 행선지가 빌라였다).
  */
@@ -612,15 +614,19 @@ function rankSuitors(items, key, dest = null) {
     .map(([club]) => club);
 }
 
+/** "결렬"이라 부르는 데 필요한 보도 주체의 수 — 한 매체의 "협상 중"이나 "깨졌다"만으로 깨진 협상이라 부르지 않는다 */
+const COLLAPSE_MIN_REPORTERS = 2;
 /**
  * 대표 단계 — 진전 최대. 단 **가장 나중 보도가 죽은 보도(결렬·부인)면** 죽은 단계다(그 뒤에 살아 있는 보도가 다시 나오면
  * 되살아난 것이라 그 뒤 보도의 진전 최대다). 공식 발표는 뒤집히지 않는다.
- * 결렬과 부인은 **이력**으로 가른다 — 협상(talks) 이상까지 갔던 딜이 죽으면 결렬, 관심·루머까지였으면 부인(문형이 "collapsed"라도
- * 우리가 본 이력에 협상이 없었으면 그 보도의 문형을 따른다). 죽은 보도만 있으면 결렬 문형이 하나라도 있을 때 결렬, 아니면 부인.
+ * 결렬과 부인은 **이력**으로 가른다 — 협상(talks) 이상까지 갔다고 `COLLAPSE_MIN_REPORTERS`곳 이상이 전한 딜이 죽으면 결렬, 관심·루머까지였으면
+ * 부인이다. 우리가 본 이력에 협상이 없어도 결렬 문형("collapsed")으로 전한 곳이 그만큼이면 결렬이다.
+ * ⚠ 죽은 보도를 몇 곳이 전했는지는 여기서 보지 않는다 — 세 곳이 말하지 않은 결렬·부인은 이 함수에 오기 전에 걷힌다(`corroborate.mjs`).
  */
 function resolveStage(items) {
   const progressed = items.filter((it) => !isDead(it.stage));
-  if (!progressed.length) return items.some((it) => it.stage === "collapsed") ? "collapsed" : "denied";
+  const deadLabel = (list) => (countReporters(list.filter((it) => it.stage === "collapsed")) >= COLLAPSE_MIN_REPORTERS ? "collapsed" : "denied");
+  if (!progressed.length) return deadLabel(items);
   const top = (list) => list.reduce((best, it) => (RANK.indexOf(it.stage) >= RANK.indexOf(best.stage) ? it : best), list[0]);
   const best = top(progressed);
   if (best.stage === "official") return "official";
@@ -632,16 +638,14 @@ function resolveStage(items) {
   // 제목만 온 보도는 되살리지 못한다 — 부인 이틀 뒤의 "Man Utd reach decision on signing McKennie" 제목이 부인된 딜을 루머로 돌렸다
   const revived = progressed.filter((it) => ts(it.row) > ts(lastDead.row) && !isTitleOnly(it.row));
   if (revived.length) return top(revived).stage;
-  if (RANK.indexOf(best.stage) >= RANK.indexOf("talks")) return "collapsed";
-  return dead.some((it) => it.stage === "collapsed" && ts(it.row) > ts(best.row)) ? "collapsed" : "denied";
+  if (countReporters(progressed.filter((it) => RANK.indexOf(it.stage) >= RANK.indexOf("talks"))) >= COLLAPSE_MIN_REPORTERS) return "collapsed";
+  return deadLabel(dead.filter((it) => ts(it.row) > ts(best.row)));
 }
 
 /** 결과가 정해진 단계 — 예측 투표가 닫히고(DB 트리거) 채점이 "성사"로 보는 단계 */
 const SETTLED = new Set(["here_we_go", "official"]);
 /** 합의 완료를 뒤집는 데 필요한 뒤이은 보도의 출처 수 하한 */
 const UNSETTLE_SOURCES = 2;
-/** 제목만 오는 소스 — 구글 뉴스 항목은 본문이 없다 */
-const isTitleOnly = (r) => r.source_id.startsWith("gnews:");
 
 /**
  * 믿을 수 없는 결과 판정을 루머로 내린다 — 오피셜은 뒤집히지 않으므로(`resolveStage`) 오판 한 건이 딜을 오피셜로 굳히고 예측 투표까지 닫는다.
@@ -702,10 +706,13 @@ function resolveSettledAt(items, stage) {
  * 판정만으로 단계가 내려가면, 다음 실행에 나머지가 도착해 다시 올라가며 단계가 왕복한다.
  * 후퇴 = 살아 있던 단계가 죽은 단계(결렬·부인)로 가거나, 살아 있는 단계끼리 진전 순위가 내려가는 것. 그때는 저장된 단계를 둔다.
  * 죽은 단계에서 살아나는 것(되살아난 이적설)과 죽은 단계끼리의 바뀜은 그대로 반영한다. 커버리지가 차면 판정대로 간다.
+ * 합의 임박도 지키지 않는다 — 세 곳이 말한 합의 임박은 판정받은 보도만으로 다시 서고, 서지 않으면 근거가 모자란 것이다(`corroborate.mjs`).
+ * 다만 죽은 단계로 가는 것은 똑같이 미뤄, 그동안 협상으로 둔다.
  */
 export function holdStage(next, storedStage) {
   if (!storedStage || storedStage === next || isDead(storedStage)) return next;
-  if (isDead(next)) return storedStage;
+  if (isDead(next)) return IMMINENT.has(storedStage) ? "talks" : storedStage;
+  if (IMMINENT.has(storedStage)) return next;
   return RANK.indexOf(next) < RANK.indexOf(storedStage) ? storedStage : next;
 }
 
@@ -1047,7 +1054,7 @@ function currentEvent(events, key) {
   const switched = after.filter((it) => formOf(it.row, key) === form).length >= 2 || advanced || isDead(oldStage) || SETTLED.has(oldStage);
   if (!switched) return null;
   const prior = isDead(oldStage) || SETTLED.has(oldStage) ? [] : before.filter((it) => !isDead(it.stage) && ts(it.row) >= lastTs - RECENT_MS);
-  return { items: after, form, prior };
+  return { items: after, form, prior, afterSettled: SETTLED.has(oldStage) };
 }
 
 /**
@@ -1210,7 +1217,15 @@ export function deriveDeals(rows, opts) {
      */
     const context = items.filter((it) => it.context);
     const stored = storedDeal(groupDealKey);
-    const events = temperSettled(items.filter((it) => !it.context), stored?.settled_at && Date.parse(stored.settled_at) < startMs);
+    // 한두 매체의 결렬·부인·합의 임박은 여기서 걸러 아래의 모든 판정(사건 구간·단계·행선지·관심 구단·금액)이 같은 보도를 본다
+    const said = temperSettled(items.filter((it) => !it.context), stored?.settled_at && Date.parse(stored.settled_at) < startMs);
+    // 성사된 임대(문맥 보도)에 한두 매체의 부인만 붙은 딜은 문맥뿐인 딜이다 — 루머로 두면 끝난 임대가 오피셜에서 루머로 돌아간다
+    const confirmed = corroborated(said, echoes.dropped);
+    const deadOnly = said.length > 0 && said.every((it) => isDead(it.stage)) && !confirmed.some((it) => isDead(it.stage));
+    // 이미 있는 딜의 5대 리그 구단이 걷힌 부인 보도에만 있으면 그 보도를 루머로 남긴다 — 걷으면 아래 5대 리그 관문이 딜과 관심 기록을 지운다
+    const inTopLeague = (list) => list.some((it) => [it.row.verdict_from, it.row.verdict_to, ...(it.row.verdict_suitors ?? [])].some((c) => c && isTopLeague(c)));
+    const lastTie = stored && !inTopLeague(confirmed) && inTopLeague(said);
+    const events = deadOnly && context.length && SETTLED.has(stored?.stage) ? [] : lastTie ? [...confirmed, ...said.filter((it) => isDead(it.stage) && !confirmed.some((c) => c.row === it.row)).map((it) => ({ ...it, stage: "rumour" }))] : confirmed;
     const contextOnly = !events.length;
     /*
      * 문맥 보도만 판정됐는데 **판정을 기다리는 사건 보도**가 남은 기존 딜은 그 판정이 올 때까지 저장된 단계·결과 시각·형태·조항을 그대로 둔다
@@ -1221,9 +1236,13 @@ export function deriveDeals(rows, opts) {
     // 단계·방향·결과 시각은 지금의 사건(`currentEvent`)의 보도로 정한다 — 한 창 안의 두 사건이 한 딜에 섞인다
     const segment = contextOnly ? null : currentEvent(events, key);
     const form = frozen ? (frozen.form ?? null) : segment ? segment.form : resolveForm(events, context, key);
-    items = contextOnly ? context : segment ? segment.items : events;
+    // 앞 사건이 결과가 났으면 합의 임박을 지금 사건의 보도만으로 다시 센다 — 끝난 임대의 오피셜이 새 이적의 합의를 뒷받침하지 않는다.
+    // 결과가 나지 않은 앞 구간은 같은 협상을 다른 형태로 읽은 것일 수 있어 함께 센 답을 그대로 쓴다
+    const since = segment ? Math.min(...segment.items.map((it) => ts(it.row))) : null;
+    items = contextOnly ? context : segment?.afterSettled ? withoutUnconfirmedImminent(segment.items, echoes.dropped.filter((it) => ts(it.row) >= since)) : segment ? segment.items : events;
     // 임대 상태 — 보도 시점에 선수가 임대 중이면 보유 구단과 임대 구단(최신 판정). 문맥 보도까지 본다(지금의 사실이다)
-    const allJudged = [...events, ...context];
+    // 확정되지 않은 부인 보도도 본다 — 단계에는 쓰지 않아도 "지금 빌라에서 임대로 뛴다"는 사실은 읽는다
+    const allJudged = [...said, ...context];
     let loanOwner = latestJudged(allJudged, key, (r) => r.verdict_loan_owner);
     let loanClubName = latestJudged(allJudged, key, (r) => r.verdict_loan_club);
 
